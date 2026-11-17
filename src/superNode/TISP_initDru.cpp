@@ -16,6 +16,21 @@
 
 #define DRU_LOCAL_EVENT_START_DEFAULT (128U) /* Default for AM62A/AM62D/AM275X ref: clec spec */
 #define DRU_NUM_OF_CHANNELS (16U)
+
+#if defined(SOC_AM62DX) || defined(SOC_AM275X)
+/* On C75 the C7x events from 32 (UART 32..38, McASP 39..48, UDMA 52..61) are
+ * taken by SDK drivers whose interrupt handlers clear the event flag, so a DRU
+ * completion mapped there is lost and DmaUtilsAutoInc3d_wait() spins forever.
+ * Free C7x events on this core: 12, 20..30, 31 (13 events).  DRU channel n uses
+ * kDruC7xEvtFree[n % 13], so channels 0..12 each have their own completion bit and
+ * can be in flight at the same time; channels n and n + 13 share an event and must
+ * not overlap.  22 is listed last because it is also listed for UART.  DmaUtils
+ * reads the event back from CLEC, so the wait polls the right bit. */
+#define DRU_C7X_EVENT_FREE_MAP
+static constexpr uint32_t kDruC7xEvtFree[] = {12U, 31U, 20U, 21U, 23U, 24U, 25U,
+                                              26U, 27U, 28U, 29U, 30U, 22U};
+static constexpr uint32_t kDruC7xEvtFreeNum = sizeof(kDruC7xEvtFree) / sizeof(kDruC7xEvtFree[0]);
+#endif
 #define APP_DMAUTILS_L2SRAM_SIZE (64 * 1024)
 #define APP_DMAUTILS_ALIGN_CEIL(VAL, ALIGN) ((((VAL) + ((ALIGN) -1U)) / (ALIGN)) * (ALIGN))
 #define APP_DMAUTILS_TESTAUTOINC_MAX_NUM_TR (32)
@@ -148,7 +163,12 @@ void App_dmautilsClecInitDru(void)
          cfgClec.evtSendEnable     = true;
          cfgClec.rtMap             = kClecRtmapCpuAll;
          cfgClec.extEvtNum         = 0U;
+#if defined(DRU_C7X_EVENT_FREE_MAP)
+         /* This should handled by the event provide api from sdk team */
+         cfgClec.c7xEvtNum         = kDruC7xEvtFree[(i - dru_input_start) % kDruC7xEvtFreeNum];
+#else
          cfgClec.c7xEvtNum         = (i - dru_input_start) + UDMA_C7X_CORE_INTR_OFFSET;
+#endif
          (void) CSL_clecConfigEvent(clecBaseAddr, i, &cfgClec);
       }
    }
