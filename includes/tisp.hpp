@@ -12,6 +12,7 @@
 #include "TISP_agc.hpp"
 #include "TISP_asin.hpp"
 #include "TISP_asrc.hpp"
+#include "TISP_asymmetricLimiter.hpp"
 #include "TISP_atan.hpp"
 #include "TISP_balance.hpp"
 #include "TISP_balanceFader.hpp"
