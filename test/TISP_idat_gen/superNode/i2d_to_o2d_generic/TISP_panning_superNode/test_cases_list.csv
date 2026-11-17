@@ -1,0 +1,21 @@
+ID,dType,speakerLayout,numSamples,blockSamples,isInterleave,initialAzimuth,sourceAzimuth,samplingRate,smoothingTime,alignStride,AM275 SOC
+1,float,stereo,1024,256,0,-10,-30,48000,1,TRUE,yes
+2,float,3.0_standard,1536,384,0,-50,80,8000,3,FALSE,yes
+3,float,4.0_standard,2048,512,0,12.2,90.2,44100,5,TRUE,yes
+4,float,5.1_standard,1280,320,0,170,-80,16000,2,FALSE,yes
+5,float,7.1_standard,2048,256,0,0,9,48000,1.9,TRUE,yes
+6,float,7.1_standard,1024,128,0,120,131,32000,0,TRUE,yes
+7,float,stereo_3way,1024,256,0,-20,25,48000,1,TRUE,yes
+8,float,7.1.4,960,240,0,-280,190,48000,2,FALSE,yes
+9,float,front_only,768,192,0,90,-170,48000,0,TRUE,yes
+10,float,7.0_standard,999,333,0,89,101,44100,3,FALSE,yes
+11,float,stereo,1024,256,1,-10,-30,48000,1,FALSE,yes
+12,float,3.0_standard,1536,384,1,-50,80,8000,3,TRUE,yes
+13,float,4.0_standard,2048,512,1,12.2,90.2,44100,5,FALSE,yes
+14,float,5.1_standard,1280,320,1,170,-80,16000,2,TRUE,yes
+15,float,7.1_standard,2048,256,1,0,9,48000,1.9,FALSE,yes
+16,float,7.1_standard,1024,128,1,120,131,32000,0,TRUE,yes
+17,float,stereo_3way,1024,256,1,-20,25,48000,1,FALSE,yes
+18,float,7.1.4,960,240,1,-280,190,48000,2,TRUE,yes
+19,float,front_only,768,192,1,90,-170,48000,0,FALSE,yes
+20,float,7.0_standard,999,333,1,89,101,44100,3,FALSE,yes
