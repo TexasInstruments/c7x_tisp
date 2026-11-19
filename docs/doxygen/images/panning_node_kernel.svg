@@ -1,0 +1,155 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="600" viewBox="0 0 1240 600" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="1240" height="600" fill="#ffffff"/>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#475569"/>
+    </marker>
+    <marker id="arrowTeal" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#0d9488"/>
+    </marker>
+    <marker id="arrowRed" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#dc2626"/>
+    </marker>
+  </defs>
+
+  <text x="620" y="34" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">Panning: block diagram</text>
+
+  <!-- ===== Audio path (every sample) ===== -->
+  <rect x="30" y="70" width="160" height="60" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="110" y="96" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Input x</text>
+  <text x="110" y="116" text-anchor="middle" font-size="12" fill="#92400e">mono, 1 &#215; N samples</text>
+
+  <line x1="190" y1="100" x2="738" y2="100" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <rect x="740" y="62" width="260" height="76" rx="10" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+  <text x="870" y="88" text-anchor="middle" font-size="15" font-weight="700" fill="#0c4a6e">AUDIOLIB_panning exec</text>
+  <text x="870" y="109" text-anchor="middle" font-size="12.5" fill="#0c4a6e">y[ch] = G[ch] &#183; x</text>
+  <text x="870" y="127" text-anchor="middle" font-size="12.5" fill="#0c4a6e">G[ch] moves towards its target</text>
+
+  <line x1="1000" y1="100" x2="1048" y2="100" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <rect x="1050" y="70" width="160" height="60" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="1130" y="96" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Output y</text>
+  <text x="1130" y="116" text-anchor="middle" font-size="12" fill="#92400e">M channels &#215; N samples</text>
+
+  <!-- ===== Section labels ===== -->
+  <text x="30" y="196" font-size="13" font-weight="700" fill="#64748b">on construction and on every setParams (control)</text>
+  <line x1="30" y1="203" x2="1000" y2="203" stroke="#cbd5e1" stroke-width="1"/>
+
+  <!-- ===== Control path ===== -->
+  <!-- 1 speaker directions -->
+  <rect x="30" y="222" width="200" height="104" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="130" y="248" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">pChannelConfig</text>
+  <text x="130" y="270" text-anchor="middle" font-size="12.5" fill="#92400e">speaker type per channel</text>
+  <text x="130" y="288" text-anchor="middle" font-size="12.5" fill="#92400e">&#8594; angle; LFE skipped;</text>
+  <text x="130" y="306" text-anchor="middle" font-size="12.5" fill="#92400e">same angle = one direction</text>
+  <text x="130" y="320" text-anchor="middle" font-size="10.5" font-style="italic" fill="#b45309">construction only</text>
+
+  <line x1="230" y1="274" x2="268" y2="274" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- 2 pick pair -->
+  <rect x="270" y="222" width="210" height="104" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+  <text x="375" y="248" text-anchor="middle" font-size="15" font-weight="700" fill="#115e59">Pick speaker pair</text>
+  <text x="375" y="272" text-anchor="middle" font-size="12.5" fill="#134e4a">sourceAzimuth wrapped</text>
+  <text x="375" y="290" text-anchor="middle" font-size="12.5" fill="#134e4a">into [&#8722;180&#176;, 180&#176;]; adjacent</text>
+  <text x="375" y="308" text-anchor="middle" font-size="12.5" fill="#134e4a">pair on either side of it</text>
+
+  <line x1="480" y1="274" x2="518" y2="274" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- 3 VBAP gains -->
+  <rect x="520" y="222" width="220" height="104" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+  <text x="630" y="248" text-anchor="middle" font-size="15" font-weight="700" fill="#115e59">VBAP gains</text>
+  <text x="630" y="272" text-anchor="middle" font-size="12.5" fill="#134e4a">g = L&#8315;&#185; &#183; p, then scaled</text>
+  <text x="630" y="290" text-anchor="middle" font-size="12.5" fill="#134e4a">so that g1&#178; + g2&#178; = 1;</text>
+  <text x="630" y="308" text-anchor="middle" font-size="12.5" fill="#134e4a">outside the pair: nearest = 1</text>
+
+  <line x1="740" y1="274" x2="768" y2="274" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- 4 kernel set -->
+  <rect x="770" y="222" width="230" height="104" rx="10" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+  <text x="885" y="248" text-anchor="middle" font-size="15" font-weight="700" fill="#0c4a6e">AUDIOLIB_panning set</text>
+  <text x="885" y="272" text-anchor="middle" font-size="12.5" fill="#0c4a6e">target G[ch]: pair gains,</text>
+  <text x="885" y="290" text-anchor="middle" font-size="12.5" fill="#0c4a6e">0 for every other channel;</text>
+  <text x="885" y="308" text-anchor="middle" font-size="12.5" fill="#0c4a6e">&#945; = exp(&#8722;1 / (fs &#183; T / 1000))</text>
+
+  <!-- set feeds the exec -->
+  <line x1="885" y1="222" x2="885" y2="141" stroke="#0d9488" stroke-width="2" marker-end="url(#arrowTeal)"/>
+  <text x="895" y="185" font-size="12" fill="#0f766e">new targets</text>
+
+  <!-- smoothing -->
+  <line x1="1030" y1="274" x2="1002" y2="274" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="1030" y="222" width="180" height="104" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="1120" y="246" text-anchor="middle" font-size="13" font-weight="700" fill="#334155">smoothingTime T</text>
+  <text x="1046" y="268" font-size="12.5" fill="#334155">0     targets at once</text>
+  <text x="1046" y="286" font-size="12.5" fill="#334155">&gt; 0  fade, time constant</text>
+  <text x="1046" y="302" font-size="12.5" fill="#334155">       T ms</text>
+  <text x="1120" y="319" text-anchor="middle" font-size="11.5" fill="#64748b">G starts at 0, then carries on</text>
+
+  <!-- ===== Example ===== -->
+  <text x="30" y="388" font-size="13" font-weight="700" fill="#64748b">example, 5.1 layout, sourceAzimuth = &#8722;10&#176;</text>
+  <line x1="30" y1="395" x2="1210" y2="395" stroke="#cbd5e1" stroke-width="1"/>
+
+  <!-- speaker ring, viewed from above: 0 deg straight ahead, negative to the left -->
+  <circle cx="190" cy="495" r="80" fill="none" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="4,4"/>
+  <circle cx="190" cy="495" r="7" fill="#64748b"/>
+  <text x="190" y="595" text-anchor="middle" font-size="11" fill="#64748b">listener (top view)</text>
+
+  <!-- source direction -->
+  <line x1="190" y1="495" x2="173.5" y2="401" stroke="#dc2626" stroke-width="2.5" marker-end="url(#arrowRed)"/>
+  <text x="128" y="408" text-anchor="end" font-size="12" font-weight="700" fill="#dc2626">source &#8722;10&#176;</text>
+
+  <g font-size="11.5" font-weight="700" text-anchor="middle">
+    <!-- FL -30 -->
+    <circle cx="150" cy="425.7" r="13" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+    <text x="150" y="429.7" fill="#92400e">FL</text>
+    <!-- C 0 -->
+    <circle cx="190" cy="415" r="13" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+    <text x="190" y="419" fill="#92400e">C</text>
+    <!-- FR 30 -->
+    <circle cx="230" cy="425.7" r="13" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+    <text x="230" y="429.7" fill="#64748b">FR</text>
+    <!-- RL -135 -->
+    <circle cx="133.4" cy="551.6" r="13" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+    <text x="133.4" y="555.6" fill="#64748b">RL</text>
+    <!-- RR 135 -->
+    <circle cx="246.6" cy="551.6" r="13" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+    <text x="246.6" y="555.6" fill="#64748b">RR</text>
+  </g>
+  <rect x="300" y="482" width="44" height="26" rx="5" fill="#e2e8f0" stroke="#cbd5e1"/>
+  <text x="322" y="499" text-anchor="middle" font-size="11.5" font-weight="700" fill="#94a3b8">LFE</text>
+  <text x="322" y="522" text-anchor="middle" font-size="10.5" fill="#94a3b8">not panned</text>
+
+  <!-- target gains per channel -->
+  <text x="420" y="424" font-size="12.5" font-weight="700" fill="#334155">target G[ch]</text>
+  <g font-size="12.5">
+    <text x="420" y="451" fill="#334155">FL</text>
+    <rect x="460" y="440" width="90.6" height="14" rx="3" fill="#fde68a" stroke="#d97706"/>
+    <text x="558" y="451" font-weight="700" fill="#92400e">0.453</text>
+
+    <text x="420" y="473" fill="#334155">FR</text>
+    <text x="460" y="473" fill="#94a3b8">0</text>
+
+    <text x="420" y="495" fill="#334155">C</text>
+    <rect x="460" y="484" width="178.4" height="14" rx="3" fill="#fde68a" stroke="#d97706"/>
+    <text x="646" y="495" font-weight="700" fill="#92400e">0.892</text>
+
+    <text x="420" y="517" fill="#334155">LFE</text>
+    <text x="460" y="517" fill="#94a3b8">0</text>
+
+    <text x="420" y="539" fill="#334155">RL</text>
+    <text x="460" y="539" fill="#94a3b8">0</text>
+
+    <text x="420" y="561" fill="#334155">RR</text>
+    <text x="460" y="561" fill="#94a3b8">0</text>
+  </g>
+
+  <!-- explanation -->
+  <g font-size="12.5" fill="#334155">
+    <text x="740" y="451">&#8722;10&#176; lies between FL (&#8722;30&#176;) and C (0&#176;), so only that pair plays.</text>
+    <text x="740" y="473">C is closer to the source, so it gets the larger gain.</text>
+    <text x="740" y="495">0.453&#178; + 0.892&#178; = 1: total power stays constant as the source moves.</text>
+    <text x="740" y="517">The LFE and every channel outside the pair get 0.</text>
+    <text x="740" y="539">With smoothingTime &gt; 0, each G[ch] fades to these values</text>
+    <text x="740" y="561">instead of jumping, also when sourceAzimuth changes later.</text>
+  </g>
+</svg>

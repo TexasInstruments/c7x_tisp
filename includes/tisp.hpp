@@ -69,6 +69,7 @@
 #include "TISP_nlms.hpp"
 #include "TISP_nonZeroCheck.hpp"
 #include "TISP_nullSink.hpp"
+#include "TISP_panning.hpp"
 #include "TISP_peakAbsoluteValue.hpp"
 #include "TISP_preEmphasis.hpp"
 #include "TISP_realImagToComplex.hpp"
