@@ -24,6 +24,7 @@
 #include "TISP_blockStatistics.hpp"
 #include "TISP_butterworthFilter.hpp"
 #include "TISP_cascadeBiquad.hpp"
+#include "TISP_cascadeBiquadHighPrecision.hpp"
 #include "TISP_CPULoader.hpp"
 #include "TISP_ceil.hpp"
 #include "TISP_clippingDetector.hpp"

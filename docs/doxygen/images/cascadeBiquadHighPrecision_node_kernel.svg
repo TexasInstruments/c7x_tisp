@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="560" viewBox="0 0 1240 560" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="1240" height="560" fill="#ffffff"/>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#475569"/>
+    </marker>
+  </defs>
+
+  <text x="620" y="34" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">CascadeBiquadHighPrecision: block diagram</text>
+
+  <!-- ===== Audio path (every exec) ===== -->
+  <text x="30" y="62" font-size="12.5" font-weight="700" fill="#64748b">exec(): every block</text>
+
+  <rect x="30" y="74" width="170" height="76" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="115" y="100" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Input x</text>
+  <text x="115" y="120" text-anchor="middle" font-size="12" fill="#92400e">interleaved</text>
+  <text x="115" y="137" text-anchor="middle" font-size="12" fill="#92400e">numChannels &#215; blockSize</text>
+
+  <line x1="200" y1="112" x2="248" y2="112" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <rect x="250" y="66" width="230" height="92" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+  <text x="365" y="92" text-anchor="middle" font-size="15" font-weight="700" fill="#115e59">Smoothing step</text>
+  <text x="365" y="113" text-anchor="middle" font-size="12.5" fill="#115e59">linear ramp over N = ceil(1 / c) blocks</text>
+  <text x="365" y="132" text-anchor="middle" font-size="12.5" fill="#115e59">pole and gain parameters, stable</text>
+  <text x="365" y="149" text-anchor="middle" font-size="12" fill="#115e59">smoothingTimeMs &gt; 0, while a ramp runs</text>
+
+  <line x1="480" y1="112" x2="528" y2="112" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <rect x="530" y="66" width="230" height="92" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+  <text x="645" y="92" text-anchor="middle" font-size="15" font-weight="700" fill="#115e59">Map to state space</text>
+  <text x="645" y="113" text-anchor="middle" font-size="12.5" fill="#115e59">ramp point &#8594; [Fb Gaa Gab K Fa]</text>
+  <text x="645" y="132" text-anchor="middle" font-size="12.5" fill="#115e59">in the HP rows of the kernel</text>
+  <text x="645" y="149" text-anchor="middle" font-size="12" fill="#115e59">set converts in fp64, rounds once</text>
+
+  <line x1="760" y1="112" x2="808" y2="112" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <rect x="810" y="66" width="220" height="92" rx="10" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+  <text x="920" y="92" text-anchor="middle" font-size="15" font-weight="700" fill="#0c4a6e">numStages stages</text>
+  <text x="920" y="113" text-anchor="middle" font-size="12.5" fill="#0c4a6e">y = K x + Sa</text>
+  <text x="920" y="131" text-anchor="middle" font-size="12.5" fill="#0c4a6e">Sa' = Fa x + Gaa Sa + Sb</text>
+  <text x="920" y="149" text-anchor="middle" font-size="12.5" fill="#0c4a6e">Sb' = Fb x + Gab Sa + Gaa Sb</text>
+
+  <line x1="1030" y1="112" x2="1058" y2="112" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <rect x="1060" y="74" width="150" height="76" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="1135" y="100" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Output y</text>
+  <text x="1135" y="120" text-anchor="middle" font-size="12" fill="#92400e">same shape and</text>
+  <text x="1135" y="137" text-anchor="middle" font-size="12" fill="#92400e">pitch, no overlap</text>
+
+  <!-- state buffer -->
+  <rect x="810" y="190" width="220" height="62" rx="10" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+  <text x="920" y="214" text-anchor="middle" font-size="14" font-weight="700" fill="#334155">State buffer [0]</text>
+  <text x="920" y="235" text-anchor="middle" font-size="11.5" fill="#334155">Sa, Sb: numChannels &#215; 2&#183;numStages</text>
+  <line x1="900" y1="190" x2="900" y2="160" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="940" y1="160" x2="940" y2="188" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- bypass -->
+  <path d="M115,150 L115,272 L1135,272 L1135,152" fill="none" stroke="#475569" stroke-width="2" stroke-dasharray="6,5" marker-end="url(#arrow)"/>
+  <text x="460" y="294" text-anchor="middle" font-size="12.5" fill="#475569">kBypass = 1: copy input to output (row by row), kernel not called; leaving bypass clears the state</text>
+
+  <!-- ===== Control path (setParams) ===== -->
+  <line x1="30" y1="318" x2="1210" y2="318" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="30" y="344" font-size="12.5" font-weight="700" fill="#64748b">Constructor / setParams(kFilterCoeffs, kAll): on coefficient updates only</text>
+
+  <rect x="30" y="360" width="200" height="86" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="130" y="386" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Direct-form coeffs</text>
+  <text x="130" y="407" text-anchor="middle" font-size="12" fill="#92400e">[numSets][numStages][5]</text>
+  <text x="130" y="425" text-anchor="middle" font-size="12" fill="#92400e">[b0 b1 b2 a1 a2], a0 = 1</text>
+
+  <line x1="230" y1="403" x2="278" y2="403" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <rect x="280" y="360" width="200" height="86" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+  <text x="380" y="386" text-anchor="middle" font-size="15" font-weight="700" fill="#115e59">reorderCoeffs</text>
+  <text x="380" y="407" text-anchor="middle" font-size="12" fill="#115e59">per channel sets only</text>
+  <text x="380" y="425" text-anchor="middle" font-size="12" fill="#115e59">&#8594; [numStages &#215; 5][numSets]</text>
+
+  <line x1="480" y1="403" x2="528" y2="403" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <rect x="530" y="352" width="300" height="102" rx="10" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+  <text x="680" y="378" text-anchor="middle" font-size="15" font-weight="700" fill="#0c4a6e">set (no coefficient check)</text>
+  <text x="680" y="399" text-anchor="middle" font-size="12" fill="#0c4a6e">default coefficients and smoothingTimeMs = 0:</text>
+  <text x="680" y="417" text-anchor="middle" font-size="12" fill="#0c4a6e">applied at once; otherwise a ramp starts</text>
+  <text x="680" y="435" text-anchor="middle" font-size="12" fill="#0c4a6e">from the filter in use</text>
+
+  <line x1="830" y1="378" x2="868" y2="378" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="830" y1="436" x2="868" y2="436" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <rect x="870" y="350" width="340" height="56" rx="10" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+  <text x="1040" y="373" text-anchor="middle" font-size="14" font-weight="700" fill="#334155">State buffer [1], 64-byte aligned</text>
+  <text x="1040" y="393" text-anchor="middle" font-size="12" fill="#334155">coefficients: HP rows, smoothing state</text>
+
+  <rect x="870" y="412" width="340" height="56" rx="10" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+  <text x="1040" y="435" text-anchor="middle" font-size="14" font-weight="700" fill="#334155">Node owned</text>
+  <text x="1040" y="455" text-anchor="middle" font-size="12" fill="#334155">kernel handle, last coefficients for getParams</text>
+
+  <text x="620" y="500" text-anchor="middle" font-size="12.5" fill="#475569">Coefficients are not checked: every stage must be finite and stable, poles inside the unit circle after fp32 rounding</text>
+  <text x="620" y="528" text-anchor="middle" font-size="12" fill="#64748b">c = DSPLIB_cascadeBiquadCoeffSmoothing_calcSmoothingCoeff(smoothingTimeMs, sampleRate, blockSize), fixed at construction</text>
+</svg>
