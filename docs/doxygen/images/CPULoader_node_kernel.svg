@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="330" viewBox="0 0 1000 330" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="1000" height="330" fill="#ffffff"/>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#475569"/>
+    </marker>
+  </defs>
+
+  <text x="500" y="34" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">CPULoader: block diagram</text>
+
+  <!-- runtime parameter -->
+  <rect x="30" y="70" width="200" height="70" rx="10" fill="#f3e8ff" stroke="#9333ea" stroke-width="2"/>
+  <text x="130" y="98" text-anchor="middle" font-size="15" font-weight="700" fill="#6b21a8">numCyclesPerBlock N</text>
+  <text x="130" y="120" text-anchor="middle" font-size="12.5" fill="#3b0764">0 to 1000000, runtime tunable</text>
+
+  <line x1="230" y1="105" x2="298" y2="105" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- wait ticks -->
+  <rect x="300" y="70" width="220" height="70" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+  <text x="410" y="98" text-anchor="middle" font-size="15" font-weight="700" fill="#115e59">Wait ticks</text>
+  <text x="410" y="120" text-anchor="middle" font-size="12.5" fill="#134e4a">W = N &#8722; call overhead (min 0)</text>
+
+  <line x1="520" y1="105" x2="598" y2="105" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- busy wait -->
+  <rect x="600" y="70" width="370" height="200" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="785" y="98" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">exec(): busy-wait</text>
+
+  <rect x="630" y="115" width="140" height="44" rx="8" fill="#ffffff" stroke="#d97706" stroke-width="1.5"/>
+  <text x="700" y="142" text-anchor="middle" font-size="12.5" fill="#92400e">t0 = read counter</text>
+
+  <line x1="770" y1="137" x2="798" y2="137" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="800" y="115" width="140" height="44" rx="8" fill="#ffffff" stroke="#d97706" stroke-width="1.5"/>
+  <text x="870" y="142" text-anchor="middle" font-size="12.5" fill="#92400e">t = read counter</text>
+
+  <line x1="870" y1="159" x2="870" y2="186" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="780" y="188" width="180" height="44" rx="8" fill="#ffffff" stroke="#d97706" stroke-width="1.5"/>
+  <text x="870" y="215" text-anchor="middle" font-size="12.5" fill="#92400e">t &#8722; t0 &#8805; W ?</text>
+
+  <path d="M780,210 L700,210 L700,162" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="5,4"/>
+  <text x="740" y="228" text-anchor="middle" font-size="12" fill="#64748b">no: poll again</text>
+  <text x="870" y="254" text-anchor="middle" font-size="12" fill="#64748b">yes: return</text>
+
+  <!-- no data -->
+  <rect x="30" y="190" width="490" height="80" rx="10" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="5,4"/>
+  <text x="275" y="222" text-anchor="middle" font-size="14" font-weight="700" fill="#475569">No input or output buffers</text>
+  <text x="275" y="244" text-anchor="middle" font-size="12.5" fill="#475569">no data is read or written; the node only reserves time</text>
+
+  <text x="500" y="310" text-anchor="middle" font-size="12" fill="#64748b">tick = C7x time stamp counter; on host emulation, one software tick per counter read</text>
+</svg>

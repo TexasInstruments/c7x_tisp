@@ -1,0 +1,13 @@
+ID,numCyclesPerBlock,retuneCycles,numReps,comments
+1,0,0,1,functional
+2,1,1,1,functional
+3,10,10,1,functional
+4,100,100,1,functional
+5,1000,1000,1,functional
+6,10000,10000,1,functional
+7,100000,100000,1,functional
+8,1000000,1000000,1,functional
+9,12345,12345,3,functional
+10,100,5000,1,retune up
+11,5000,100,1,retune down
+12,5000,0,1,retune to zero
