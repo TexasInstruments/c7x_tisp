@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="300" viewBox="0 0 900 300" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="900" height="300" fill="#ffffff"/>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#475569"/>
+    </marker>
+  </defs>
+
+  <text x="450" y="34" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">PolarityInverterN: block diagram</text>
+
+  <!-- input -->
+  <rect x="30" y="152" width="150" height="56" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="105" y="177" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Input x</text>
+  <text x="105" y="196" text-anchor="middle" font-size="12" fill="#92400e">channels &#215; samples</text>
+
+  <line x1="180" y1="180" x2="426" y2="180" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="300" y="170" text-anchor="middle" font-size="13" font-style="italic" fill="#64748b">x<tspan dy="4" font-size="10">c</tspan><tspan dy="-4">[n]</tspan></text>
+
+  <!-- runtime parameters -->
+  <rect x="40" y="62" width="250" height="52" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+  <text x="165" y="84" text-anchor="middle" font-size="14" font-weight="700" fill="#14532d">setParams</text>
+  <text x="165" y="103" text-anchor="middle" font-size="12" fill="#14532d">kIsInverted &#183; kSmoothingTime</text>
+  <line x1="290" y1="88" x2="326" y2="88" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- per-channel polarity -->
+  <rect x="330" y="58" width="240" height="60" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+  <text x="450" y="82" text-anchor="middle" font-size="14" font-weight="700" fill="#1e3a8a">per-channel polarity P<tspan dy="4" font-size="10">c</tspan><tspan dy="-4">[n]</tspan></text>
+  <text x="450" y="101" text-anchor="middle" font-size="12" fill="#1e3a8a">+1, or &#8722;1 when inverted (1-pole switch)</text>
+  <line x1="450" y1="118" x2="450" y2="156" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <circle cx="450" cy="180" r="22" fill="#ffffff" stroke="#475569" stroke-width="2"/>
+  <text x="450" y="188" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">&#215;</text>
+
+  <!-- smoother state carried across frames -->
+  <path d="M570,74 C630,74 630,102 576,102" fill="none" stroke="#475569" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+  <text x="700" y="84" text-anchor="middle" font-size="12" fill="#64748b">smoother state carried</text>
+  <text x="700" y="100" text-anchor="middle" font-size="12" fill="#64748b">across exec() calls</text>
+
+  <line x1="472" y1="180" x2="688" y2="180" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- output -->
+  <rect x="690" y="152" width="180" height="56" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="780" y="177" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Output y</text>
+  <text x="780" y="196" text-anchor="middle" font-size="12" fill="#92400e">y<tspan dy="4" font-size="10">c</tspan><tspan dy="-4">[n]</tspan> = P<tspan dy="4" font-size="10">c</tspan><tspan dy="-4">[n]</tspan> &#183; x<tspan dy="4" font-size="10">c</tspan><tspan dy="-4">[n]</tspan></text>
+
+  <!-- bypass -->
+  <path d="M105,208 L105,240 L780,240 L780,212" fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+  <text x="450" y="234" text-anchor="middle" font-size="12" fill="#64748b">kBypass = 1: copy input to output (switch paused)</text>
+
+  <text x="450" y="280" text-anchor="middle" font-size="13" fill="#64748b">A polarity change glides through 0 with time constant smoothingTime, so it does not click</text>
+</svg>
