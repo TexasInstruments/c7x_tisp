@@ -1,0 +1,21 @@
+ID,dType,numChannels,numSamples,blockChannels,blockSamples,downSampleRatio,phase,isInterleave,alignStride,AM275 SOC
+1,float,4,1024,4,256,2,0,0,TRUE,yes
+2,float,8,1536,4,384,3,1,0,FALSE,yes
+3,float,2,2048,2,512,4,3,0,TRUE,yes
+4,float,6,1280,3,320,5,2,0,FALSE,yes
+5,float,4,1536,2,384,6,5,0,TRUE,yes
+6,float,3,1792,3,448,7,0,0,FALSE,yes
+7,float,8,1024,8,256,8,4,0,TRUE,yes
+8,float,4,1800,4,360,9,8,0,FALSE,yes
+9,float,2,1536,1,768,12,11,0,TRUE,yes
+10,float,2,2048,2,512,2,1,1,TRUE,yes
+11,float,1,2048,1,512,2,0,1,FALSE,yes
+12,float,8,960,8,240,5,3,1,TRUE,yes
+13,float,32,256,16,64,4,1,1,FALSE,yes
+14,double,4,1024,4,256,2,1,0,TRUE,yes
+15,double,6,1536,3,384,3,2,0,FALSE,yes
+16,double,2,2048,2,512,4,0,0,TRUE,yes
+17,double,4,1200,2,400,10,7,0,FALSE,yes
+18,double,4,1024,2,256,1,0,0,TRUE,yes
+19,double,1,2048,1,512,2,1,1,TRUE,yes
+20,double,6,1152,6,288,6,0,1,FALSE,yes
