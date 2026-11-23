@@ -195,11 +195,11 @@ def gen_test_case_header_file(testCase):
     if isInterleave:
         in0 = in0.T
 
-    # The node starts at rest on the trim gains; the master gain set after construction starts the fade
+    # The node fades to the trim gains; the master gain set after construction retargets that fade
     model = AUDIOLIB_gainNChTrimSmoothing(dType=dType, inChannels=heightIn, inSamples=widthIn,
                                           samplingRate=testCase["samplingRate"], fadeTime=testCase["fadeTime"],
                                           fadeType=testCase["fadeType"], isInterleaved=isInterleave, numExecReps=1)
-    model.set(initialGain=in1, trimGain=in1, masterGain=1.0)
+    model.set(initialGain=None, trimGain=in1, masterGain=1.0)
     model.set(initialGain=None, trimGain=in1, masterGain=testCase["masterGain"])
     outBlocks, _ = model.exec(in0[np.newaxis])
     out = outBlocks[0].astype("float32")

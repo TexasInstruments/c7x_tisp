@@ -95,8 +95,8 @@ template <typename T> class GainNChTrimSmoothing final : public VirtualOp {
     * @brief Creates an AUDIOLIB_gainNChTrimSmoothing node.
     *
     * @details Validates the buffer descriptors and initializes the AUDIOLIB_gainNChTrimSmoothing kernel, with
-    *          every channel at rest on its target gain. The channel count is the input @c width when interleaved,
-    *          otherwise its @c height.
+    *          every channel fading to its target gain over @c fadeTime. The channel count is the input @c width
+    *          when interleaved, otherwise its @c height.
     *
     * @param [in] pInputs               : Input buffer descriptors; exactly one buffer. Its @c pBuf is the
     *                                    initial input pointer, rebound later by @ref setAddr.

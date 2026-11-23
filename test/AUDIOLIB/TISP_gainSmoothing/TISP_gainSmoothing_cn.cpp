@@ -23,12 +23,10 @@ uint32_t *getFadeType();
  * sample that reaches the target after fadeTime ms. Smooth (fadeType 1): a one-pole smoother with time constant
  * fadeTime ms. fadeTime 0 applies the target at once.
  */
-void AUDIOLIB_gainSmoothing_cn_set(float    currentGain,
-                                   float    targetGain,
-                                   float    fadeTime,
-                                   uint32_t fadeType,
-                                   float    samplingRate)
+void AUDIOLIB_gainSmoothing_cn_set(float targetGain, float fadeTime, uint32_t fadeType, float samplingRate)
 {
+   float currentGain = *getCurrentGain();
+
    *getCurrentGain()          = (fadeTime > 0.0f) ? currentGain : targetGain;
    *getTargetGain()           = targetGain;
    *getFadeType()             = fadeType;

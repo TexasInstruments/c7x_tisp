@@ -71,7 +71,6 @@ GainNChTrimSmoothing<T>::GainNChTrimSmoothing(const TISP_BufDescList            
                       _in.width, _in.height, static_cast<uint32_t>(_in.isInterleave));
       TISP_setNodeBufParams(&_nodeInfo.bufParams, pInputs, pOutputs);
 
-      const size_t                           numChannels = (_in.isInterleave == 1U) ? _in.width : _in.height;
       AUDIOLIB_gainNChTrimSmoothing_InitArgs kerInitArgs;
       kerInitArgs.funcStyle     = AUDIOLIB_FUNCTION_OPTIMIZED;
       kerInitArgs.samplingRate  = _config.samplingRate;
@@ -91,18 +90,13 @@ GainNChTrimSmoothing<T>::GainNChTrimSmoothing(const TISP_BufDescList            
             status = AUDIOLIB_gainNChTrimSmoothing_init(_handle.get(), &bufParamsIn, &bufParamsOut, &kerInitArgs);
          }
          if (errorCtx.remapXLIBError(status, "AUDIOLIB_gainNChTrimSmoothing_init")) {
-            // Every channel starts at rest on its target gain, masterGain * trimGains[ch]
-            float initialGains[AUDIOLIB_GAINNCHTRIMSMOOTHING_MAX_NUM_CHANNELS];
-            for (size_t ch = 0U; ch < numChannels; ch++) {
-               initialGains[ch] = _tunableParams.masterGain * _tunableParams.pTrimGains[ch];
-            }
+            // Every channel fades to masterGain * trimGains[ch] over the configured fadeTime
             AUDIOLIB_gainNChTrimSmoothing_SetArgs kerSetArgs;
-            kerSetArgs.initialGain = initialGains;
-            kerSetArgs.trimGain    = _tunableParams.pTrimGains;
-            kerSetArgs.masterGain  = _tunableParams.masterGain;
-            kerSetArgs.fadeTime    = _tunableParams.fadeTime;
-            kerSetArgs.fadeType    = static_cast<uint8_t>(_tunableParams.fadeType);
-            status                 = AUDIOLIB_gainNChTrimSmoothing_set(_handle.get(), &kerSetArgs);
+            kerSetArgs.trimGain   = _tunableParams.pTrimGains;
+            kerSetArgs.masterGain = _tunableParams.masterGain;
+            kerSetArgs.fadeTime   = _tunableParams.fadeTime;
+            kerSetArgs.fadeType   = static_cast<uint8_t>(_tunableParams.fadeType);
+            status                = AUDIOLIB_gainNChTrimSmoothing_set(_handle.get(), &kerSetArgs);
             errorCtx.remapXLIBError(status, "AUDIOLIB_gainNChTrimSmoothing_set");
          }
       }
@@ -283,7 +277,6 @@ bool GainNChTrimSmoothing<T>::setParams(uint16_t paramId, void *value, size_t si
    // The kernel holds the gains: hand it the new values, so it starts a fade for every changed target
    if (errorCtx.isSuccess() && (paramId != static_cast<uint16_t>(GainNChTrimSmoothingParamId::kBypass))) {
       AUDIOLIB_gainNChTrimSmoothing_SetArgs kerSetArgs;
-      kerSetArgs.initialGain = nullptr;
       kerSetArgs.trimGain    = _tunableParams.pTrimGains;
       kerSetArgs.masterGain  = _tunableParams.masterGain;
       kerSetArgs.fadeTime    = _tunableParams.fadeTime;

@@ -11,11 +11,7 @@
 
 #include "TISP_gainSmoothing.hpp"
 
-void AUDIOLIB_gainSmoothing_cn_set(float    currentGain,
-                                   float    targetGain,
-                                   float    fadeTime,
-                                   uint32_t fadeType,
-                                   float    samplingRate);
+void AUDIOLIB_gainSmoothing_cn_set(float targetGain, float fadeTime, uint32_t fadeType, float samplingRate);
 void AUDIOLIB_gainSmoothing_cn(void    *pIn,
                                void    *pOut,
                                uint32_t data_type,
