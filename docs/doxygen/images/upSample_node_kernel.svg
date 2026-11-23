@@ -1,0 +1,192 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="640" viewBox="0 0 900 640" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="900" height="640" fill="#ffffff"/>
+  <defs>
+    <marker id="arrowBlue" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#2563eb"/>
+    </marker>
+    <marker id="arrowGreen" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#16a34a"/>
+    </marker>
+    <marker id="arrowOrange" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#d97706"/>
+    </marker>
+  </defs>
+
+  <text x="450" y="32" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">UpSample</text>
+  <text x="450" y="56" text-anchor="middle" font-size="15" font-weight="700" fill="#475569">Non-interleaved (planar), upSampleRatio = 3: samples placed 3 apart in each channel row, gaps zero-filled</text>
+
+  <!-- column headings -->
+  <text x="198" y="88" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">Input (4 samples)</text>
+  <text x="614" y="88" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">Output (upSampleRatio &#183; 4 = 12 samples)</text>
+
+  <!-- phase = 0: input sample k lands on output m = 0, 3, 6, 9 -->
+  <text x="24" y="126" font-size="14" font-weight="700" fill="#1e3a8a">phase = 0</text>
+  <g font-size="15" text-anchor="middle">
+    <rect x="110" y="100" width="44" height="40" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+    <text x="132" y="126" font-weight="700" fill="#1e3a8a">1</text>
+    <rect x="154" y="100" width="44" height="40" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+    <text x="176" y="126" font-weight="700" fill="#1e3a8a">2</text>
+    <rect x="198" y="100" width="44" height="40" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+    <text x="220" y="126" font-weight="700" fill="#1e3a8a">3</text>
+    <rect x="242" y="100" width="44" height="40" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+    <text x="264" y="126" font-weight="700" fill="#1e3a8a">4</text>
+
+    <rect x="350" y="100" width="44" height="40" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+    <text x="372" y="126" font-weight="700" fill="#1e3a8a">1</text>
+    <rect x="394" y="100" width="44" height="40" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="416" y="126" fill="#94a3b8">0</text>
+    <rect x="438" y="100" width="44" height="40" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="460" y="126" fill="#94a3b8">0</text>
+    <rect x="482" y="100" width="44" height="40" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+    <text x="504" y="126" font-weight="700" fill="#1e3a8a">2</text>
+    <rect x="526" y="100" width="44" height="40" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="548" y="126" fill="#94a3b8">0</text>
+    <rect x="570" y="100" width="44" height="40" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="592" y="126" fill="#94a3b8">0</text>
+    <rect x="614" y="100" width="44" height="40" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+    <text x="636" y="126" font-weight="700" fill="#1e3a8a">3</text>
+    <rect x="658" y="100" width="44" height="40" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="680" y="126" fill="#94a3b8">0</text>
+    <rect x="702" y="100" width="44" height="40" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="724" y="126" fill="#94a3b8">0</text>
+    <rect x="746" y="100" width="44" height="40" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+    <text x="768" y="126" font-weight="700" fill="#1e3a8a">4</text>
+    <rect x="790" y="100" width="44" height="40" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="812" y="126" fill="#94a3b8">0</text>
+    <rect x="834" y="100" width="44" height="40" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="856" y="126" fill="#94a3b8">0</text>
+  </g>
+  <line x1="296" y1="120" x2="340" y2="120" stroke="#2563eb" stroke-width="2.5" marker-end="url(#arrowBlue)"/>
+
+  <!-- phase = 1: input sample k lands on output m = 1, 4, 7, 10 -->
+  <text x="24" y="206" font-size="14" font-weight="700" fill="#14532d">phase = 1</text>
+  <g font-size="15" text-anchor="middle">
+    <rect x="110" y="180" width="44" height="40" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+    <text x="132" y="206" font-weight="700" fill="#14532d">1</text>
+    <rect x="154" y="180" width="44" height="40" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+    <text x="176" y="206" font-weight="700" fill="#14532d">2</text>
+    <rect x="198" y="180" width="44" height="40" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+    <text x="220" y="206" font-weight="700" fill="#14532d">3</text>
+    <rect x="242" y="180" width="44" height="40" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+    <text x="264" y="206" font-weight="700" fill="#14532d">4</text>
+
+    <rect x="350" y="180" width="44" height="40" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="372" y="206" fill="#94a3b8">0</text>
+    <rect x="394" y="180" width="44" height="40" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+    <text x="416" y="206" font-weight="700" fill="#14532d">1</text>
+    <rect x="438" y="180" width="44" height="40" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="460" y="206" fill="#94a3b8">0</text>
+    <rect x="482" y="180" width="44" height="40" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="504" y="206" fill="#94a3b8">0</text>
+    <rect x="526" y="180" width="44" height="40" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+    <text x="548" y="206" font-weight="700" fill="#14532d">2</text>
+    <rect x="570" y="180" width="44" height="40" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="592" y="206" fill="#94a3b8">0</text>
+    <rect x="614" y="180" width="44" height="40" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="636" y="206" fill="#94a3b8">0</text>
+    <rect x="658" y="180" width="44" height="40" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+    <text x="680" y="206" font-weight="700" fill="#14532d">3</text>
+    <rect x="702" y="180" width="44" height="40" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="724" y="206" fill="#94a3b8">0</text>
+    <rect x="746" y="180" width="44" height="40" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="768" y="206" fill="#94a3b8">0</text>
+    <rect x="790" y="180" width="44" height="40" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+    <text x="812" y="206" font-weight="700" fill="#14532d">4</text>
+    <rect x="834" y="180" width="44" height="40" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="856" y="206" fill="#94a3b8">0</text>
+  </g>
+  <line x1="296" y1="200" x2="340" y2="200" stroke="#16a34a" stroke-width="2.5" marker-end="url(#arrowGreen)"/>
+
+  <!-- sample index above/below the rows -->
+  <text x="104" y="244" text-anchor="end" font-size="12" fill="#64748b">k</text>
+  <g font-size="12" text-anchor="middle" fill="#64748b">
+    <text x="132" y="244">0</text><text x="176" y="244">1</text><text x="220" y="244">2</text><text x="264" y="244">3</text>
+  </g>
+  <text x="344" y="244" text-anchor="end" font-size="12" fill="#64748b">m</text>
+  <g font-size="12" text-anchor="middle" fill="#64748b">
+    <text x="372" y="244">0</text><text x="416" y="244">1</text><text x="460" y="244">2</text><text x="504" y="244">3</text><text x="548" y="244">4</text><text x="592" y="244">5</text><text x="636" y="244">6</text><text x="680" y="244">7</text><text x="724" y="244">8</text><text x="768" y="244">9</text><text x="812" y="244">10</text><text x="856" y="244">11</text>
+  </g>
+
+  <text x="450" y="280" text-anchor="middle" font-size="13" fill="#64748b">Input sample k is written to output sample m = phase + k &#183; upSampleRatio, in every channel row. Grey samples are inserted zeros.</text>
+  <line x1="40" y1="302" x2="860" y2="302" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="450" y="334" text-anchor="middle" font-size="15" font-weight="700" fill="#475569">Interleaved, upSampleRatio = 2, phase = 1: each sample row (all channels) moves to row 1 + 2k; other rows are zero</text>
+
+  <!-- interleaved headings -->
+  <text x="314" y="364" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">Input (3 samples &#215; 2 channels)</text>
+  <text x="664" y="364" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">Output (6 samples &#215; 2 channels)</text>
+  <g font-size="12" text-anchor="middle" font-weight="700" fill="#475569">
+    <text x="282" y="386">ch0</text><text x="346" y="386">ch1</text>
+    <text x="632" y="386">ch0</text><text x="696" y="386">ch1</text>
+  </g>
+
+  <!-- interleaved input: rows are samples s0..s2 -->
+  <g font-size="14" text-anchor="middle">
+    <text x="232" y="416" font-weight="700" fill="#1e3a8a">s0</text>
+    <rect x="250" y="394" width="64" height="34" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+    <text x="282" y="416" font-weight="700" fill="#1e3a8a">1</text>
+    <rect x="314" y="394" width="64" height="34" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+    <text x="346" y="416" font-weight="700" fill="#1e3a8a">11</text>
+
+    <text x="232" y="450" font-weight="700" fill="#92400e">s1</text>
+    <rect x="250" y="428" width="64" height="34" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+    <text x="282" y="450" font-weight="700" fill="#92400e">2</text>
+    <rect x="314" y="428" width="64" height="34" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+    <text x="346" y="450" font-weight="700" fill="#92400e">12</text>
+
+    <text x="232" y="484" font-weight="700" fill="#14532d">s2</text>
+    <rect x="250" y="462" width="64" height="34" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+    <text x="282" y="484" font-weight="700" fill="#14532d">3</text>
+    <rect x="314" y="462" width="64" height="34" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+    <text x="346" y="484" font-weight="700" fill="#14532d">13</text>
+
+  </g>
+
+  <!-- interleaved output: rows 1, 3, 5 carry s0, s1, s2; rows 0, 2, 4 are zero -->
+  <g font-size="14" text-anchor="middle">
+    <text x="582" y="416" fill="#94a3b8">m0</text>
+    <rect x="600" y="394" width="64" height="34" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="632" y="416" fill="#94a3b8">0</text>
+    <rect x="664" y="394" width="64" height="34" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="696" y="416" fill="#94a3b8">0</text>
+
+    <text x="582" y="450" font-weight="700" fill="#1e3a8a">m1</text>
+    <rect x="600" y="428" width="64" height="34" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+    <text x="632" y="450" font-weight="700" fill="#1e3a8a">1</text>
+    <rect x="664" y="428" width="64" height="34" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+    <text x="696" y="450" font-weight="700" fill="#1e3a8a">11</text>
+
+    <text x="582" y="484" fill="#94a3b8">m2</text>
+    <rect x="600" y="462" width="64" height="34" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="632" y="484" fill="#94a3b8">0</text>
+    <rect x="664" y="462" width="64" height="34" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="696" y="484" fill="#94a3b8">0</text>
+
+    <text x="582" y="518" font-weight="700" fill="#92400e">m3</text>
+    <rect x="600" y="496" width="64" height="34" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+    <text x="632" y="518" font-weight="700" fill="#92400e">2</text>
+    <rect x="664" y="496" width="64" height="34" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+    <text x="696" y="518" font-weight="700" fill="#92400e">12</text>
+
+    <text x="582" y="552" fill="#94a3b8">m4</text>
+    <rect x="600" y="530" width="64" height="34" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="632" y="552" fill="#94a3b8">0</text>
+    <rect x="664" y="530" width="64" height="34" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="696" y="552" fill="#94a3b8">0</text>
+
+    <text x="582" y="586" font-weight="700" fill="#14532d">m5</text>
+    <rect x="600" y="564" width="64" height="34" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+    <text x="632" y="586" font-weight="700" fill="#14532d">3</text>
+    <rect x="664" y="564" width="64" height="34" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+    <text x="696" y="586" font-weight="700" fill="#14532d">13</text>
+
+  </g>
+
+  <!-- each input sample row is copied whole to output row phase + k * upSampleRatio -->
+  <g fill="none" stroke-width="2.5">
+    <path d="M386,411 C470,411 480,445 560,445" stroke="#2563eb" marker-end="url(#arrowBlue)"/>
+    <path d="M386,445 C470,445 480,513 560,513" stroke="#d97706" marker-end="url(#arrowOrange)"/>
+    <path d="M386,479 C470,479 480,581 560,581" stroke="#16a34a" marker-end="url(#arrowGreen)"/>
+  </g>
+
+  <text x="450" y="626" text-anchor="middle" font-size="13" fill="#64748b">outSamples = upSampleRatio &#183; numSamples. Pure zero insertion: no anti-imaging (interpolation) filter.</text>
+</svg>

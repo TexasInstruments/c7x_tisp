@@ -99,6 +99,7 @@
 #include "TISP_thresholdDetector.hpp"
 #include "TISP_typeConversion.hpp"
 #include "TISP_undB20.hpp"
+#include "TISP_upSample.hpp"
 #include "TISP_util.hpp"
 #include "TISP_whiteNoise.hpp"
 
