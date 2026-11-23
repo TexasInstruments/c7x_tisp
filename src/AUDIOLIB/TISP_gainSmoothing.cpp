@@ -52,9 +52,6 @@ GainSmoothing<T>::GainSmoothing(const TISP_BufDescList              *pInputs,
       else if (_tunableParams.bypassMode > 1U) {
          errorCtx.setInvalidParameterError("GainSmoothing constructor", "bypassMode is out of range");
       }
-      else if ((_tunableParams.currentGain < 0.0f) || (_tunableParams.currentGain > 1000.0f)) {
-         errorCtx.setInvalidParameterError("GainSmoothing constructor", "currentGain is out of range");
-      }
       else if ((_tunableParams.targetGain < 0.0f) || (_tunableParams.targetGain > 1000.0f)) {
          errorCtx.setInvalidParameterError("GainSmoothing constructor", "targetGain is out of range");
       }
@@ -93,12 +90,12 @@ GainSmoothing<T>::GainSmoothing(const TISP_BufDescList              *pInputs,
             status = AUDIOLIB_gainSmoothing_init(_handle.get(), &bufParamsIn, &bufParamsOut, &kerInitArgs);
          }
          if (errorCtx.remapXLIBError(status, "AUDIOLIB_gainSmoothing_init")) {
+            // Fade to the default target gain over the configured fadeTime
             AUDIOLIB_gainSmoothing_SetArgs kerSetArgs;
-            kerSetArgs.currentGain = _tunableParams.currentGain;
-            kerSetArgs.targetGain  = _tunableParams.targetGain;
-            kerSetArgs.fadeTime    = _tunableParams.fadeTime;
-            kerSetArgs.fadeType    = static_cast<uint8_t>(_tunableParams.fadeType);
-            status                 = AUDIOLIB_gainSmoothing_set(_handle.get(), &kerSetArgs);
+            kerSetArgs.targetGain = _tunableParams.targetGain;
+            kerSetArgs.fadeTime   = _tunableParams.fadeTime;
+            kerSetArgs.fadeType   = static_cast<uint8_t>(_tunableParams.fadeType);
+            status                = AUDIOLIB_gainSmoothing_set(_handle.get(), &kerSetArgs);
             errorCtx.remapXLIBError(status, "AUDIOLIB_gainSmoothing_set");
          }
       }
@@ -168,23 +165,6 @@ bool GainSmoothing<T>::setParams(uint16_t paramId, void *value, size_t size, Err
    }
    else {
       switch (static_cast<GainSmoothingParamId>(paramId)) {
-      case GainSmoothingParamId::kCurrentGain: {
-         if (size < sizeof(float)) {
-            errorCtx.setInvalidParameterError("GainSmoothing::setParams",
-                                              "Value size smaller than expected for kCurrentGain");
-         }
-         else {
-            float currentGain;
-            memcpy(&currentGain, value, sizeof(float));
-            if ((currentGain < 0.0f) || (currentGain > 1000.0f)) {
-               errorCtx.setInvalidParameterError("GainSmoothing::setParams", "currentGain is out of range");
-            }
-            else {
-               params.currentGain = currentGain;
-            }
-         }
-         break;
-      }
       case GainSmoothingParamId::kTargetGain: {
          if (size < sizeof(float)) {
             errorCtx.setInvalidParameterError("GainSmoothing::setParams",
@@ -261,9 +241,6 @@ bool GainSmoothing<T>::setParams(uint16_t paramId, void *value, size_t size, Err
          else if (pParams->bypassMode > 1U) {
             errorCtx.setInvalidParameterError("GainSmoothing::setParams", "bypassMode is out of range");
          }
-         else if ((pParams->currentGain < 0.0f) || (pParams->currentGain > 1000.0f)) {
-            errorCtx.setInvalidParameterError("GainSmoothing::setParams", "currentGain is out of range");
-         }
          else if ((pParams->targetGain < 0.0f) || (pParams->targetGain > 1000.0f)) {
             errorCtx.setInvalidParameterError("GainSmoothing::setParams", "targetGain is out of range");
          }
@@ -274,11 +251,10 @@ bool GainSmoothing<T>::setParams(uint16_t paramId, void *value, size_t size, Err
             errorCtx.setInvalidParameterError("GainSmoothing::setParams", "fadeType is out of range");
          }
          else {
-            params.bypassMode  = pParams->bypassMode;
-            params.currentGain = pParams->currentGain;
-            params.targetGain  = pParams->targetGain;
-            params.fadeTime    = pParams->fadeTime;
-            params.fadeType    = pParams->fadeType;
+            params.bypassMode = pParams->bypassMode;
+            params.targetGain = pParams->targetGain;
+            params.fadeTime   = pParams->fadeTime;
+            params.fadeType   = pParams->fadeType;
          }
          break;
       }
@@ -288,11 +264,10 @@ bool GainSmoothing<T>::setParams(uint16_t paramId, void *value, size_t size, Err
       }
    }
 
-   // The kernel holds the ramp: hand it the new values, so the next exec() starts a ramp from currentGain to targetGain
+   // The kernel holds the ramp: hand it the new values, so the next exec() ramps from the running gain to targetGain
    if (errorCtx.isSuccess()) {
       if (paramId != static_cast<uint16_t>(GainSmoothingParamId::kBypass)) {
          AUDIOLIB_gainSmoothing_SetArgs kerSetArgs;
-         kerSetArgs.currentGain = params.currentGain;
          kerSetArgs.targetGain  = params.targetGain;
          kerSetArgs.fadeTime    = params.fadeTime;
          kerSetArgs.fadeType    = static_cast<uint8_t>(params.fadeType);
@@ -318,16 +293,6 @@ bool GainSmoothing<T>::getParams(uint16_t paramId, void *value, size_t *size, Er
    }
    else {
       switch (static_cast<GainSmoothingParamId>(paramId)) {
-      case GainSmoothingParamId::kCurrentGain: {
-         if (*size < sizeof(float)) {
-            errorCtx.setInvalidParameterError("GainSmoothing::getParams", "Value size smaller than expected");
-         }
-         else {
-            memcpy(value, &_tunableParams.currentGain, sizeof(float));
-         }
-         *size = sizeof(float);
-         break;
-      }
       case GainSmoothingParamId::kTargetGain: {
          if (*size < sizeof(float)) {
             errorCtx.setInvalidParameterError("GainSmoothing::getParams", "Value size smaller than expected");
@@ -374,11 +339,10 @@ bool GainSmoothing<T>::getParams(uint16_t paramId, void *value, size_t *size, Er
             errorCtx.setInvalidParameterError("GainSmoothing::getParams", "Value size smaller than expected");
          }
          else {
-            pParams->bypassMode  = _tunableParams.bypassMode;
-            pParams->currentGain = _tunableParams.currentGain;
-            pParams->targetGain  = _tunableParams.targetGain;
-            pParams->fadeTime    = _tunableParams.fadeTime;
-            pParams->fadeType    = _tunableParams.fadeType;
+            pParams->bypassMode = _tunableParams.bypassMode;
+            pParams->targetGain = _tunableParams.targetGain;
+            pParams->fadeTime   = _tunableParams.fadeTime;
+            pParams->fadeType   = _tunableParams.fadeType;
          }
          *size = sizeof(GainSmoothingTunableParams<T>);
          break;

@@ -204,16 +204,16 @@ def gen_test_case_header_file(testCase):
     samplingRate = testCase["samplingRate"]
     fadeTime = testCase["fadeTime"]
     fadeType = testCase["fadeType"]
-    currentGain = testCase["currentGain"]
     targetGain = testCase["targetGain"]
     numBlocks = testCase["numBlocks"]
 
     # [minVal, maxVal] = TISP_utils.minMaxVal(dType)
     [minVal, maxVal] = [-10, 10]
 
-    # The node starts at rest on currentGain; the target gain set after construction starts the ramp
+    # The node fades to currentGain; the target gain set after construction retargets that ramp
+    # before the first frame, so the output ramps from the kernel's starting gain to targetGain
     model = GainSmoothing(dType=dType, inSamples=inSamples, inChannels=inChannels,
-                          currentGain=currentGain, targetGain=targetGain,
+                          currentGain=1.0, targetGain=targetGain,
                           samplingRate=samplingRate, fadeTime=fadeTime,
                           isInterleaved=isInterleave, fadeType=fadeType, numExecReps=numBlocks,
                           bypassMode=bypassMode)

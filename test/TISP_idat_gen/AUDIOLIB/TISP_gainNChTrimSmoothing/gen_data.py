@@ -226,11 +226,11 @@ def gen_test_case_header_file(testCase):
     if bypassMode:
         outBlocks = blocks.copy()
     else:
-        # The node starts at rest on the trim gains; the master gain set after construction starts the fade
+        # The node fades to the trim gains; the master gain set after construction retargets that fade
         model = AUDIOLIB_gainNChTrimSmoothing(dType=dType, inChannels=inChannels, inSamples=inSamples,
                                               samplingRate=samplingRate, fadeTime=fadeTime, fadeType=fadeType,
                                               isInterleaved=isInterleave, numExecReps=numBlocks)
-        model.set(initialGain=in1, trimGain=in1, masterGain=1.0)
+        model.set(initialGain=None, trimGain=in1, masterGain=1.0)
         model.set(initialGain=None, trimGain=in1, masterGain=masterGain)
         outBlocks, _ = model.exec(blocks)
 

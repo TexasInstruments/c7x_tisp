@@ -87,7 +87,7 @@ std::unique_ptr<TISP::VirtualOp> TISP_gainNChTrimSmoothing_createNode(void      
    TISP::AUDIOLIB::GainNChTrimSmoothingConfig config;
    config.samplingRate = samplingRate;
 
-   // The node starts at rest on the trim gains (master gain 1)
+   // The node fades to the trim gains (master gain 1)
    TISP::AUDIOLIB::GainNChTrimSmoothingTunableParams<T> defaultParams;
    defaultParams.pTrimGains = static_cast<T *>(pGain);
    defaultParams.masterGain = 1.0f;
@@ -183,6 +183,13 @@ int TISP_gainNChTrimSmoothing_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
          targetGain            = (float *) malloc(currPrm.heightIn * sizeof(float));
          gainStep              = (float *) malloc(currPrm.heightIn * sizeof(float));
          remainingFadeSamples  = (int32_t *) malloc(currPrm.heightIn * sizeof(int32_t));
+         // Same starting gain as the kernel's init
+         for (size_t ch = 0; ch < currPrm.heightIn; ch++) {
+            currentGain[ch] = 1.0f;
+            targetGain[ch]  = 1.0f;
+            gainStep[ch]    = 1.0f;
+         }
+         memset(remainingFadeSamples, 0, currPrm.heightIn * sizeof(int32_t));
          if (isInterleave == 1) {
             widthIn  = currPrm.heightIn;
             heightIn = currPrm.widthIn;
@@ -230,7 +237,7 @@ int TISP_gainNChTrimSmoothing_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
                return -1;
             }
 
-            // The new master gain starts the fade from the trim gains to masterGain * trim gains
+            // The new master gain retargets the startup fade to masterGain * trim gains
             k0->setParams(static_cast<uint16_t>(TISP::AUDIOLIB::GainNChTrimSmoothingParamId::kMasterGain), &masterGain,
                           sizeof(masterGain), errorCtx);
 
@@ -319,10 +326,10 @@ int TISP_gainNChTrimSmoothing_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
             outputSize = widthIn;
 
             size_t numChannels = (isInterleave == 1) ? widthIn : heightIn;
-            AUDIOLIB_gainNChTrimSmoothing_cn_set((float *) pGainnch.get(), (float *) pGainnch.get(), 1.0f, fadeTime,
-                                                 fadeType, samplingRate, numChannels);
-            AUDIOLIB_gainNChTrimSmoothing_cn_set(NULL, (float *) pGainnch.get(), masterGain, fadeTime, fadeType,
-                                                 samplingRate, numChannels);
+            AUDIOLIB_gainNChTrimSmoothing_cn_set((float *) pGainnch.get(), 1.0f, fadeTime, fadeType, samplingRate,
+                                                 numChannels);
+            AUDIOLIB_gainNChTrimSmoothing_cn_set((float *) pGainnch.get(), masterGain, fadeTime, fadeType, samplingRate,
+                                                 numChannels);
             for (size_t n = 0; n < numBlocks; n++) {
                if (bypassMode != 0U) {
                   // bypass copies the input to the output, leaving the gain unapplied

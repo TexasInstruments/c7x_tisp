@@ -99,11 +99,11 @@ TISP::SuperNode::superNodeVec *TISP_gainSmoothing_createSuperNode(void          
       TISP::AUDIOLIB::GainSmoothingConfig config;
       config.samplingRate = samplingRate;
 
+      // The node fades to its default target gain
       TISP::AUDIOLIB::GainSmoothingTunableParams<float> defaultParams;
-      defaultParams.currentGain = currentGain;
-      defaultParams.targetGain  = currentGain;
-      defaultParams.fadeTime    = fadeTime;
-      defaultParams.fadeType    = fadeType;
+      defaultParams.targetGain = currentGain;
+      defaultParams.fadeTime   = fadeTime;
+      defaultParams.fadeType   = fadeType;
 
       auto k0 = std::make_unique<TISP::AUDIOLIB::GainSmoothing<float>>(&inputs, &outputs, &config, &defaultParams,
                                                                        "GainSmoothing", 0, errorCtx);
@@ -113,7 +113,7 @@ TISP::SuperNode::superNodeVec *TISP_gainSmoothing_createSuperNode(void          
          return nullptr;
       }
 
-      // The new target gain starts the ramp from currentGain to targetGain
+      // The new target gain retargets the startup ramp
       k0->setParams(static_cast<uint16_t>(TISP::AUDIOLIB::GainSmoothingParamId::kTargetGain), &targetGain,
                     sizeof(targetGain), errorCtx);
 

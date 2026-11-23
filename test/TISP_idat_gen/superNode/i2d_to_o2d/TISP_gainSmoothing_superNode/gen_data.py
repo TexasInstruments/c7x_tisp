@@ -186,9 +186,10 @@ def gen_test_case_header_file(testCase):
     # [minVal, maxVal] = AUDIOLIB_utils.minMaxVal(dType)
     [minVal, maxVal] = [-10, 10]
 
-    # The node starts at rest on currentGain; the target gain set after construction starts the ramp
+    # The node fades to currentGain; the target gain set after construction retargets that ramp
+    # before the first frame, so the output ramps from the kernel's starting gain to targetGain
     model = GainSmoothing(dType=dType, inSamples=widthIn, inChannels=heightIn,
-                          currentGain=testCase["currentGain"], targetGain=testCase["targetGain"],
+                          currentGain=1.0, targetGain=testCase["targetGain"],
                           samplingRate=testCase["samplingRate"], fadeTime=testCase["fadeTime"],
                           isInterleaved=isInterleave, fadeType=testCase["fadeType"], numExecReps=1)
     in0 = model.generate_inputs(shape=(heightIn, widthIn), min_val=minVal, max_val=maxVal)

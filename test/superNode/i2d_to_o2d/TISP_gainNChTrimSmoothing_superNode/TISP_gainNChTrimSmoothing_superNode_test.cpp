@@ -112,7 +112,7 @@ TISP::SuperNode::superNodeVec *TISP_gainNChTrimSmoothing_createSuperNode(void   
          return nullptr;
       }
 
-      // The new master gain starts the fade from the trim gains to masterGain * trim gains
+      // The new master gain retargets the startup fade to masterGain * trim gains
       k0->setParams(static_cast<uint16_t>(TISP::AUDIOLIB::GainNChTrimSmoothingParamId::kMasterGain), &masterGain,
                     sizeof(masterGain), errorCtx);
 

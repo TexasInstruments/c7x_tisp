@@ -20,12 +20,11 @@ int32_t  *getRemainingFadeSamples();
 float    *getSmoothingCoefficient();
 uint32_t *getFadeType();
 
-/* Loads new gains, as one set() call does. A non-null pInitialGain restarts every channel at rest on that gain.
+/* Loads new gains, as one set() call does; every channel fades from its running gain.
  * The target of channel ch is masterGain * pTrimGain[ch]. Symmetric (fadeType 0): a constant ratio per sample
  * that reaches the target after fadeTime ms. Smooth (fadeType 1): a one-pole smoother with time constant fadeTime ms.
  */
-void AUDIOLIB_gainNChTrimSmoothing_cn_set(float   *pInitialGain,
-                                          float   *pTrimGain,
+void AUDIOLIB_gainNChTrimSmoothing_cn_set(float   *pTrimGain,
                                           float    masterGain,
                                           float    fadeTime,
                                           uint32_t fadeType,
@@ -44,15 +43,12 @@ void AUDIOLIB_gainNChTrimSmoothing_cn_set(float   *pInitialGain,
    *smoothingCoefficient    = (fadeTime > 0.0f) ? (float) (1.0 - exp(-1.0 / (samplingRate * fadeTime / 1000.0))) : 1.0f;
 
    for (size_t ch = 0; ch < numChannels; ch++) {
-      if (pInitialGain != NULL) {
-         currentGain[ch]          = pInitialGain[ch];
-         targetGain[ch]           = pInitialGain[ch];
-         gainStep[ch]             = 1.0f;
-         remainingFadeSamples[ch] = 0;
-      }
       float target = masterGain * pTrimGain[ch];
       if (fadeType == 1U) {
          targetGain[ch] = target;
+         if (fadeTime <= 0.0f) {
+            currentGain[ch] = target;
+         }
       }
       else {
          int32_t changed = (fabsf(target - targetGain[ch]) > (1.0e-6f * fabsf(targetGain[ch]) + 1.0e-8f)) ? 1 : 0;

@@ -11,8 +11,7 @@
 
 #include "TISP_gainNChTrimSmoothing.hpp"
 
-void AUDIOLIB_gainNChTrimSmoothing_cn_set(float   *pInitialGain,
-                                          float   *pTrimGain,
+void AUDIOLIB_gainNChTrimSmoothing_cn_set(float   *pTrimGain,
                                           float    masterGain,
                                           float    fadeTime,
                                           uint32_t fadeType,

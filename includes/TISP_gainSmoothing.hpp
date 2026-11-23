@@ -23,10 +23,10 @@ namespace AUDIOLIB {
  * @tparam T : Supports float.
  *
  * @details Applies one gain to every channel and writes the output. After every parameter update the gain
- *          ramps from @c currentGain to @c targetGain: a symmetric ramp (constant dB per sample) that reaches
+ *          ramps from the running gain to @c targetGain: a symmetric ramp (constant dB per sample) that reaches
  *          the target after @c fadeTime ms, or a one-pole smoother with time constant @c fadeTime ms. The
- *          running gain carries across frames. Input and output share one layout (interleaved or
- *          non-interleaved).
+ *          running gain carries across frames and starts with a fade to the default @c targetGain.
+ *          Input and output share one layout (interleaved or non-interleaved).
  **/
 
 /**
@@ -36,12 +36,11 @@ namespace AUDIOLIB {
  *
  */
 enum class GainSmoothingParamId : uint16_t {
-   kBypass      = 0, /**< kBypass: uint32_t bypass mode; `0` applies the gain, `1` copies input to output */
-   kCurrentGain = 1, /**< kCurrentGain: float gain the ramp starts from */
-   kTargetGain  = 2, /**< kTargetGain: float gain the ramp moves to */
-   kFadeTime    = 3, /**< kFadeTime: float fade time in ms */
-   kFadeType    = 4, /**< kFadeType: uint32_t fade type; `0` symmetric, `1` smooth */
-   kAll         = 5  /**< kAll: all tunable params as one @ref GainSmoothingTunableParams payload */
+   kBypass     = 0, /**< kBypass: uint32_t bypass mode; `0` applies the gain, `1` copies input to output */
+   kTargetGain = 2, /**< kTargetGain: float gain the ramp moves to */
+   kFadeTime   = 3, /**< kFadeTime: float fade time in ms */
+   kFadeType   = 4, /**< kFadeType: uint32_t fade type; `0` symmetric, `1` smooth */
+   kAll        = 5  /**< kAll: all tunable params as one @ref GainSmoothingTunableParams payload */
 };
 
 /**
@@ -62,14 +61,12 @@ struct GainSmoothingConfig {
  * @tparam T : Node element type (float).
  */
 template <typename T> struct GainSmoothingTunableParams {
-   uint32_t bypassMode  = 0U;   /*!< `0`: apply the gain, `1`: copy input to output. */
-   float    currentGain = 1.0f; /*!< Linear gain the ramp starts from at the first exec() after a parameter
-                                    update; must be greater than 0 for the symmetric fade. */
-   float targetGain = 1.0f;     /*!< Linear gain the ramp moves to; must be greater than 0 for the symmetric
+   uint32_t bypassMode = 0U;   /*!< `0`: apply the gain, `1`: copy input to output. */
+   float    targetGain = 1.0f; /*!< Linear gain the ramp moves to; must be greater than 0 for the symmetric
                                     fade. */
-   float fadeTime = 10.0f;      /*!< Fade time in ms: the ramp duration (symmetric) or the time constant
+   float fadeTime = 10.0f;     /*!< Fade time in ms: the ramp duration (symmetric) or the time constant
                                     (smooth); `0` applies the target at once. */
-   uint32_t fadeType = 0U;      /*!< `0`: symmetric ramp (constant dB per sample), `1`: one-pole smoother. */
+   uint32_t fadeType = 0U;     /*!< `0`: symmetric ramp (constant dB per sample), `1`: one-pole smoother. */
 };
 
 template <typename T> class GainSmoothing final : public VirtualOp {
@@ -95,8 +92,8 @@ template <typename T> class GainSmoothing final : public VirtualOp {
    /**
     * @brief Creates an AUDIOLIB_gainSmoothing node.
     *
-    * @details Validates the buffer descriptors, initializes the AUDIOLIB_gainSmoothing kernel and loads the
-    *          initial tunable parameters into it.
+    * @details Validates the buffer descriptors and initializes the AUDIOLIB_gainSmoothing kernel, with the gain
+    *          fading to the default @c targetGain over @c fadeTime.
     *
     * @param [in] pInputs               : Input buffer descriptors; exactly one buffer. Its @c pBuf is the
     *                                    initial input pointer, rebound later by @ref setAddr.

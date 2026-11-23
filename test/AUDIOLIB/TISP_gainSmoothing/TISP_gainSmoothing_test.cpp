@@ -85,12 +85,11 @@ std::unique_ptr<TISP::VirtualOp> TISP_gainSmoothing_createNode(void            *
    TISP::AUDIOLIB::GainSmoothingConfig config;
    config.samplingRate = samplingRate;
 
-   // The node starts at rest on currentGain
+   // The node fades to its default target gain
    TISP::AUDIOLIB::GainSmoothingTunableParams<T> defaultParams;
-   defaultParams.currentGain = currentGain;
-   defaultParams.targetGain  = currentGain;
-   defaultParams.fadeTime    = fadeTime;
-   defaultParams.fadeType    = fadeType;
+   defaultParams.targetGain = currentGain;
+   defaultParams.fadeTime   = fadeTime;
+   defaultParams.fadeType   = fadeType;
 
    return std::make_unique<TISP::AUDIOLIB::GainSmoothing<T>>(&inputs, &outputs, &config, &defaultParams,
                                                              "GainSmoothing", 0, errorCtx);
@@ -219,7 +218,7 @@ int TISP_gainSmoothing_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
                return -1;
             }
 
-            // The new target gain starts the ramp from currentGain to targetGain
+            // The new target gain retargets the startup ramp
             k0->setParams(static_cast<uint16_t>(TISP::AUDIOLIB::GainSmoothingParamId::kTargetGain), &targetGain,
                           sizeof(targetGain), errorCtx);
 
@@ -307,8 +306,10 @@ int TISP_gainSmoothing_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
 
             outputSize = widthIn;
 
-            AUDIOLIB_gainSmoothing_cn_set(currentGain, currentGain, fadeTime, fadeType, samplingRate);
-            AUDIOLIB_gainSmoothing_cn_set(currentGain, targetGain, fadeTime, fadeType, samplingRate);
+            // Same starting gain as the kernel's init
+            *getCurrentGain() = 1.0f;
+            AUDIOLIB_gainSmoothing_cn_set(currentGain, fadeTime, fadeType, samplingRate);
+            AUDIOLIB_gainSmoothing_cn_set(targetGain, fadeTime, fadeType, samplingRate);
             for (size_t n = 0; n < numBlocks; n++) {
                if (bypassMode != 0U) {
                   // bypass copies the input to the output, leaving the gain unapplied
