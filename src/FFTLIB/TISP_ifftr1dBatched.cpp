@@ -20,8 +20,7 @@ IFFTR1dBatched<T>::IFFTR1dBatched(const TISP_BufDescList          *pInputs,
                                   const char                      *nodeName,
                                   uint32_t                         nodeId,
                                   ErrorCtxt                       &errorCtx)
-    : _in{}, _out{}, _scratch(static_cast<T *>(pScratch)), _bufParamsX{}, _numPoints(0U), _numChannels(0U),
-      _fullSpectrum(false)
+    : _in{}, _out{}, _scratch(static_cast<T *>(pScratch)), _numPoints(0U), _numChannels(0U), _fullSpectrum(false)
 {
    _nodeInfo.setName(nodeName);
    _nodeInfo.nodeId = nodeId;
@@ -75,12 +74,15 @@ IFFTR1dBatched<T>::IFFTR1dBatched(const TISP_BufDescList          *pInputs,
                       _numChannels);
       TISP_setNodeBufParams(&_nodeInfo.bufParams, pInputs, pOutputs);
 
-      _bufParamsX.data_type = FFTLIB_FLOAT32;
-      _bufParamsX.dim_x     = _numPoints * _numChannels;
+      FFTLIB_ifft1dBatched_i32fc_c32fc_o32f_InitArgs kerInitArgs;
+      kerInitArgs.funcStyle   = FFTLIB_FUNCTION_OPTIMIZED;
+      kerInitArgs.numPoints   = _numPoints;
+      kerInitArgs.numChannels = _numChannels;
+      kerInitArgs.inMode      = _fullSpectrum ? 1U : 0U;
 
-      _block = make_unique_handle<uint8_t>(TISP_IFFT1DBATCHED_I32FC_C32FC_O32F_PBLOCK_SIZE);
+      _handle = make_unique_handle<char>(FFTLIB_ifft1dBatched_i32fc_c32fc_o32f_getHandleSize(&kerInitArgs));
 
-      if (!_block) {
+      if (!_handle) {
          errorCtx.setMemoryError("IFFTR1dBatched constructor", "failed to allocate ifftr1dBatched handle");
       }
       else {
@@ -93,12 +95,17 @@ IFFTR1dBatched<T>::IFFTR1dBatched(const TISP_BufDescList          *pInputs,
             errorCtx.setNullPointerError("IFFTR1dBatched constructor", "twiddle or split factor pointer is null");
          }
          else if (errorCtx.isSuccess()) {
-            FFTLIB_STATUS status = FFTLIB_ifft1dBatched_i32fc_c32fc_o32f_init(
-                static_cast<FFTLIB_F32 *>(_in.pBuf), &_bufParamsX, static_cast<FFTLIB_F32 *>(_twiddles.get()),
-                &_bufParamsX, static_cast<FFTLIB_F32 *>(_scratch), &_bufParamsX,
-                static_cast<FFTLIB_F32 *>(_splitFactors.get()), &_bufParamsX, static_cast<FFTLIB_F32 *>(_out.pBuf),
-                &_bufParamsX, _numPoints, _numChannels, _fullSpectrum, static_cast<void *>(_block.get()));
-            errorCtx.remapXLIBError(status, "FFTLIB_ifft1dBatched_i32fc_c32fc_o32f_init");
+            FFTLIB_bufParams1D_t bufParams;
+            bufParams.data_type = FFTLIB_FLOAT32;
+            bufParams.dim_x     = _numPoints * _numChannels;
+
+            FFTLIB_STATUS status = FFTLIB_ifft1dBatched_i32fc_c32fc_o32f_init_checkParams(
+                _handle.get(), &bufParams, &bufParams, &bufParams, &bufParams, &bufParams, &kerInitArgs);
+            if (errorCtx.remapXLIBError(status, "FFTLIB_ifft1dBatched_i32fc_c32fc_o32f_init_checkParams")) {
+               status = FFTLIB_ifft1dBatched_i32fc_c32fc_o32f_init(_handle.get(), &bufParams, &bufParams, &bufParams,
+                                                                   &bufParams, &bufParams, &kerInitArgs);
+               (void) errorCtx.remapXLIBError(status, "FFTLIB_ifft1dBatched_i32fc_c32fc_o32f_init");
+            }
          }
          else {
             /* Nothing to do here */
@@ -133,11 +140,10 @@ template <typename T> void IFFTR1dBatched<T>::setAddr(SetAddr_t &addr, SetAddrMo
 
 template <typename T> void IFFTR1dBatched<T>::exec() noexcept
 {
-   FFTLIB_ifft1dBatched_i32fc_c32fc_o32f_kernel(
-       static_cast<FFTLIB_F32 *>(_in.pBuf), &_bufParamsX, static_cast<FFTLIB_F32 *>(_twiddles.get()), &_bufParamsX,
-       static_cast<FFTLIB_F32 *>(_scratch), &_bufParamsX, static_cast<FFTLIB_F32 *>(_splitFactors.get()), &_bufParamsX,
-       static_cast<FFTLIB_F32 *>(_out.pBuf), &_bufParamsX, _numPoints, _numChannels, _fullSpectrum,
-       static_cast<void *>(_block.get()));
+   (void) FFTLIB_ifft1dBatched_i32fc_c32fc_o32f_exec(
+       _handle.get(), static_cast<FFTLIB_F32 *>(_in.pBuf), static_cast<FFTLIB_F32 *>(_twiddles.get()),
+       static_cast<FFTLIB_F32 *>(_scratch), static_cast<FFTLIB_F32 *>(_splitFactors.get()),
+       static_cast<FFTLIB_F32 *>(_out.pBuf));
 }
 
 /***************************/

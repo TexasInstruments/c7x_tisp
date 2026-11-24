@@ -217,11 +217,6 @@ static FFTLIB_STATUS TISP_c2cFft_cn(FFTLIB_F32           *pX,
    uint32_t      numRadix2Stages = 0;
    uint32_t      stageTemp       = numPoints;
 
-#ifdef FFTLIB_CHECK_PARAMS
-   status = FFTLIB_fft1dBatched_i32fc_c32fc_o32fc_checkParams_cn(pX, bufParamsX, pW, bufParamsW, pY, bufParamsY,
-                                                                 numPoints, numChannels);
-   if (status == FFTLIB_SUCCESS)
-#endif
    {
       while (stageTemp > 1U) {
          if (stageTemp % 5U == 0U) {
