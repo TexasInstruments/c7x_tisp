@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="270" viewBox="0 0 900 270" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="900" height="270" fill="#ffffff"/>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#475569"/>
+    </marker>
+  </defs>
+
+  <text x="450" y="34" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">FrameStatistics: block diagram</text>
+
+  <!-- input -->
+  <rect x="30" y="102" width="170" height="60" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="115" y="128" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Input x</text>
+  <text x="115" y="148" text-anchor="middle" font-size="12" fill="#92400e">C channels &#215; B samples</text>
+
+  <line x1="200" y1="132" x2="286" y2="132" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- statistic across the channels -->
+  <rect x="290" y="92" width="250" height="80" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+  <text x="415" y="120" text-anchor="middle" font-size="15" font-weight="700" fill="#1e3a8a">Statistic across the channels</text>
+  <text x="415" y="140" text-anchor="middle" font-size="12" fill="#1e3a8a">at every sample t</text>
+  <text x="415" y="158" text-anchor="middle" font-size="12" fill="#1e3a8a">statisticsType 0 to 10</text>
+
+  <!-- output 0 -->
+  <line x1="540" y1="116" x2="656" y2="92" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="660" y="62" width="210" height="56" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="765" y="86" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Output 0</text>
+  <text x="765" y="105" text-anchor="middle" font-size="12" fill="#92400e">1 &#215; B statistic values</text>
+
+  <!-- optional output 1 -->
+  <line x1="540" y1="148" x2="656" y2="172" stroke="#475569" stroke-width="2" stroke-dasharray="6,4" marker-end="url(#arrow)"/>
+  <rect x="660" y="146" width="210" height="56" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="2" stroke-dasharray="6,4"/>
+  <text x="765" y="170" text-anchor="middle" font-size="15" font-weight="700" fill="#14532d">Output 1 (optional)</text>
+  <text x="765" y="189" text-anchor="middle" font-size="12" fill="#14532d">1 &#215; B int32 channel index</text>
+
+  <text x="450" y="244" text-anchor="middle" font-size="13" fill="#64748b">Example at one sample t: channels 0.2, -0.9, 0.5 &#8594; max 0.5, index 2</text>
+</svg>
