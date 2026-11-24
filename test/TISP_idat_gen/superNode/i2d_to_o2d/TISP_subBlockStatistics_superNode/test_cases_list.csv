@@ -1,4 +1,4 @@
-ID,sampleDataType,inputBlockSize,subBlockSize,numChannels,strideIn,strideOut,statisticsType,testType,flagPerChanStats,blockWidth,blockHeight
+ID,sampleDataType,inputBlockSize,subBlockSize,numChannels,strideIn,strideOut,statisticsType,testType,flagPerChanStats,blockWidth,blockHeight,streamMode
 1,float,128,8,64,128,128,0,STATIC,TRUE,128,16
 2,double,128,8,64,128,64,1,STATIC,FALSE,16,64
 3,float,128,16,128,128,128,2,STATIC,TRUE,128,32
@@ -7,3 +7,7 @@ ID,sampleDataType,inputBlockSize,subBlockSize,numChannels,strideIn,strideOut,sta
 6,double,128,32,256,128,256,5,STATIC,FALSE,32,256
 7,float,128,64,512,128,128,6,STATIC,TRUE,128,128
 8,double,128,64,256,128,256,7,STATIC,FALSE,64,256
+9,float,128,32,8,128,128,3,STATIC,FALSE,32,8,1
+10,double,128,32,8,128,128,5,STATIC,FALSE,32,8,1
+11,float,128,16,4,128,128,0,STATIC,FALSE,16,4,1
+12,double,128,32,8,128,128,9,STATIC,FALSE,32,8,1

@@ -72,14 +72,35 @@ TISP::SuperNode::superNodeVec *TISP_subBlockStatistics_createSuperNode(void     
                                                                        int32_t          blockWidth,
                                                                        int32_t          blockHeight,
                                                                        uint32_t         dataType,
+                                                                       uint32_t         streamMode,
                                                                        TISP::ErrorCtxt &errorCtx)
 {
+   // One node per block: the output block is (blockWidth / subBlockSize) wide, one row per channel or one row
+   const size_t blockPitch     = static_cast<size_t>(blockWidth) * AUDIOLIB_sizeof(dataType);
+   const size_t blockWidthOut  = static_cast<size_t>(blockWidth / subBlockSize);
+   const size_t blockHeightOut = (flagPerChanStats == 0) ? 1U : static_cast<size_t>(blockHeight);
+
+   TISP::AUDIOLIB::SubBlockStatisticsConfig config;
+   config.subBlockSize     = static_cast<uint32_t>(subBlockSize);
+   config.flagPerChanStats = static_cast<uint32_t>(flagPerChanStats);
+   config.statisticsType   = static_cast<uint32_t>(statisticsType);
+   config.streamMode       = streamMode;
 
    if (dataType == AUDIOLIB_FLOAT32) {
-      auto k0 = std::make_unique<TISP::AUDIOLIB::SubBlockStatistics<float>>(
-          (float *) pInputBlock0, (float *) pOutputBlock, blockWidth, blockHeight,
-          blockWidth * AUDIOLIB_sizeof(dataType), blockWidth * AUDIOLIB_sizeof(dataType), subBlockSize,
-          flagPerChanStats, statisticsType, errorCtx);
+      const TISP::TISP_BufDesc2D inDesc  = {pInputBlock0,
+                                            TISP::ElementDType<float>::value,
+                                            static_cast<size_t>(blockWidth),
+                                            static_cast<size_t>(blockHeight),
+                                            blockPitch,
+                                            0U};
+      const TISP::TISP_BufDesc2D outDesc = {
+          pOutputBlock, TISP::ElementDType<float>::value, blockWidthOut, blockHeightOut, blockPitch, 0U};
+
+      const TISP::TISP_BufDescList inputs  = {&inDesc, 1U};
+      const TISP::TISP_BufDescList outputs = {&outDesc, 1U};
+
+      auto k0 = std::make_unique<TISP::AUDIOLIB::SubBlockStatistics<float>>(&inputs, &outputs, &config,
+                                                                            "SubBlockStatistics", 0, errorCtx);
 
       if (!errorCtx.isSuccess()) {
          printf("\nError creating SubBlockStatistics<float> node: %s\n", errorCtx.getMessage());
@@ -101,11 +122,20 @@ TISP::SuperNode::superNodeVec *TISP_subBlockStatistics_createSuperNode(void     
       return mySuperNodeVec;
    }
    else if (dataType == AUDIOLIB_FLOAT64) {
+      const TISP::TISP_BufDesc2D inDesc  = {pInputBlock0,
+                                            TISP::ElementDType<double>::value,
+                                            static_cast<size_t>(blockWidth),
+                                            static_cast<size_t>(blockHeight),
+                                            blockPitch,
+                                            0U};
+      const TISP::TISP_BufDesc2D outDesc = {
+          pOutputBlock, TISP::ElementDType<double>::value, blockWidthOut, blockHeightOut, blockPitch, 0U};
 
-      auto k0 = std::make_unique<TISP::AUDIOLIB::SubBlockStatistics<double>>(
-          (double *) pInputBlock0, (double *) pOutputBlock, blockWidth, blockHeight,
-          blockWidth * AUDIOLIB_sizeof(dataType), blockWidth * AUDIOLIB_sizeof(dataType), subBlockSize,
-          flagPerChanStats, statisticsType, errorCtx);
+      const TISP::TISP_BufDescList inputs  = {&inDesc, 1U};
+      const TISP::TISP_BufDescList outputs = {&outDesc, 1U};
+
+      auto k0 = std::make_unique<TISP::AUDIOLIB::SubBlockStatistics<double>>(&inputs, &outputs, &config,
+                                                                             "SubBlockStatistics", 0, errorCtx);
 
       if (!errorCtx.isSuccess()) {
          printf("\nError creating SubBlockStatistics<double> node: %s\n", errorCtx.getMessage());
@@ -127,7 +157,6 @@ TISP::SuperNode::superNodeVec *TISP_subBlockStatistics_createSuperNode(void     
 
       return mySuperNodeVec;
    }
-
    else {
       errorCtx.setInvalidParameterError("TISP_subBlockStatistics_createSuperNode",
                                         "unsupported data type for SuperNode creation");
@@ -228,7 +257,8 @@ int TISP_subBlockStatistics_superNode_d(uint32_t *pProfile, uint8_t LevelOfFeedb
 
          TISP::SuperNode::superNodeVec *mySuperNodeVec = TISP_subBlockStatistics_createSuperNode(
              currPrm.staticIn0, pOut, pInputBlock0.get(), pOutputBlock.get(), widthIn, heightIn, strideIn, strideOut,
-             subBlockSize, flagPerChanStats, statisticsType, blockWidth, blockHeight, currPrm.dataType, errorCtx);
+             subBlockSize, flagPerChanStats, statisticsType, blockWidth, blockHeight, currPrm.dataType,
+             currPrm.streamMode, errorCtx);
 
          if (!errorCtx.isSuccess()) {
             printf("\nError creating supernode: %s\n", errorCtx.getMessage());
@@ -246,16 +276,34 @@ int TISP_subBlockStatistics_superNode_d(uint32_t *pProfile, uint8_t LevelOfFeedb
 
          TI_profile_stop();
 
+         TISP_subBlockStatistics_deleteSuperNode(mySuperNodeVec);
+         TISP::handleAllocator().reset();
+         TISP::nodeAllocator().reset();
+
          /* The following for loop is to call kernel repeatedly so as to
           * train the branch predictor                                   */
          for (k = 0; k < NUM_REPS; k++) {
 
-            // TI_profile_clear_cycle_count_single(TI_PROFILE_KERNEL_OPT_WARM);
+            mySuperNodeVec = TISP_subBlockStatistics_createSuperNode(
+                currPrm.staticIn0, pOut, pInputBlock0.get(), pOutputBlock.get(), widthIn, heightIn, strideIn, strideOut,
+                subBlockSize, flagPerChanStats, statisticsType, blockWidth, blockHeight, currPrm.dataType,
+                currPrm.streamMode, errorCtx);
+
+            if (!errorCtx.isSuccess()) {
+               printf("\nError creating supernode: %s\n", errorCtx.getMessage());
+               currentTestFail = 1;
+               fail            = 1;
+               continue;
+            }
 
             TI_profile_start(TI_PROFILE_KERNEL_OPT_WARM);
 
             // Execute the SuperNode
             TISP::execute::graph(mySuperNodeVec);
+
+            TISP_subBlockStatistics_deleteSuperNode(mySuperNodeVec);
+            TISP::handleAllocator().reset();
+            TISP::nodeAllocator().reset();
 
             TI_profile_stop();
          }
@@ -270,6 +318,18 @@ int TISP_subBlockStatistics_superNode_d(uint32_t *pProfile, uint8_t LevelOfFeedb
 
          // dummy store of outSum to insurpOutTempe that the compiler does not remove it.
          volatileSum = outSum;
+
+         mySuperNodeVec = TISP_subBlockStatistics_createSuperNode(
+             currPrm.staticIn0, pOut, pInputBlock0.get(), pOutputBlock.get(), widthIn, heightIn, strideIn, strideOut,
+             subBlockSize, flagPerChanStats, statisticsType, blockWidth, blockHeight, currPrm.dataType,
+             currPrm.streamMode, errorCtx);
+
+         if (!errorCtx.isSuccess()) {
+            printf("\nError creating supernode: %s\n", errorCtx.getMessage());
+            currentTestFail = 1;
+            fail            = 1;
+            continue;
+         }
 
          // run warm instruction cache test
          TI_profile_start(TI_PROFILE_KERNEL_OPT_WARMWRB);

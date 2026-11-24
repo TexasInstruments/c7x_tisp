@@ -24,9 +24,17 @@ namespace AUDIOLIB {
  *
  * @details This kernel performs a specified statistical operation on the sub blocks of the input buffer pX across each
  * channel and writes the resulting values to the output buffer pY based on a given statisticsType parameter and
- * flagPerChanStatus. <br><br>If flagPerChanStatus = 0, then output size = number of sub blocks per channel. <br>If
- * flagPerChanStatus = 1, then output size = heightIn * number of sub blocks per channel. <br>Number of sub blocks per
+ * flagPerChanStats. <br><br>If flagPerChanStats = 0, then output size = number of sub blocks per channel. <br>If
+ * flagPerChanStats = 1, then output size = heightIn * number of sub blocks per channel. <br>Number of sub blocks per
  * channel is calculated by dividing the widthIn by subBlockSize.
+ *
+ * <b>Stream mode</b> (build-time, @ref SubBlockStatisticsConfig::streamMode = 1): the node keeps one running statistic
+ * of all channels over every block executed since construction, instead of one statistic
+ * per sub-block. Each exec() merges the whole block (subBlockSize must equal the input width, flagPerChanStats must be
+ * 0 unless there is one channel) and writes the running value, one value. Max, min and maxAbs hold the running
+ * extreme; sum and sum of squares accumulate; mean, RMS and average energy divide the running sums by the samples
+ * seen; variance and standard deviation merge each block into a running float64 mean and sum of squared deviations
+ * (Chan et al.).
  *
  * <b>StatisticsType: </b>
  *
@@ -45,7 +53,7 @@ namespace AUDIOLIB {
  *
  * <b>Example: </b>
  *
- * <b>Input</b> (pX): No. of samples = 3; No. of channels = M; subBlockSize = 1; flagPerChanStatus = 0.
+ * <b>Input</b> (pX): No. of samples = 3; No. of channels = M; subBlockSize = 1; flagPerChanStats = 0.
  *  | Channel/Sample | s0  | s1  | s2  |
  *  |--------------- |-----|-----|-----|
  *  |      ch0       | 100 | 320 | 430 |
@@ -55,7 +63,7 @@ namespace AUDIOLIB {
  *  |      .         |  .  |  .  |  .  |
  *  |      chM-1     | 980 |1050 |1024 |
  *
- * <b>statisticsType</b> (statisticsTye): 0 <br>
+ * <b>statisticsType</b>: 0 <br>
  * Number of sub blocks per channel = widthIn / subBlockSize = 3 / 1 = 3.<br>
  *
  * <b>Output</b> (pY): No. of samples = 3; No. of channels = 1.
@@ -63,92 +71,62 @@ namespace AUDIOLIB {
  *  |--------------- |-----|------|------|
  *  |      ch0       | 980 | 1050 | 1024 |
  *
+ * @image html subBlockStatistics_node_kernel.svg "SubBlockStatistics node block diagram" width=900px
  */
+
+/**
+ * @brief Construction-time (non-tunable) parameters of the @ref SubBlockStatistics node.
+ *
+ * @details Required; selects the statistic, the channel mode and the build-time stream mode.
+ */
+struct SubBlockStatisticsConfig {
+   uint32_t subBlockSize = 1U;     /*!< Samples per sub-block per channel; must divide the input width, and equal it
+                                        when streamMode is 1 */
+   uint32_t flagPerChanStats = 1U; /*!< 0 = one statistic over all channels, 1 = one statistic per channel */
+   uint32_t statisticsType   = 0U; /*!< Statistic, 0 to 9 (see the table above) */
+   uint32_t streamMode       = 0U; /*!< 0 = one statistic per sub-block of each block, no state; 1 = one running
+                                        statistic of all channels over all blocks since construction
+                                        (flagPerChanStats 0, or one channel) */
+};
 
 template <typename T> class SubBlockStatistics final : public VirtualOp {
 
-   T       *_pX;       /*!< Pointer to input buffer */
-   NodeInfo _nodeInfo; /*!< Node name, parameters, and ID */
+   NodeInfo       _nodeInfo; /*!< Node name, parameters, buffer params, and ID */
+   TISP_BufDesc2D _in;       /*!< Input buffer descriptor; @ref setAddr rebinds its pBuf */
+   TISP_BufDesc2D _out;      /*!< Output buffer descriptor; @ref setAddr rebinds its pBuf */
 
-   T *_pY; /*!< Pointer to output matrix. */
-
-   size_t _widthIn;
-   size_t _heightIn;
-   size_t _inPitchBytes;
-   size_t _outPitchBytes;
-   size_t _subBlockSize;
-   size_t _flagPerChanStats;
-   size_t _statisticsType;
-
-   TISP::HandlePtr<char> _handle; /*!< Handle to low level AUDIOLIB_subBlockStatistics kernel. */
+   TISP::HandlePtr<char> _handle; /*!< Handle to low level AUDIOLIB_subBlockStatistics kernel */
 
  public:
    /**
     * @brief Creates an AUDIOLIB_subBlockStatistics node.
     *
-    * This constructor initializes a node for the AUDIOLIB_subBlockStatistics kernel.
+    * @details Validates the buffer descriptors and the configuration, and initializes the
+    *          AUDIOLIB_subBlockStatistics kernel. Input and output are planar; the output is
+    *          (input width / subBlockSize) wide and has one row per channel (flagPerChanStats = 1) or one row.
     *
-    * @param [in]  pX               : Pointer to the input matrix.
-    *                                 Initializes @ref _pX.
-    * @param [out] pY               : Pointer to the output matrix.
-    *                                 Initializes @ref _pY.
-    * @param [in]  widthIn          : Width of input matrix.
-    * @param [in]  heightIn         : Height of input matrix.
-    * @param [in]  inPitchBytes     : Pitch of input matrix in bytes.
-    * @param [in]  outPitchBytes    : Pitch of output matrix in bytes.
-    * @param [in]  subBlockSize     : Number of samples in a sub-block per channel.
-    * @param [in]  flagPerChanStats : Selects channel processing mode.
-    *                               - '0': for all-channel statistics (single-channel output).
-    *                               - '1': for per-channel statistics (multi-channel output).
-    * @param [in]  statisticsType   : Selects the statistic to compute for each channel.
-    *                               - `0`: Maximum,
-    *                               - `1`: Minimum,
-    *                               - `2`: Maximum Absolute Value,
-    *                               - `3`: Mean,
-    *                               - `4`: RMS,
-    *                               - `5`: Standard Deviation,
-    *                               - `6`: Variance,
-    *                               - `7`: Average Energy,
-    *                               - `8`: Sum,
-    *                               - `9`: Sum of squares.
-    * @param [in]  errorCtx         : Error context for reporting constructor errors
+    * @param [in] pInputs  : Input buffer descriptors; exactly one planar buffer. Its @c pBuf is the
+    *                        initial input pointer, rebound later by @ref setAddr.
+    * @param [in] pOutputs : Output buffer descriptors; exactly one planar buffer.
+    * @param [in] pConfig  : Construction-time parameters; required.
+    * @param [in] nodeName : Name of the node
+    * @param [in] nodeId   : ID of the node
+    * @param [in] errorCtx : Error context for reporting constructor errors
     *
+    * @throw None
     */
-   SubBlockStatistics(T         *pX,
-                      T         *pY,
-                      size_t     widthIn,
-                      size_t     heightIn,
-                      size_t     inPitchBytes,
-                      size_t     outPitchBytes,
-                      size_t     subBlockSize,
-                      size_t     flagPerChanStats,
-                      size_t     statisticsType,
-                      ErrorCtxt &errorCtx);
-
-   /**
-    * @brief Creates a AUDIOLIB_subBlockStatistics node with a name and ID
-    *
-    * Convenience overload -- same as the primary constructor, but also takes
-    * @c nodeName and @c nodeId.
-    */
-   SubBlockStatistics(T          *pX,
-                      T          *pY,
-                      size_t      widthIn,
-                      size_t      heightIn,
-                      size_t      inPitchBytes,
-                      size_t      outPitchBytes,
-                      size_t      subBlockSize,
-                      size_t      flagPerChanStats,
-                      size_t      statisticsType,
-                      const char *nodeName,
-                      uint32_t    nodeId,
-                      ErrorCtxt  &errorCtx);
+   SubBlockStatistics(const TISP_BufDescList         *pInputs,
+                      const TISP_BufDescList         *pOutputs,
+                      const SubBlockStatisticsConfig *pConfig,
+                      const char                     *nodeName,
+                      uint32_t                        nodeId,
+                      ErrorCtxt                      &errorCtx);
 
    /**
     * @brief Get the address of an input buffer
     *
     * Buffer Address Mapping:
-    * - index 0: _pX (input data matrix) - managed by setAddr()
+    * - index 0: input buffer (@ref _in) - managed by setAddr()
     *
     * @param[in]  index : Index of the input buffer (0)
     * @retval     void* : Pointer to the input buffer, or nullptr if the index is invalid
@@ -159,7 +137,7 @@ template <typename T> class SubBlockStatistics final : public VirtualOp {
     * @brief Get the address of an output buffer
     *
     * Buffer Address Mapping:
-    * - index 0: _pY (output data matrix) - managed by setAddr()
+    * - index 0: output buffer (@ref _out) - managed by setAddr()
     *
     * @param[in]  index : Index of the output buffer (0)
     * @retval     void* : Pointer to the output buffer, or nullptr if the index is invalid
@@ -169,14 +147,14 @@ template <typename T> class SubBlockStatistics final : public VirtualOp {
    /**
     * @brief Get the number of input buffers
     *
-    * @retval    size_t : The number of input buffers (1: _pX)
+    * @retval    size_t : The number of input buffers (1: input buffer)
     */
    size_t getNumInputs() const noexcept override;
 
    /**
     * @brief Get the number of output buffers
     *
-    * @retval    size_t : The number of output buffers (1: _pY)
+    * @retval    size_t : The number of output buffers (1: output buffer)
     */
    size_t getNumOutputs() const noexcept override;
 

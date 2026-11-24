@@ -30,6 +30,7 @@ typedef struct {
    uint32_t outputDataLocation; // 0 -> HEAP (probably L2SRAM), 1 -> MSMC
    uint32_t numReps;
    uint32_t numBlocks;
+   uint32_t streamMode; // 0: per-sub-block statistics, 1: running statistic over all blocks since construction
    uint32_t testID;
 
 } TISP_subBlockStatistics_testParams_t;

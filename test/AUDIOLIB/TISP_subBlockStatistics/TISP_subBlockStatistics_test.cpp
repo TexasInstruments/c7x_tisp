@@ -51,27 +51,66 @@ __attribute__((section(".ddrData"), aligned(64))) int8_t  ddrBuffer[2048 * 1024]
 
 int16_t volatile volatileSum = 0; // use volatile to keep compiler from removing this operation
 
+double  streamCount, *streamValue, *streamM2;
+double *getStreamCount() { return &streamCount; }
+double *getStreamValue() { return streamValue; }
+double *getStreamM2() { return streamM2; }
+
+template <typename T>
+std::unique_ptr<TISP::VirtualOp> TISP_subBlockStatistics_createNode(void            *pIn,
+                                                                    void            *pOut,
+                                                                    size_t           widthIn,
+                                                                    size_t           heightIn,
+                                                                    size_t           strideIn,
+                                                                    size_t           strideOut,
+                                                                    size_t           widthOut,
+                                                                    size_t           heightOut,
+                                                                    uint32_t         subBlockSize,
+                                                                    uint32_t         flagPerChanStats,
+                                                                    uint32_t         statisticsType,
+                                                                    uint32_t         streamMode,
+                                                                    TISP::ErrorCtxt &errorCtx)
+{
+   const TISP::TISP_BufDesc2D inDesc  = {pIn, TISP::ElementDType<T>::value, widthIn, heightIn, strideIn, 0U};
+   const TISP::TISP_BufDesc2D outDesc = {pOut, TISP::ElementDType<T>::value, widthOut, heightOut, strideOut, 0U};
+
+   const TISP::TISP_BufDescList inputs  = {&inDesc, 1U};
+   const TISP::TISP_BufDescList outputs = {&outDesc, 1U};
+
+   TISP::AUDIOLIB::SubBlockStatisticsConfig config;
+   config.subBlockSize     = subBlockSize;
+   config.flagPerChanStats = flagPerChanStats;
+   config.statisticsType   = statisticsType;
+   config.streamMode       = streamMode;
+
+   return std::make_unique<TISP::AUDIOLIB::SubBlockStatistics<T>>(&inputs, &outputs, &config, "SubBlockStatistics", 0,
+                                                                  errorCtx);
+}
+
 std::unique_ptr<TISP::VirtualOp> TISP_subBlockStatistics_createKernelObject(void            *pIn,
                                                                             void            *pOut,
-                                                                            int32_t          widthIn,
-                                                                            int32_t          heightIn,
-                                                                            int32_t          strideIn,
-                                                                            int32_t          strideOut,
-                                                                            int32_t          subBlockSize,
-                                                                            int32_t          flagPerChanStats,
-                                                                            int32_t          statisticsType,
+                                                                            size_t           widthIn,
+                                                                            size_t           heightIn,
+                                                                            size_t           strideIn,
+                                                                            size_t           strideOut,
+                                                                            size_t           widthOut,
+                                                                            size_t           heightOut,
+                                                                            uint32_t         subBlockSize,
+                                                                            uint32_t         flagPerChanStats,
+                                                                            uint32_t         statisticsType,
+                                                                            uint32_t         streamMode,
                                                                             uint32_t         dataType,
                                                                             TISP::ErrorCtxt &errorCtx)
 {
    if (dataType == AUDIOLIB_FLOAT32) {
-      return std::make_unique<TISP::AUDIOLIB::SubBlockStatistics<float>>((float *) pIn, (float *) pOut, widthIn,
-                                                                         heightIn, strideIn, strideOut, subBlockSize,
-                                                                         flagPerChanStats, statisticsType, errorCtx);
+      return TISP_subBlockStatistics_createNode<float>(pIn, pOut, widthIn, heightIn, strideIn, strideOut, widthOut,
+                                                       heightOut, subBlockSize, flagPerChanStats, statisticsType,
+                                                       streamMode, errorCtx);
    }
    else if (dataType == AUDIOLIB_FLOAT64) {
-      return std::make_unique<TISP::AUDIOLIB::SubBlockStatistics<double>>((double *) pIn, (double *) pOut, widthIn,
-                                                                          heightIn, strideIn, strideOut, subBlockSize,
-                                                                          flagPerChanStats, statisticsType, errorCtx);
+      return TISP_subBlockStatistics_createNode<double>(pIn, pOut, widthIn, heightIn, strideIn, strideOut, widthOut,
+                                                        heightOut, subBlockSize, flagPerChanStats, statisticsType,
+                                                        streamMode, errorCtx);
    }
    else {
       errorCtx.setInvalidParameterError("TISP_subBlockStatistics_createKernelObject",
@@ -134,6 +173,7 @@ int TISP_subBlockStatistics_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
          size_t strideOutElements = strideOut / dataSize;
          size_t flagPerChanStats  = currPrm.flagPerChanStats;
          size_t statisticsType    = currPrm.statisticsType;
+         size_t streamMode        = currPrm.streamMode;
          size_t widthOut          = currPrm.widthIn / currPrm.subBlockSize;
          size_t heightOut;
          if (currPrm.flagPerChanStats == 0) {
@@ -142,6 +182,11 @@ int TISP_subBlockStatistics_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
          else {
             heightOut = currPrm.heightIn;
          }
+
+         // stream-mode reference state: one entry per channel, or one for all channels
+         size_t numStates = (flagPerChanStats == 0) ? 1 : heightIn;
+         streamValue      = (double *) malloc(numStates * sizeof(double));
+         streamM2         = (double *) malloc(numStates * sizeof(double));
 
          size_t inputSize  = numBlocks * heightIn * strideIn;
          size_t outputSize = numBlocks * heightOut * strideOut;
@@ -167,10 +212,9 @@ int TISP_subBlockStatistics_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
 
             TISP::ErrorCtxt errorCtx;
             auto            k0 = TISP_subBlockStatistics_createKernelObject(
-                           pIn.get(), pOut.get(), static_cast<uint32_t>(widthIn), static_cast<uint32_t>(heightIn),
-                           static_cast<int32_t>(strideIn), static_cast<int32_t>(strideOut), static_cast<uint32_t>(subBlockSize),
-                           static_cast<uint32_t>(flagPerChanStats), static_cast<uint32_t>(statisticsType), currPrm.dataType,
-                           errorCtx);
+                           pIn.get(), pOut.get(), widthIn, heightIn, strideIn, strideOut, widthOut, heightOut,
+                           static_cast<uint32_t>(subBlockSize), static_cast<uint32_t>(flagPerChanStats),
+                           static_cast<uint32_t>(statisticsType), static_cast<uint32_t>(streamMode), currPrm.dataType, errorCtx);
 
             if (!errorCtx.isSuccess()) {
                printf("\nError creating kernel: %s\n", errorCtx.getMessage());
@@ -183,44 +227,40 @@ int TISP_subBlockStatistics_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
             TISP::SetAddr_t     kAddr;
             TISP::SetAddrMode_t kAddrMode;
 
-            for (size_t n = 0; n < numBlocks; n++) {
+            // set address for block to process
+            kAddrMode    = TISP::kAddrModeInOut;
+            kAddr.src[0] = (uint8_t *) pIn.get();
+            kAddr.dst[0] = (uint8_t *) pOut.get();
+
+            k0->setAddr(kAddr, kAddrMode);
+
+            TI_profile_start(TI_PROFILE_KERNEL_OPT);
+
+            // Execute the kernel
+            k0->exec();
+
+            TI_profile_stop();
+
+            /* The following for loop is to call kernel repeatedly so as to
+             * train the branch predictor; every block is processed once, in order, so the stream-mode state
+             * matches the reference */
+            for (size_t n = 1; n + 1 < numBlocks; n++) {
+
                // set address for block to process
                kAddrMode    = TISP::kAddrModeInOut;
                kAddr.src[0] = (uint8_t *) pIn.get() + n * heightIn * strideIn;
                kAddr.dst[0] = (uint8_t *) pOut.get() + n * heightOut * strideOut;
 
+               TI_profile_clear_cycle_count_single(TI_PROFILE_KERNEL_OPT_WARM);
+
                k0->setAddr(kAddr, kAddrMode);
 
-               TI_profile_start(TI_PROFILE_KERNEL_OPT);
+               TI_profile_start(TI_PROFILE_KERNEL_OPT_WARM);
 
                // Execute the kernel
                k0->exec();
 
                TI_profile_stop();
-            }
-
-            /* The following for loop is to call kernel repeatedly so as to
-             * train the branch predictor                                   */
-            for (k = 0; k < NUM_REPS; k++) {
-
-               for (size_t n = 0; n < numBlocks; n++) {
-
-                  // set address for block to process
-                  kAddrMode    = TISP::kAddrModeInOut;
-                  kAddr.src[0] = (uint8_t *) pIn.get() + n * heightIn * strideIn;
-                  kAddr.dst[0] = (uint8_t *) pOut.get() + n * heightOut * strideOut;
-
-                  TI_profile_clear_cycle_count_single(TI_PROFILE_KERNEL_OPT_WARM);
-
-                  k0->setAddr(kAddr, kAddrMode);
-
-                  TI_profile_start(TI_PROFILE_KERNEL_OPT_WARM);
-
-                  // Execute the kernel
-                  k0->exec();
-
-                  TI_profile_stop();
-               }
             }
 
             // get output to L1D
@@ -234,12 +274,11 @@ int TISP_subBlockStatistics_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
             // dummy store of outSum to insure that the compiler does not remove it.
             volatileSum = outSum;
 
-            for (size_t n = 0; n < numBlocks; n++) {
-
+            if (numBlocks != 1) {
                // set address for block to process
                kAddrMode    = TISP::kAddrModeInOut;
-               kAddr.src[0] = (uint8_t *) pIn.get() + n * heightIn * strideIn;
-               kAddr.dst[0] = (uint8_t *) pOut.get() + n * heightOut * strideOut;
+               kAddr.src[0] = (uint8_t *) pIn.get() + (numBlocks - 1) * heightIn * strideIn;
+               kAddr.dst[0] = (uint8_t *) pOut.get() + (numBlocks - 1) * heightOut * strideOut;
                k0->setAddr(kAddr, kAddrMode);
 
                // run warm instruction cache test
@@ -253,10 +292,11 @@ int TISP_subBlockStatistics_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
 
             outputSize = widthIn;
 
+            AUDIOLIB_subBlockStatistics_cn_set(statisticsType, numStates);
             for (size_t n = 0; n < numBlocks; n++) {
                AUDIOLIB_subBlockStatistics_cn(pIn.get() + n * heightIn * strideIn, pOutCn + n * heightOut * strideOut,
                                               currPrm.dataType, widthIn, heightIn, subBlockSize, strideInElements,
-                                              strideOutElements, flagPerChanStats, statisticsType);
+                                              strideOutElements, flagPerChanStats, statisticsType, streamMode);
             }
 
             status_nat_vs_opt = TI_TEST_KERNEL_PASS;
@@ -308,8 +348,8 @@ int TISP_subBlockStatistics_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
                     ((float) cycles[TI_PROFILE_KERNEL_OPT]) / ((float) archCycles), !currentTestFail);
 
             TI_profile_add_test(testNum++, currPrm.widthIn * currPrm.heightIn, 0, 0, currentTestFail, desc);
-         TISP::handleAllocator().reset();
-         TISP::nodeAllocator().reset();
+            TISP::handleAllocator().reset();
+            TISP::nodeAllocator().reset();
          }
          else {
             sprintf(desc, "Data size=%d, widthIn size=%d, heightIn size=%d", AUDIOLIB_sizeof(currPrm.dataType),
@@ -319,6 +359,10 @@ int TISP_subBlockStatistics_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
             // TI_profile_add_test
             TI_profile_clear_run_stats();
          } // end of memory allocation successful?
+
+         // release the reference state of this test case
+         free(streamValue);
+         free(streamM2);
       }    // end repetitions
    }       // end idat test cases
 
