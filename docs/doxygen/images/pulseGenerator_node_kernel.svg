@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="250" viewBox="0 0 900 250" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="900" height="250" fill="#ffffff"/>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#475569"/>
+    </marker>
+  </defs>
+
+  <text x="450" y="34" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">PulseGenerator: block diagram</text>
+
+  <!-- parameters -->
+  <rect x="30" y="108" width="170" height="64" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="115" y="133" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Parameters</text>
+  <text x="115" y="153" text-anchor="middle" font-size="12" fill="#92400e">period, onTime (ms), isOn</text>
+
+  <line x1="200" y1="140" x2="266" y2="140" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- pulse -->
+  <rect x="270" y="58" width="360" height="164" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+  <text x="450" y="82" text-anchor="middle" font-size="15" font-weight="700" fill="#1e3a8a">Rectangular pulse</text>
+  <text x="292" y="114" text-anchor="middle" font-size="12" fill="#1e3a8a">1</text>
+  <text x="292" y="179" text-anchor="middle" font-size="12" fill="#1e3a8a">0</text>
+  <path d="M305,175 L305,110 L365,110 L365,175 L455,175 L455,110 L515,110 L515,175 L605,175" fill="none" stroke="#1e3a8a" stroke-width="2.5"/>
+  <text x="335" y="147" text-anchor="middle" font-size="12" font-style="italic" fill="#1e3a8a">onTime</text>
+  <line x1="305" y1="192" x2="455" y2="192" stroke="#475569" stroke-width="1.5"/>
+  <line x1="305" y1="186" x2="305" y2="198" stroke="#475569" stroke-width="1.5"/>
+  <line x1="455" y1="186" x2="455" y2="198" stroke="#475569" stroke-width="1.5"/>
+  <text x="380" y="212" text-anchor="middle" font-size="12" font-style="italic" fill="#475569">period</text>
+
+  <line x1="630" y1="140" x2="696" y2="140" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- output -->
+  <rect x="700" y="108" width="170" height="64" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="785" y="133" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Output y</text>
+  <text x="785" y="153" text-anchor="middle" font-size="12" fill="#92400e">1 channel &#215; num_samples</text>
+
+  <text x="450" y="242" text-anchor="middle" font-size="13" fill="#64748b">No input. The pulse continues across frames; isOn = 0 stops it after the current period.</text>
+</svg>
