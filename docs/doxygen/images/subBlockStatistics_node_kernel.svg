@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="290" viewBox="0 0 900 290" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="900" height="290" fill="#ffffff"/>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#475569"/>
+    </marker>
+  </defs>
+
+  <text x="450" y="34" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">SubBlockStatistics: block diagram</text>
+
+  <!-- input -->
+  <rect x="30" y="112" width="170" height="60" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="115" y="138" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Input x</text>
+  <text x="115" y="158" text-anchor="middle" font-size="12" fill="#92400e">C channels &#215; B samples</text>
+
+  <!-- streamMode 0: per sub-block -->
+  <line x1="200" y1="128" x2="286" y2="92" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="290" y="62" width="290" height="60" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+  <text x="435" y="87" text-anchor="middle" font-size="15" font-weight="700" fill="#1e3a8a">One statistic per sub-block</text>
+  <text x="435" y="107" text-anchor="middle" font-size="12" fill="#1e3a8a">streamMode 0, sub-blocks of subBlockSize samples</text>
+  <line x1="580" y1="92" x2="656" y2="92" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="660" y="64" width="210" height="56" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="765" y="88" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Output y</text>
+  <text x="765" y="107" text-anchor="middle" font-size="12" fill="#92400e">B / subBlockSize values per row</text>
+
+  <!-- streamMode 1: running statistic -->
+  <line x1="200" y1="156" x2="286" y2="192" stroke="#475569" stroke-width="2" stroke-dasharray="6,4" marker-end="url(#arrow)"/>
+  <rect x="290" y="162" width="290" height="60" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="2" stroke-dasharray="6,4"/>
+  <text x="435" y="187" text-anchor="middle" font-size="15" font-weight="700" fill="#14532d">Running statistic, all channels</text>
+  <text x="435" y="207" text-anchor="middle" font-size="12" fill="#14532d">streamMode 1, every block since construction</text>
+  <line x1="580" y1="192" x2="656" y2="192" stroke="#475569" stroke-width="2" stroke-dasharray="6,4" marker-end="url(#arrow)"/>
+  <rect x="660" y="164" width="210" height="56" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2" stroke-dasharray="6,4"/>
+  <text x="765" y="188" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Output y</text>
+  <text x="765" y="207" text-anchor="middle" font-size="12" fill="#92400e">1 value per block</text>
+
+  <text x="450" y="266" text-anchor="middle" font-size="13" fill="#64748b">Rows: one per channel (flagPerChanStats 1) or one for all channels (0); statisticsType 0 to 9</text>
+</svg>

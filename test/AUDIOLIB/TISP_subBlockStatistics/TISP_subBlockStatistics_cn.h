@@ -11,6 +11,7 @@
 
 #include "TISP_subBlockStatistics.hpp"
 
+void AUDIOLIB_subBlockStatistics_cn_set(size_t statisticsType, size_t numStates);
 void AUDIOLIB_subBlockStatistics_cn(void    *pIn,
                                     void    *pOut,
                                     uint32_t data_type,
@@ -20,4 +21,5 @@ void AUDIOLIB_subBlockStatistics_cn(void    *pIn,
                                     size_t   strideInElements,
                                     size_t   strideOutElements,
                                     size_t   flagPerChanStats,
-                                    size_t   statisticsType);
+                                    size_t   statisticsType,
+                                    size_t   streamMode);

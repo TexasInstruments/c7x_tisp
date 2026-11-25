@@ -29,6 +29,7 @@ typedef struct {
    uint32_t dataType;
    uint32_t blockWidth;
    uint32_t blockHeight;
+   uint32_t streamMode; // 0: per-sub-block statistics, 1: running statistic over the blocks (tiles) of every exec
    uint32_t testID;
 } TISP_subBlockStatistics_superNode_testParams_t;
 

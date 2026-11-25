@@ -10,6 +10,7 @@ import os
 sys.path.append("../../common")
 import file_io
 import TISP_utils
+from subBlockStatistics import SubBlockStatistics
 
 
 def get_soc_guard(am275_soc_value, testId):
@@ -54,6 +55,7 @@ def gen_testCaseParams(testParamsFile, currPrm):
     numReps = currPrm["numReps"]
     C7100 = currPrm["C7100"]
     numBlocks = currPrm["numBlocks"]
+    streamMode = currPrm["streamMode"]
     am275_soc = currPrm.get("AM275 SOC", "yes")
 
     if testType == "STATIC":
@@ -101,6 +103,7 @@ def gen_testCaseParams(testParamsFile, currPrm):
     idatFile.write("%s, // Output data location \n" % (outputDataLocation))
     idatFile.write("%d, // number of reps. \n" % (int(numReps)))
     idatFile.write("%d, // numBlocks \n" % (int(numBlocks)))
+    idatFile.write("%d, // streamMode \n" % (int(streamMode)))
     idatFile.write("%d, // test ID\n" % int(testId))
     idatFile.write("},\n")
     if soc_guard:
@@ -151,42 +154,6 @@ def gen_idat_file(idatFile, testCases):
     idatFile.writelines(lines)
 
 
-def compute_statistic(data, statistics_type):
-    """Compute the specified statistic over the data.
-
-    Args:
-        data (numpy.ndarray): Flattened subblock data.
-        statistics_type (int): Statistic to compute (0=max, 1=min, 2=max_abs, 3=mean, 4=rms, 5=std, 6=variance, 7=avg_energy, 8=sum, 9=sum_squares).
-
-    Returns:
-        float: Computed statistic.
-    """
-    if data.size == 0:
-        return 0.0
-    if statistics_type == 0:  # Maximum
-        return np.max(data)
-    elif statistics_type == 1:  # Minimum
-        return np.min(data)
-    elif statistics_type == 2:  # Maximum Absolute Value
-        return np.max(np.abs(data))
-    elif statistics_type == 3:  # Mean
-        return np.mean(data)
-    elif statistics_type == 4:  # RMS
-        return np.sqrt(np.mean(data**2))
-    elif statistics_type == 5:  # Standard Deviation
-        return np.std(data)
-    elif statistics_type == 6:  # Variance
-        return np.var(data)
-    elif statistics_type == 7:  # Average Energy
-        return np.mean(data**2)
-    elif statistics_type == 8:  # Sum
-        return np.sum(data)
-    elif statistics_type == 9:  # Sum of Squares
-        return np.sum(data**2)
-    else:
-        raise ValueError(f"Invalid statistics_type: {statistics_type}")
-
-
 def process_test_case(testCase):
     """Convert string parameters to appropriate types.
 
@@ -206,6 +173,9 @@ def process_test_case(testCase):
     testCase["testType"] = testCase["testType"]
     testCase["flagPerChanStats"] = testCase["flagPerChanStats"].upper() == "TRUE"
     testCase["numBlocks"] = int(testCase["numBlocks"])
+    # stream-mode columns; rows without them are per-sub-block cases of uniform noise
+    testCase["streamMode"] = int(testCase.get("streamMode") or 0)
+    testCase["signalType"] = testCase.get("signalType") or "uniform"
     return testCase
 
 
@@ -227,66 +197,39 @@ def gen_test_case_header_file(testCase):
     flagPerChanStats = testCase["flagPerChanStats"]
     dataType = testCase["sampleDataType"]
     numBlocks = testCase["numBlocks"]
+    streamMode = testCase["streamMode"]
+    signalType = testCase["signalType"]
+
+    # Seed per test case so the generated reference data is reproducible
+    np.random.seed(int(testId))
 
     # Calculate output block size and output channels
     outputBlockSize = inputBlockSize // subBlockSize
     outputNumChannels = numBlocks * (numChannels if flagPerChanStats else 1)
-    totalInputSamples = inputBlockSize * numChannels * numBlocks
-    totalOutputSamples = outputBlockSize * outputNumChannels
 
-    # Generate input signal in planar format [ch0_samples, ch1_samples, ...]
-    if dataType == "double":
-        inputSignal = np.zeros(totalInputSamples, dtype=np.float64)
-    else:
-        inputSignal = np.zeros(totalInputSamples, dtype=np.float32)
-    for ch in range(numChannels * numBlocks):
-        startIdx = ch * inputBlockSize
-        if dataType == "double":
-            inputSignal[startIdx : startIdx + inputBlockSize] = np.random.uniform(
-                low=-1.0, high=1.0, size=inputBlockSize
-            ).astype(np.float64)
-        else:
-            inputSignal[startIdx : startIdx + inputBlockSize] = np.random.uniform(
-                low=-1.0, high=1.0, size=inputBlockSize
-            ).astype(np.float32)
-    inputSignalFlat = inputSignal  # Already flat
+    kernel = SubBlockStatistics(
+        sub_block_size=subBlockSize,
+        num_channels=numChannels,
+        flag_per_chan_stats=flagPerChanStats,
+        statistics_type=statisticsType,
+        stream_mode=streamMode,
+        in_dtype="float64" if dataType == "double" else "float32",
+    )
 
-    # Compute statistics for each subblock
-    if dataType == "double":
-        outputSignal = np.zeros(totalOutputSamples, dtype=np.float64)
-    else:
-        outputSignal = np.zeros(totalOutputSamples, dtype=np.float32)
+    # Planar blocks back to back: [numBlocks * numChannels, inputBlockSize]
+    in0 = kernel.generate_inputs(shape=(numBlocks * numChannels, inputBlockSize))
 
-    if flagPerChanStats:
-        # Per-channel statistics
-        for ch in range(numChannels * numBlocks):
-            for i in range(outputBlockSize):
-                startIdx = ch * inputBlockSize + i * subBlockSize
-                endIdx = startIdx + subBlockSize
-                channel_data = inputSignal[startIdx:endIdx]
-                outputSignal[ch * outputBlockSize + i] = compute_statistic(
-                    channel_data, statisticsType
-                )
-    else:
-        # All-channel statistics
-        for j in range(numBlocks):
-            for i in range(outputBlockSize):
-                subblockData = []
-                for ch in range(numChannels):
-                    startIdx = (
-                        ch * inputBlockSize
-                        + i * subBlockSize
-                        + j * inputBlockSize * numChannels
-                    )
-                    endIdx = startIdx + subBlockSize
-                    subblockData.extend(inputSignal[startIdx:endIdx])
-                if dataType == "double":
-                    subblockData = np.array(subblockData, dtype=np.float64)
-                else:
-                    subblockData = np.array(subblockData, dtype=np.float32)
-                outputSignal[i + (j * outputBlockSize)] = compute_statistic(
-                    subblockData, statisticsType
-                )
+    # Signal shapes for the stream-mode regression cases
+    if signalType == "zeros":  # silence: rms and stdDev must be 0, not NaN
+        in0[:] = 0.0
+    elif signalType == "dc":  # large offset: the variance must not cancel
+        in0 += 100.0
+
+    # One exec per block; stream mode carries the samples across the blocks
+    outputSignal = np.concatenate(
+        [kernel.exec(in0[j * numChannels : (j + 1) * numChannels]).ravel() for j in range(numBlocks)]
+    )
+    inputSignalFlat = in0.ravel()
 
     # Write header file
     headerFileName = f"staticRefCase{testId}.h"
