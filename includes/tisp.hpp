@@ -75,6 +75,7 @@
 #include "TISP_nullSink.hpp"
 #include "TISP_panning.hpp"
 #include "TISP_peakAbsoluteValue.hpp"
+#include "TISP_polarityInverterN.hpp"
 #include "TISP_preEmphasis.hpp"
 #include "TISP_realImagToComplex.hpp"
 #include "TISP_recip.hpp"

@@ -1,0 +1,9 @@
+ID,dType,widthIn,heightIn,inPitch,outPitch,blockWidth,blockHeight,testPattern,isInterleave,alignStride,AM275 SOC,samplingRate,smoothingTime,initInverted,targetInverted
+1,float,4800,2,4800,4800,480,2,STATIC,0,FALSE,yes,48000,10,0,1
+2,float,1024,8,8,8,8,128,STATIC,1,FALSE,yes,48000,5,RAND,RAND
+3,float,2048,6,2048,2048,256,6,STATIC,0,FALSE,yes,48000,20,1,0
+4,float,2048,2,2,2,2,64,STATIC,1,FALSE,yes,48000,10,0,ALT
+5,float,1024,16,1024,1040,128,16,STATIC,0,FALSE,yes,48000,2,ALT,1
+6,float,512,32,32,32,32,32,STATIC,1,TRUE,yes,96000,1,RAND,RAND
+7,float,512,64,512,512,64,64,STATIC,0,TRUE,yes,48000,0,0,RAND
+8,float,4096,4,4,4,4,512,STATIC,1,FALSE,yes,16000,200,0,1
