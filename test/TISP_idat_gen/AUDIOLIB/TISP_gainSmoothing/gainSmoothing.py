@@ -4,142 +4,125 @@
 
 import numpy as np
 
+# CSV / C type names -> numpy dtype names
+_NP_DTYPE = {"float": "float32", "double": "float64"}
+_FADE_TYPES = {0: "SYMMETRIC", 1: "SMOOTH"}
+
+
+def _fade_type(value):
+    """fadeType as the CSV string or the descriptor's enum integer -> 'SYMMETRIC' / 'SMOOTH'."""
+    if isinstance(value, str):
+        return value.upper()
+    return _FADE_TYPES[int(value)]
+
 
 class GainSmoothing:
-    """Reference model of the gainSmoothing kernel: applies a gain ramp across audio frames
-    with strict dtype enforcement."""
-    
-    def __init__(self, *, dType="float", inSamples=1, inChannels=1, currentGain=1.0,
-                 targetGain=1.0, samplingRate=48000.0, fadeTime=0.0, isInterleaved=False,
-                 fadeType="SYMMETRIC", numExecReps=1, bypassMode=0, **_):
-        self._dType = dType.lower()
-        self._inSamples = inSamples
-        self._inChannels = inChannels
-        self._currentGain = currentGain
-        self._targetGain = targetGain
-        self._samplingRate = samplingRate
-        self._fadeTime = fadeTime
-        self._isInterleaved = isInterleaved
-        self._fadeType = fadeType
-        self._numExecReps = numExecReps
-        self._bypassMode = bypassMode
-        self.init()
+    """Reference model of the gainSmoothing kernel: one gain applied to every channel, ramping
+    from the running gain to targetGain over fadeTime ms.
 
-    def init(self):
-        self._npDtype = np.float64 if self._dType == "double" else np.float32
+    One ``exec`` call processes one frame: ``[num_samples, num_channels]`` when
+    ``is_interleaved`` else ``[num_channels, num_samples]``. The running gain is kept across
+    frames, so successive ``exec`` calls continue the ramp.
+    """
 
-        self._inSamples = int(self._inSamples)
-        self._inChannels = int(self._inChannels)
-        self._currentGain = float(self._currentGain)
-        self._targetGain = float(self._targetGain)
-        self._samplingRate = float(self._samplingRate)
-        self._fadeTime = float(self._fadeTime)
-        self._isInterleaved = bool(self._isInterleaved)
-        self._fadeType = self._fadeType.upper()
-        self._numExecReps = int(self._numExecReps)
+    def __init__(
+        self,
+        *,
+        num_samples,
+        num_channels,
+        in_dtype="float32",
+        is_interleaved,
+        samplingRate=48000.0,
+        targetGain=1.0,
+        fadeTime=0.0,
+        fadeType="SYMMETRIC",
+        currentGain=1.0,
+        bypassMode=0,
+        **_,
+    ):
+        self.dtype = np.dtype(_NP_DTYPE.get(str(in_dtype), str(in_dtype))).type
+        self.num_samples = int(num_samples)
+        self.num_channels = int(num_channels)
+        self.is_interleaved = bool(is_interleaved)
+        self.bypass = bool(bypassMode)
+        self.fade_type = _fade_type(fadeType)
+        self.fade_time = float(fadeTime)
+        self.sampling_rate = float(samplingRate)
+        self.target = self.dtype(float(targetGain))
 
-        self._frameSize = self._inSamples
-        self._samplesPerFrame = self._inSamples * self._inChannels
-        self._totalSamplesPerChannel = self._inSamples * self._numExecReps
+        dtype = self.dtype
+        self.gain = dtype(float(currentGain))   # running gain: the last gain applied
+        self.last = self.gain                    # last sample of the previous frame (SMOOTH)
+        self.frame = 0
 
-    def generate_inputs(self, *, shape, min_val=-10, max_val=10):
-        """Uniform test data (float32) of the given shape."""
-        return np.random.uniform(low=min_val, high=max_val, size=shape).astype(
-            self._npDtype if self._dType == "double" else "float32"
-        )
+        if self.bypass:
+            return                              # bypass copies the input; no ramp is computed
+        if self.fade_type == "SYMMETRIC":
+            if self.gain <= dtype(0.0) or self.target <= dtype(0.0):
+                raise ValueError("Symmetric fading requires positive gains.")
+            # kernel: totalFadeSamples = (fadeTime * samplingRate) / 1000.0f in float32
+            total = dtype(dtype(self.fade_time) * dtype(self.sampling_rate)) / dtype(1000.0)
+            self.fade_len = int(total) if (total > dtype(0.0) and self.fade_time > 0) else 0
+            if self.fade_len:
+                ratio = dtype(self.target / self.gain)
+                self.step = dtype(np.power(ratio, dtype(dtype(1.0) / total)))
+        elif self.fade_type == "SMOOTH" and self.fade_time > 0.0:
+            # kernel: expf(-1.0f / (samplingRate * (fadeTime / 1000.0f))) evaluated in float32
+            f32 = np.float32
+            time_constant = f32(self.fade_time) / f32(1000.0)
+            self.alpha = dtype(np.exp(f32(-1.0) / (f32(self.sampling_rate) * time_constant)))
 
-    def _compute_symmetric_gain(self) -> np.ndarray:
-        dtype = self._npDtype
-        targetGain = dtype(self._targetGain)
-        currentGain = dtype(self._currentGain)
-        total_samples = self._totalSamplesPerChannel
+    def _symmetric_gain(self):
+        """Gain curve of the next frame (SYMMETRIC): a constant ratio per sample, then the target."""
+        dtype, target = self.dtype, self.target
+        curve = np.full(self.num_samples, target, dtype=dtype)
+        start = self.frame * self.num_samples
+        for s in range(self.num_samples):
+            if start + s >= self.fade_len:
+                break
+            self.gain = dtype(self.gain * self.step)
+            curve[s] = min(self.gain, target) if self.step > dtype(1.0) else max(self.gain, target)
+        return curve
 
-        if currentGain <= dtype(0.0) or targetGain <= dtype(0.0):
-            raise ValueError("Symmetric fading requires positive gains.")
+    def _smooth_gain(self):
+        """Gain curve of the next frame (SMOOTH): a one-pole smoother toward the target."""
+        dtype, target = self.dtype, self.target
+        curve = np.empty(self.num_samples, dtype=dtype)
+        if self.fade_time <= 0.0:
+            curve[:] = target
+            return curve
 
-        timeConstantSec = dtype(self._fadeTime / 1000.0)
-        totalFadeSamples = dtype(timeConstantSec * dtype(self._samplingRate))
+        one_minus_alpha = dtype(1.0) - self.alpha
+        if self.frame > 0 and abs(self.last - target) < dtype(1e-6):
+            curve[:] = target
+            self.gain = target
+        else:
+            for s in range(self.num_samples):
+                self.gain = self.alpha * self.gain + one_minus_alpha * target
+                curve[s] = self.gain
+        self.last = curve[-1]
+        return curve
 
-        pCurrentGain = np.full(total_samples, targetGain, dtype=dtype)
-
-        if totalFadeSamples > dtype(0.0) and self._fadeTime > 0:
-            fade_len = min(int(totalFadeSamples), total_samples)
-
-            gainRatio = dtype(targetGain / currentGain)
-            invSamples = dtype(dtype(1.0) / totalFadeSamples)
-            gainStep = dtype(np.power(gainRatio, invSamples))
-
-            gainCurve = np.empty(fade_len, dtype=dtype)
-            accumGain = currentGain
-
-            for s in range(fade_len):
-                accumGain = dtype(accumGain * gainStep)
-                gainCurve[s] = accumGain
-
-            if gainStep > dtype(1.0):
-                gainCurve = np.minimum(gainCurve, targetGain)
-            else:
-                gainCurve = np.maximum(gainCurve, targetGain)
-
-            pCurrentGain[:fade_len] = gainCurve
-            pCurrentGain[fade_len:] = targetGain
-
-            
-        return pCurrentGain
-
-    def _compute_smooth_gain(self) -> np.ndarray:
-        targetGain = self._npDtype(self._targetGain)
-        total_samples = self._totalSamplesPerChannel
-        pCurrentGain = np.zeros(total_samples, dtype=self._npDtype)
-        gainThreshold = self._npDtype(1e-6)
-
-        timeConstantSec = self._fadeTime / 1000.0
-        
-        if self._fadeTime <= 0.0:
-            pCurrentGain[:] = targetGain
-            return pCurrentGain
-
-        alpha = self._npDtype(np.exp(-1.0 / (self._samplingRate * timeConstantSec)))
-        one_minus_alpha = self._npDtype(1.0) - alpha
-        
-        currentGain = self._npDtype(self._currentGain)
-        for frame in range(self._numExecReps):
-            startIdx = frame * self._frameSize
-            endIdx = startIdx + self._frameSize
-
-            if frame > 0 and abs(pCurrentGain[startIdx - 1] - targetGain) < gainThreshold:
-                pCurrentGain[startIdx:endIdx] = targetGain
-                currentGain = targetGain
-            else:
-                for j in range(startIdx, endIdx):
-                    currentGain = alpha * currentGain + one_minus_alpha * targetGain
-                    pCurrentGain[j] = currentGain
-
-        return pCurrentGain
-
-    def exec(self, pInLocal: np.ndarray):
+    def exec(self, x):
+        """Apply the next frame of the gain ramp to one frame of input."""
         # bypass copies the input to the output, leaving the gain unapplied
-        if self._bypassMode:
-            return np.array(pInLocal, copy=True), None
+        if self.bypass:
+            return np.array(x, copy=True)
 
-        pInLocal = np.asarray(pInLocal, dtype=self._npDtype)
-        
-        if self._fadeType == "SYMMETRIC":
-            pCurrentGain = self._compute_symmetric_gain()
-        elif self._fadeType == "SMOOTH":
-            pCurrentGain = self._compute_smooth_gain()
+        x = np.asarray(x, dtype=self.dtype)
+        if self.fade_type == "SYMMETRIC":
+            curve = self._symmetric_gain()
+        elif self.fade_type == "SMOOTH":
+            curve = self._smooth_gain()
         else:
-            pCurrentGain = np.full(self._totalSamplesPerChannel, self._targetGain, dtype=self._npDtype)
+            curve = np.full(self.num_samples, self.target, dtype=self.dtype)
+        self.frame += 1
 
-        gain_per_frame = pCurrentGain.reshape(self._numExecReps, self._inSamples)
+        return x * (curve[:, np.newaxis] if self.is_interleaved else curve[np.newaxis, :])
 
-        if self._isInterleaved:
-            gain_expanded = np.repeat(gain_per_frame, self._inChannels, axis=1)
-        else:
-            gain_expanded = np.tile(gain_per_frame, (1, self._inChannels))
-
-        pInLocal_2d = pInLocal.reshape(self._numExecReps, self._samplesPerFrame)
-        pOutLocal = pInLocal_2d * gain_expanded
-
-        # Return NumPy arrays directly (flattened) to preserve exact float32 dtype
-        return pOutLocal, pCurrentGain
+    @classmethod
+    def generate_inputs(cls, *, num_samples, num_channels, num_blocks=1, min_val=-10, max_val=10, **_):
+        """SDK test signal (for gen_data.py only): [channels * num_blocks, samples] float32."""
+        return np.random.uniform(
+            low=min_val, high=max_val, size=(num_channels * num_blocks, num_samples)
+        ).astype("float32")

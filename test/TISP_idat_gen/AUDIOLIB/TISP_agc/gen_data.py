@@ -9,7 +9,7 @@ import csv
 sys.path.append("../../common")
 # from AUDIOLIB_idat_gen.common import TISP_utils
 import TISP_utils
-from agc import AUDIOLIB_agc
+from agc import Agc
 import file_io
 
 MODEL_PARAMS = ["samplingRate", "targetLevel", "maxAttenuation", "maxGain", "ratio", "activationThreshold",
@@ -220,7 +220,7 @@ def gen_test_case_header_file(testCase):
     npType = "float32" if dType[0] == "f" else "double"
 
     # First half of the blocks is loud and drives the AGC, the second half is quiet so the activation
-    # threshold / recovery path is exercised, as in the AUDIOLIB_agc test
+    # threshold / recovery path is exercised, as in the Agc test
     numLoudBlocks = (numBlocks + 1) // 2
     in0 = np.empty((numBlocks, inChannels, inSamples), dtype=npType)
     for n in range(numBlocks):
@@ -231,7 +231,7 @@ def gen_test_case_header_file(testCase):
     if testCase["bypassMode"]:
         out = in0.copy()
     else:
-        model = AUDIOLIB_agc(inChannels=inChannels, inSamples=inSamples,
+        model = Agc(inChannels=inChannels, inSamples=inSamples,
                              **{name: testCase[name] for name in MODEL_PARAMS})
         out = np.stack([model.exec(in0[n]) for n in range(numBlocks)]).astype(npType)
 

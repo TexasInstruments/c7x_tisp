@@ -187,29 +187,23 @@ def gen_test_case_header_file(testCase):
     # [minVal, maxVal] = TISP_utils.minMaxVal(dType)
     [minVal, maxVal] = [-10, 10]
 
-    kernel = DeEmphasis(alpha=alpha, num_channels=inChannels)
+    kernel = DeEmphasis(
+        alpha=alpha, num_channels=inChannels, is_interleaved=bool(isInterleave)
+    )
+
+    # One block is [inChannels, inSamples], or [inSamples, inChannels] when interleaved
+    rows, cols = (inSamples, inChannels) if isInterleave else (inChannels, inSamples)
+
+    # numBlocks blocks stacked along the rows, as the header file expects
     in0 = kernel.generate_inputs(
-        shape=(inChannels * numBlocks, inSamples), min_val=minVal, max_val=maxVal
+        shape=(numBlocks * rows, cols), min_val=minVal, max_val=maxVal
     )
 
-    # One signal per channel through all the blocks: [inChannels, numBlocks * inSamples]
-    x = in0.reshape(numBlocks, inChannels, inSamples).transpose(1, 0, 2).reshape(inChannels, -1)
-
-    # y[n] = x[n] + alpha * y[n-1], starting from silence and carried across the blocks
-    y = np.concatenate(
-        [kernel.exec(x[:, blk * inSamples : (blk + 1) * inSamples]) for blk in range(numBlocks)],
-        axis=1,
+    # y[n] = x[n] + alpha * y[n-1] per channel; the filter memory carries across the blocks
+    out = np.concatenate(
+        [kernel.exec(in0[blk * rows : (blk + 1) * rows]) for blk in range(numBlocks)],
+        axis=0,
     )
-
-    # Back to blocks; each block is [inSamples, inChannels] when interleaved, [inChannels, inSamples] otherwise
-    def to_blocks(signal):
-        blocks = signal.reshape(inChannels, numBlocks, inSamples).transpose(1, 0, 2)
-        if isInterleave:
-            blocks = blocks.transpose(0, 2, 1)
-        return blocks.reshape(numBlocks * blocks.shape[1], blocks.shape[2])
-
-    in0 = to_blocks(x)
-    out = to_blocks(y)
 
     headerFileName = "staticRefCase" + str(testId) + ".h"
     file_io.write_header_file(in0, out, testCase, headerFileName)

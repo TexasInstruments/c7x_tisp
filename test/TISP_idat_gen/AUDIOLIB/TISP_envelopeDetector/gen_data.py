@@ -9,7 +9,7 @@ import csv
 sys.path.append("../../common")
 # from AUDIOLIB_idat_gen.common import TISP_utils
 import TISP_utils
-from envelopeDetector import AUDIOLIB_envelopeDetector
+from envelopeDetector import EnvelopeDetector
 import file_io
 import os
 
@@ -196,7 +196,7 @@ def gen_test_case_header_file(testCase):
     in0 = np.random.uniform(low=minVal, high=maxVal, size=(numBlocks, inChannels, inSamples)).astype(npType)
 
     # The envelope starts from zero and carries across the blocks
-    model = AUDIOLIB_envelopeDetector(inChannels=inChannels, inSamples=inSamples, samplingRate=samplingRate,
+    model = EnvelopeDetector(inChannels=inChannels, inSamples=inSamples, samplingRate=samplingRate,
                                       attackTime=testCase["attackTime"], releaseTime=testCase["releaseTime"])
     out = np.stack([model.exec(in0[n]) for n in range(numBlocks)]).astype(npType)
 

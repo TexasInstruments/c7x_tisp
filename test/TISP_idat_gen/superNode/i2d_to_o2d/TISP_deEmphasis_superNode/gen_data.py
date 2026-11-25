@@ -176,7 +176,7 @@ def gen_test_case_header_file(testCase):
     [minVal, maxVal] = [-10, 10]
 
     alpha = testCase["alpha"]
-    kernel = DeEmphasis(alpha=alpha, num_channels=heightIn)
+    kernel = DeEmphasis(alpha=alpha, num_channels=heightIn, is_interleaved=False)
     in0 = kernel.generate_inputs(shape=(heightIn, widthIn), min_val=minVal, max_val=maxVal)
 
     # y[n] = x[n] + alpha * y[n-1] along the samples of every channel, starting from silence

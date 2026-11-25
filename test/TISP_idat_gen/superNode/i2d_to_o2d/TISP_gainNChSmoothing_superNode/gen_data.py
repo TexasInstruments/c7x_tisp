@@ -9,7 +9,7 @@ import csv
 sys.path.append("../../../common")
 import TISP_utils
 sys.path.append("../../../AUDIOLIB/TISP_gainNChSmoothing")  # base kernel model
-from gainNChSmoothing import AUDIOLIB_gainNChSmoothing
+from gainNChSmoothing import GainNChSmoothing
 import file_io
 
 
@@ -223,13 +223,13 @@ def gen_test_case_header_file(testCase):
         frames = in0.reshape(heightIn, widthIn // blockWidth, blockWidth).transpose(1, 0, 2)
 
     # The node fades to the initial gains; the target gains set after construction retarget that fade
-    model = AUDIOLIB_gainNChSmoothing(dType=dType, inChannels=heightIn, inSamples=frames.shape[2 - isInterleave],
-                                      samplingRate=testCase["samplingRate"], fadeTime=testCase["fadeTime"],
-                                      fadeType=testCase["fadeType"], isInterleaved=isInterleave,
-                                      numExecReps=frames.shape[0])
+    model = GainNChSmoothing(num_samples=frames.shape[2 - isInterleave], num_channels=heightIn, in_dtype=dType,
+                             is_interleaved=isInterleave, samplingRate=testCase["samplingRate"],
+                             fadeTime=testCase["fadeTime"], fadeType=testCase["fadeType"])
     model.set(initialGain=None, gain=initGains)
     model.set(initialGain=None, gain=targetGains)
-    outFrames, _ = model.exec(frames)
+    # The node model processes one frame per exec(); the fade carries over between frames
+    outFrames = np.stack([model.exec(frame) for frame in frames])
 
     if isInterleave:
         out = outFrames.reshape(widthIn, heightIn).astype("float32")

@@ -26,6 +26,130 @@ else:
 import AUDIOLIB_idat_gen as audiolib
 
 
+def downward_expander_process_f32(x, threshold_dB, ratio, kneeWidth_dB, attackCoeff, releaseCoeff, holdSamples,
+                                  gainState, holdState):
+    """One interleaved block [numSamples, numChannels] through the expander, in float32 like the kernel.
+
+    The kernel evaluates every stage (abs floor, dB20, knee parameters, target gain, smoothing, undB20, multiply)
+    in single precision, so each operation here is rounded to float32; the transcendentals are computed in float64
+    and rounded once, which mimics a correctly rounded log10f / powf. gainState / holdState carry the envelope and
+    the hold counter from the previous block (None: rest). Returns (y, gainState, holdState).
+    """
+    f32 = np.float32
+    x = np.asarray(x, dtype=f32)
+    numSamples, numChannels = x.shape
+    thr, rat, knee, att, rel, hold = (
+        np.asarray(a, dtype=f32).reshape(-1)
+        for a in (threshold_dB, ratio, kneeWidth_dB, attackCoeff, releaseCoeff, holdSamples)
+    )
+    zero, one, half = f32(0), f32(1), f32(0.5)
+
+    # abs floored at DBL_EPSILON (as MATLAB), then dB20
+    xAbs = np.maximum(np.abs(x), f32(2.220446049250313e-16))
+    xDb = np.log10(xAbs.astype(np.float64)).astype(f32) * f32(20)
+
+    # Knee parameters (kernel: kneeParams_exec); a hard knee runs as a zero-width soft knee
+    hardKnee = knee <= zero
+    width = np.where(hardKnee, zero, knee).astype(f32)
+    ratioMinusOne = (rat - one).astype(f32)
+    kneeLower = (thr - width * half).astype(f32)
+    kneeUpper = (thr + width * half).astype(f32)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        invDoubleWidth = (one / (width + width)).astype(f32)
+    softKneeCoeff = np.where(hardKnee, zero, (one - rat) * invDoubleWidth).astype(f32)
+
+    # Target gain (kernel: targetGain_vec)
+    halfWidth = ((kneeUpper - kneeLower) * half).astype(f32)
+    fromUpper = (xDb - kneeUpper).astype(f32)
+    belowKnee = fromUpper < (kneeLower - kneeUpper)
+    kneeDist = np.minimum(fromUpper, zero)
+    slope = np.where(belowKnee, ratioMinusOne, (kneeDist * softKneeCoeff).astype(f32))
+    dist = np.where(belowKnee, (fromUpper + halfWidth).astype(f32), kneeDist)
+    target = (slope * dist).astype(f32)
+
+    # Gain smoothing with hold (kernel: smoothStep_vec), sequential in time, vectorised over channels
+    g = np.zeros(numChannels, f32) if gainState is None else np.asarray(gainState, dtype=f32).copy()
+    h = np.zeros(numChannels, f32) if holdState is None else np.asarray(holdState, dtype=f32).copy()
+    omAtt = (one - att).astype(f32)
+    omRel = (one - rel).astype(f32)
+    relFloor = np.where(zero < rel, -np.finfo(f32).tiny, zero).astype(f32)
+    gain = np.empty_like(xDb)
+    for n in range(numSamples):
+        t = target[n]
+        attackMode = t <= g
+        below = t < g
+        holdNext = (h + one).astype(f32)
+        elapsed = hold < holdNext
+        h = np.where(below, holdNext, np.where(attackMode, h, zero)).astype(f32)
+        attCoeffHold = np.where(elapsed, att, one)
+        attDrive = np.where(elapsed, (omAtt * t).astype(f32), zero)
+        relDrive = ((omRel * t).astype(f32) + relFloor).astype(f32)
+        sgRelease = ((rel * g).astype(f32) + relDrive).astype(f32)
+        sgAttack = ((attCoeffHold * g).astype(f32) + attDrive).astype(f32)
+        g = np.where(attackMode, sgAttack, sgRelease).astype(f32)
+        gain[n] = g
+
+    # dB -> linear (undB20: 10^(g/20), flushing results below FLT_MIN to 0) and apply
+    with np.errstate(over="ignore"):
+        lin = np.power(10.0, gain.astype(np.float64) / 20.0)
+    lin = np.where(lin > np.finfo(f32).max, np.finfo(f32).max, lin)
+    lin = np.where(lin < np.finfo(f32).tiny, 0.0, lin).astype(f32)
+    return (x * lin).astype(f32), g, h
+
+
+class DownwardExpander:
+    """Reference model of the TISP DownwardExpander node (pyeval), float32, interleaved [num_samples, num_channels].
+
+    The gain envelope and the hold counter are kept in self.gainState / self.holdState from one exec() to the next,
+    like the node's two state buffers. Constructor argument names are the node's TunableParams field names.
+    """
+
+    def __init__(
+        self,
+        *,
+        num_samples,
+        num_channels,
+        in_dtype,
+        pThresholdDb,
+        pRatio,
+        pKneeWidthDb,
+        pAttackCoeff,
+        pReleaseCoeff,
+        pHoldSamples,
+        bypassMode=0,
+        **_,
+    ):
+        self.num_samples = int(num_samples)
+        self.num_channels = int(num_channels)
+        self.dtype = np.dtype(in_dtype)
+        if self.dtype != np.float32:
+            raise ValueError(f"DownwardExpander supports float32 only, got {self.dtype}")
+        self.params = tuple(
+            np.asarray(p, dtype=np.float32).reshape(-1)
+            for p in (pThresholdDb, pRatio, pKneeWidthDb, pAttackCoeff, pReleaseCoeff, pHoldSamples)
+        )
+        self.bypass = bool(bypassMode)
+        self.init()
+
+    def init(self):
+        """Reset the carried gain envelope (dB) and hold counter to rest."""
+        self.gainState = None
+        self.holdState = None
+
+    def reset(self):
+        self.init()
+
+    def exec(self, x):
+        """Expand one interleaved frame [num_samples, num_channels]; the state stays in self."""
+        if self.bypass:
+            # bypass copies the input and leaves the envelope and hold counter untouched
+            return x
+        y, self.gainState, self.holdState = downward_expander_process_f32(
+            x, *self.params, self.gainState, self.holdState
+        )
+        return y.astype(self.dtype)
+
+
 class TISP_downwardExpander(Kernel):
     def __init__(self, *, libRootDir, blockSize=None, numChannels=None, **_):
 
@@ -108,120 +232,20 @@ class TISP_downwardExpander(Kernel):
 
         """
 
-        # Input is presented in interleaved format
-        x_transposed = x.T
-
-        # Initialize intermediate buffers
-        gain_dB = np.zeros((self._numChannels, self._blockSize))
-
-        # Envelope after the last sample, per channel
-        gainStateOut = np.zeros(self._numChannels)
-
-        # Hold counter after the last sample, per channel
-        holdStateOut = np.zeros(self._numChannels)
-
-        # Complementary values of attack/release coefficients for each channel
-        attackCoeffComplement = 1 - attackCoeff
-        releaseCoeffComplement = 1 - releaseCoeff
-
-        # STAGE 1: Compute absolute values for all samples using NumPy's vectorized operation
-        x_abs = np.abs(x_transposed)
-
-        # STAGE 2: Convert all samples to dB using the AUDIOLIB_dB20 module
-        # Update the dB20 converter parameters for the entire array
-        self._db20_converter._inChannels = self._numChannels
-        self._db20_converter._inSamples = self._blockSize
-        x_dB = self._db20_converter.exec(x_abs)
-
-        # MATLAB floors the level at 20*log10(eps) = -313.0712 dB (the kernel does the same)
-        x_dB = np.maximum(x_dB, -313.0712)
-
-        # STAGE 3: Apply expander algorithm to all samples
-        for ch in range(self._numChannels):
-            threshold_dB_ch = threshold_dB[ch]
-            ratio_ch = ratio[ch]
-            kneeWidth_dB_ch = kneeWidth_dB[ch]
-            attackCoeff_ch = attackCoeff[ch]
-            releaseCoeff_ch = releaseCoeff[ch]
-            holdSamples_ch = holdSamples[ch]
-            attackCoeffComplement_ch = attackCoeffComplement[ch]
-            releaseCoeffComplement_ch = releaseCoeffComplement[ch]
-            releaseFloor_ch = -1.17549435e-38 if releaseCoeff_ch > 0 else 0.0
-
-            # The envelope and hold counter always start from rest: this model sees the whole signal
-            smoothedGain_dB_ch = 0.0
-            holdCount_ch = 0
-
-            # Loop-invariant: these depend only on this channel's parameters. Hoisted out of
-            # the sample loop, matching the kernel, which computes them once per channel block.
-            halfBandKneeWidth_dB_ch = kneeWidth_dB_ch / 2
-            kneeStart_dB = threshold_dB_ch - halfBandKneeWidth_dB_ch
-            kneeEnd_dB = threshold_dB_ch + halfBandKneeWidth_dB_ch
-
-            for i in range(self._blockSize):
-                x_dB_sample = x_dB[ch, i]
-
-                # Hard knee
-                if kneeWidth_dB_ch <= 0:
-                    if x_dB_sample < threshold_dB_ch:
-                        x_sc = threshold_dB_ch + (x_dB_sample - threshold_dB_ch) * ratio_ch
-                    else:
-                        x_sc = x_dB_sample
-                # Soft knee
-                else:
-                    if x_dB_sample < kneeStart_dB:
-                        x_sc = threshold_dB_ch + (x_dB_sample - threshold_dB_ch) * ratio_ch
-                    elif x_dB_sample > kneeEnd_dB:
-                        x_sc = x_dB_sample
-                    else:
-                        x_sc = x_dB_sample + (1 - ratio_ch) * (
-                            (x_dB_sample - kneeEnd_dB) ** 2
-                        ) / (2 * kneeWidth_dB_ch)
-
-                # Computed gain
-                targetGain_dB = x_sc - x_dB_sample
-
-                # Apply gain smoothing
-                # Release mode
-                if targetGain_dB > smoothedGain_dB_ch:
-                    holdCount_ch = 0
-                    # A release toward 0 dB stops at -FLT_MIN instead of reaching 0 (the C7x flushes
-                    # subnormals), so the next 0 dB target resets the hold counter, as in MATLAB.
-                    smoothedGain_dB_ch = releaseCoeff_ch * smoothedGain_dB_ch + (
-                        releaseCoeffComplement_ch * targetGain_dB + releaseFloor_ch
-                    )
-                # Attack mode, target <= gain (gain is held until hold time has elapsed). The hold
-                # counter only advances when target is strictly below gain: at target == gain it stays
-                # as it is (measured MATLAB rule), and both attack expressions reduce to the gain itself.
-                else:
-                    if targetGain_dB < smoothedGain_dB_ch:
-                        holdCount_ch += 1
-                    if holdCount_ch > holdSamples_ch:
-                        smoothedGain_dB_ch = (
-                            attackCoeff_ch * smoothedGain_dB_ch
-                            + attackCoeffComplement_ch * targetGain_dB
-                        )
-
-                # Store the gain value for this sample
-                gain_dB[ch, i] = smoothedGain_dB_ch
-
-            # Record the envelope after the last sample
-            gainStateOut[ch] = smoothedGain_dB_ch
-            holdStateOut[ch] = holdCount_ch
-
-        # STAGE 4: Convert gain from dB to linear using the AUDIOLIB_undB20 module
-        # Update the undB20 converter parameters for the entire array
-        self._undb20_converter._inChannels = self._numChannels
-        self._undb20_converter._inSamples = self._blockSize
-        gain_linear = self._undb20_converter.exec(gain_dB)
-
-        # Apply the gain to the input signal using NumPy's vectorized operation
-        y_transposed = x_transposed * gain_linear
-
-        # Re-interleave data
-        y = y_transposed.T
-
-        return y, gainStateOut, holdStateOut
+        # Shared with the DownwardExpander reference model: one float32 implementation of the whole
+        # chain, mirroring the kernel stage by stage. This model sees the whole signal, so the
+        # envelope and hold counter always start from rest.
+        return downward_expander_process_f32(
+            x,
+            threshold_dB,
+            ratio,
+            kneeWidth_dB,
+            attackCoeff,
+            releaseCoeff,
+            holdSamples,
+            None,
+            None,
+        )
 
     def write_wav_output(self, testId, wavName, fs, xFile, params, bypass=False):
         """

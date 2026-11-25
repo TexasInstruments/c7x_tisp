@@ -9,7 +9,7 @@ def undb20(x):
     return 10.0 ** (x / 20.0)
 
 
-class AUDIOLIB_agc:
+class Agc:
 
     def __init__(
         self,

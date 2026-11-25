@@ -45,7 +45,17 @@ class Panning:
     The output is ``[num_channels, num_samples]`` planar or ``[num_samples, num_channels]`` interleaved.
     """
 
-    def __init__(self, *, channel_names, num_samples, is_interleaved, sampling_rate, **_):
+    def __init__(
+        self,
+        *,
+        channel_names,
+        num_samples,
+        is_interleaved,
+        sampling_rate,
+        source_azimuth=None,
+        smoothing_time=None,
+        **_,
+    ):
         self.channel_names = list(channel_names)
         self.num_channels = len(self.channel_names)
         self.num_samples = int(num_samples)
@@ -68,9 +78,28 @@ class Panning:
         if len(self.nodes) < 2:
             raise ValueError("layout needs at least two distinct speaker directions")
 
+        # Inverse of the 2x2 unit-vector matrix of each adjacent node pair (the last wraps to node 0)
+        self.inv = []
+        for i, node in enumerate(self.nodes):
+            nxt = self.nodes[(i + 1) % len(self.nodes)]
+            rad1 = np.deg2rad(node[0])
+            rad2 = np.deg2rad(nxt[0])
+            l1x, l1y, l2x, l2y = np.cos(rad1), np.sin(rad1), np.cos(rad2), np.sin(rad2)
+            det = l1x * l2y - l1y * l2x
+            if abs(det) < DET_EPSILON:
+                self.inv.append([[0.0, 0.0], [0.0, 0.0]])  # antipodal: nearest-node fallback
+            else:
+                inv_det = 1.0 / det
+                self.inv.append([[l2y * inv_det, -l2x * inv_det], [-l1y * inv_det, l1x * inv_det]])
+
         self.target = np.zeros(self.num_channels, dtype=np.float64)
         self.current = np.zeros(self.num_channels, dtype=np.float64)
         self.alpha = 0.0
+
+        # Like the node constructor, which applies its default tunable params: only when they are given.
+        # (With a smoothing time > 0 the running gains still start at zero; with 0 they start at the target.)
+        if source_azimuth is not None or smoothing_time is not None:
+            self.set(0.0 if source_azimuth is None else source_azimuth, 0.0 if smoothing_time is None else smoothing_time)
 
     @staticmethod
     def _wrap(azimuth):
@@ -90,20 +119,17 @@ class Panning:
                 break
         right = 0 if left == last else left + 1
 
-        r1 = np.deg2rad(self.nodes[left][0])
-        r2 = np.deg2rad(self.nodes[right][0])
-        mat = np.array([[np.cos(r1), np.cos(r2)], [np.sin(r1), np.sin(r2)]])
-        src = np.array([np.cos(np.deg2rad(az)), np.sin(np.deg2rad(az))])
+        az_rad = np.deg2rad(az)
+        sx, sy = np.cos(az_rad), np.sin(az_rad)
+        m = self.inv[left]
+        g1 = m[0][0] * sx + m[0][1] * sy
+        g2 = m[1][0] * sx + m[1][1] * sy
 
         target = np.zeros(self.num_channels, dtype=np.float64)
-        g = np.zeros(2)
-        if abs(np.linalg.det(mat)) >= DET_EPSILON:
-            g = np.linalg.solve(mat, src)
-
-        if g[0] > 0.0 and g[1] > 0.0:
-            g = g / np.sqrt(g[0] * g[0] + g[1] * g[1])
-            target[self.nodes[left][1]] = g[0]
-            target[self.nodes[right][1]] = g[1]
+        if g1 > 0.0 and g2 > 0.0:
+            inv_norm = 1.0 / np.sqrt(g1 * g1 + g2 * g2)
+            target[self.nodes[left][1]] = g1 * inv_norm
+            target[self.nodes[right][1]] = g2 * inv_norm
         else:
             dist = [abs(az - n[0]) for n in self.nodes]
             dist = [360.0 - d if d > 180.0 else d for d in dist]

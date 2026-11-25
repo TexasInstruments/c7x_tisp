@@ -9,7 +9,7 @@ import csv
 sys.path.append("../../../common")
 import TISP_utils
 sys.path.append("../../../AUDIOLIB/TISP_envelopeDetector")  # base kernel model
-from envelopeDetector import AUDIOLIB_envelopeDetector
+from envelopeDetector import EnvelopeDetector
 import file_io
 
 
@@ -189,8 +189,8 @@ def gen_test_case_header_file(testCase):
         ).astype("double")
 
     # The envelope starts from zero and carries across the tiles: one pass over the whole buffer
-    model = AUDIOLIB_envelopeDetector(inChannels=heightIn, inSamples=widthIn, samplingRate=testCase["samplingRate"],
-                                      attackTime=testCase["attackTime"], releaseTime=testCase["releaseTime"])
+    model = EnvelopeDetector(inChannels=heightIn, inSamples=widthIn, samplingRate=testCase["samplingRate"],
+                             attackTime=testCase["attackTime"], releaseTime=testCase["releaseTime"])
     out = model.exec(in0).astype(in0.dtype)
 
     headerFileName = "staticRefCase" + str(testId) + ".h"
