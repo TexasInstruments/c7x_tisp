@@ -12,25 +12,12 @@
 #include <drivers/udma.h>
 #include <kernel/dpl/CacheP.h>
 #include <kernel/dpl/DebugP.h>
+#include <kernel/dpl/HwiP.h>
+#include <kernel/dpl/SystemP.h>
 #include <kernel/nortos/dpl/c75/csl_clec.h>
 
 #define DRU_LOCAL_EVENT_START_DEFAULT (128U) /* Default for AM62A/AM62D/AM275X ref: clec spec */
 #define DRU_NUM_OF_CHANNELS (16U)
-
-#if defined(SOC_AM62DX) || defined(SOC_AM275X)
-/* On C75 the C7x events from 32 (UART 32..38, McASP 39..48, UDMA 52..61) are
- * taken by SDK drivers whose interrupt handlers clear the event flag, so a DRU
- * completion mapped there is lost and DmaUtilsAutoInc3d_wait() spins forever.
- * Free C7x events on this core: 12, 20..30, 31 (13 events).  DRU channel n uses
- * kDruC7xEvtFree[n % 13], so channels 0..12 each have their own completion bit and
- * can be in flight at the same time; channels n and n + 13 share an event and must
- * not overlap.  22 is listed last because it is also listed for UART.  DmaUtils
- * reads the event back from CLEC, so the wait polls the right bit. */
-#define DRU_C7X_EVENT_FREE_MAP
-static constexpr uint32_t kDruC7xEvtFree[] = {12U, 31U, 20U, 21U, 23U, 24U, 25U,
-                                              26U, 27U, 28U, 29U, 30U, 22U};
-static constexpr uint32_t kDruC7xEvtFreeNum = sizeof(kDruC7xEvtFree) / sizeof(kDruC7xEvtFree[0]);
-#endif
 #define APP_DMAUTILS_L2SRAM_SIZE (64 * 1024)
 #define APP_DMAUTILS_ALIGN_CEIL(VAL, ALIGN) ((((VAL) + ((ALIGN) -1U)) / (ALIGN)) * (ALIGN))
 #define APP_DMAUTILS_TESTAUTOINC_MAX_NUM_TR (32)
@@ -108,6 +95,18 @@ int32_t TISP::test_sciclientDmscGetVersion(char *version_str, uint32_t version_s
 #endif
 
 #if !defined(HOST_EMULATION)
+namespace {
+// Owns the HwiP pool slot for each DRU channel, so it must stay alive for the program lifetime.
+HwiP_Object gDruHwiObj[DRU_NUM_OF_CHANNELS];
+bool        gDruClecInitDone = false;
+
+// Never runs, the interrupt stays disabled. HwiP_construct requires a non-NULL callback.
+void druEvtCallback(void *args)
+{
+   (void) args;
+}
+} // namespace
+
 // MISRA Deviation: MISRA.NS.GLOBAL (Required – MISRA C++ 2023 Rule 6.3)
 // Justification: App_dmautilsClecInitDru is a public DMA utility API declared in
 // TISP_initDru.hpp without namespace qualification. It is called directly by
@@ -127,6 +126,11 @@ void App_dmautilsClecInitDru(void)
    CSL_ClecEventConfig cfgClec;
    CSL_CLEC_EVTRegs   *clecBaseAddr;
    uint32_t            clusterId;
+
+   // createGraph() calls this on every graph creation; the HwiP pool slots are kept for the program lifetime
+   if (gDruClecInitDone) {
+      return;
+   }
 
    clusterId = CSL_clecGetC7xClusterId();
 
@@ -152,25 +156,49 @@ void App_dmautilsClecInitDru(void)
    }
 
    if (clecBaseAddr != nullptr) {
-      uint32_t i               = 0;
-      uint32_t dru_input_start = DRU_LOCAL_EVENT_START_DEFAULT;
-      uint32_t dru_input_num   = DRU_NUM_OF_CHANNELS;
+      // C7x event numbers are taken from the DPL HwiP pool (HwiP_construct -> HwiP_configClec)
+      // instead of the fixed 32 + ch. Fixed numbers collide with whatever the application's
+      // drivers registered (e.g. UART on 23, McASP 39..48, UDMA 52..61 on AM62D), and a
+      // colliding driver ISR clears the EFR bit that DmaUtils polls. DmaUtils reads the
+      // allocated number back from the CLEC.
+      for (uint32_t ch = 0U; ch < DRU_NUM_OF_CHANNELS; ch++) {
+         const uint32_t evt = DRU_LOCAL_EVENT_START_DEFAULT + ch;
 
-      /* Only configuring 16 channels */
-      for (i = dru_input_start; i < (dru_input_start + dru_input_num); i++) {
-         /* Configure CLEC */
-         cfgClec.secureClaimEnable = false;
-         cfgClec.evtSendEnable     = true;
-         cfgClec.rtMap             = kClecRtmapCpuAll;
-         cfgClec.extEvtNum         = 0U;
-#if defined(DRU_C7X_EVENT_FREE_MAP)
-         /* This should handled by the event provide api from sdk team */
-         cfgClec.c7xEvtNum         = kDruC7xEvtFree[(i - dru_input_start) % kDruC7xEvtFreeNum];
-#else
-         cfgClec.c7xEvtNum         = (i - dru_input_start) + UDMA_C7X_CORE_INTR_OFFSET;
-#endif
-         (void) CSL_clecConfigEvent(clecBaseAddr, i, &cfgClec);
+         /* Keep the trigger mode (level/pulse) the CLEC input currently has */
+         uint32_t       regVal  = CSL_REG32_RD(&clecBaseAddr->CFG[evt].MRR);
+         const uint32_t isLevel = CSL_REG32_FEXT(&regVal, CLEC_EVT_CFG_MRR_IS_LVL);
+
+         HwiP_Params prm;
+         HwiP_Params_init(&prm);
+         prm.intNum   = 0U; // no preference, pool hands out the lowest free number
+         prm.eventId  = static_cast<uint16_t>(evt);
+         prm.isPulse  = (isLevel != 0U) ? 0U : 1U;
+         prm.callback = &druEvtCallback;
+         prm.args     = nullptr;
+
+         const int32_t status = HwiP_construct(&gDruHwiObj[ch], &prm);
+         if (status == SystemP_SUCCESS) {
+            // DmaUtilsAutoInc3d_wait polls __EFR for this bit, so the interrupt must stay
+            // disabled or the CPU would consume the bit and the wait would spin forever.
+            (void) HwiP_disableInt(prm.intNum);
+            HwiP_clearInt(prm.intNum);
+         }
+         else {
+            const uint32_t fallbackEvtNum = ch + UDMA_C7X_CORE_INTR_OFFSET;
+            (void) printf("[Error] App_dmautilsClecInitDru: no free C7x interrupt for DRU ch %u (CLEC event %u), "
+                          "falling back to event %u\n",
+                          static_cast<unsigned int>(ch), static_cast<unsigned int>(evt),
+                          static_cast<unsigned int>(fallbackEvtNum));
+
+            cfgClec.secureClaimEnable = false;
+            cfgClec.evtSendEnable     = true;
+            cfgClec.rtMap             = kClecRtmapCpuAll;
+            cfgClec.extEvtNum         = 0U;
+            cfgClec.c7xEvtNum         = fallbackEvtNum;
+            (void) CSL_clecConfigEvent(clecBaseAddr, evt, &cfgClec);
+         }
       }
+      gDruClecInitDone = true;
    }
 }
 #endif // !defined(HOST_EMULATION)
