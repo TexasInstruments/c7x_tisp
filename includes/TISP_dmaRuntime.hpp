@@ -25,7 +25,9 @@ using AlignedBuffer = std::unique_ptr<uint8_t[], AlignedDeleter>;
  *         created; pass by reference to the DMAXfer<W>(rt, ...) constructor.
  *
  *  CLEC/DRU setup is NOT performed here — call App_dmautilsClecInitDru() once
- *  before constructing this object (codegen already emits that call).
+ *  before constructing this object (codegen already emits that call).  It returns
+ *  SystemP_SUCCESS only if every DRU channel got a free C7x interrupt; on failure do not
+ *  construct this object.
  *
  *  @param udmaInstId   UDMA instance ID (typically UDMA_INST_ID_0).
  *  @param numChannels  Peak concurrent DRU channels needed across all DMAXfer

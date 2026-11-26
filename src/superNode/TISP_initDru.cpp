@@ -98,7 +98,12 @@ int32_t TISP::test_sciclientDmscGetVersion(char *version_str, uint32_t version_s
 namespace {
 // Owns the HwiP pool slot for each DRU channel, so it must stay alive for the program lifetime.
 HwiP_Object gDruHwiObj[DRU_NUM_OF_CHANNELS];
-bool        gDruClecInitDone = false;
+
+// The CLEC event index below is used to index clecBaseAddr->CFG[], so the whole DRU range must fit.
+static_assert((DRU_LOCAL_EVENT_START_DEFAULT + DRU_NUM_OF_CHANNELS) <= CSL_CLEC_MAX_EVT_IN,
+              "DRU CLEC event range exceeds the number of CLEC input events");
+// Set once a channel holds its HwiP slot, so a retry after a failure skips it instead of leaking the slot.
+bool gDruChReady[DRU_NUM_OF_CHANNELS] = {};
 
 // Never runs, the interrupt stays disabled. HwiP_construct requires a non-NULL callback.
 void druEvtCallback(void *args)
@@ -114,23 +119,11 @@ void druEvtCallback(void *args)
 // utility init functions at global scope by convention. Wrapping it in the TISP
 // namespace would break backward compatibility with external callers that follow the
 // TI SDK initialisation framework.
-void App_dmautilsClecInitDru(void)
+int32_t App_dmautilsClecInitDru(void)
 {
-   // MISRA Deviation: MISRA.C_CAST (Required – MISRA C++ 2023 Rule 8.2.1)
-   // Justification: CSL_CLEC_RTMAP_CPU_ALL is a TI CSL SDK macro defined in
-   // csl_clec.h as ((uint32_t)((uint32_t) 0x000FU) << 2U), containing nested
-   // C-style casts that cannot be modified in a third-party header. This constexpr
-   // isolates the violation to a single definition point so all usage sites remain
-   // free of C-style casts.
-   constexpr uint32_t  kClecRtmapCpuAll = CSL_CLEC_RTMAP_CPU_ALL; // NOLINT(MISRA.C_CAST)
-   CSL_ClecEventConfig cfgClec;
-   CSL_CLEC_EVTRegs   *clecBaseAddr;
-   uint32_t            clusterId;
-
-   // createGraph() calls this on every graph creation; the HwiP pool slots are kept for the program lifetime
-   if (gDruClecInitDone) {
-      return;
-   }
+   CSL_CLEC_EVTRegs *clecBaseAddr;
+   uint32_t          clusterId;
+   int32_t           retVal = SystemP_SUCCESS;
 
    clusterId = CSL_clecGetC7xClusterId();
 
@@ -155,13 +148,24 @@ void App_dmautilsClecInitDru(void)
       clecBaseAddr = nullptr;
    }
 
-   if (clecBaseAddr != nullptr) {
+   if (clecBaseAddr == nullptr) {
+      (void) printf("[Error] App_dmautilsClecInitDru: unknown C7x cluster id %u\n",
+                    static_cast<unsigned int>(clusterId));
+      retVal = SystemP_FAILURE;
+   }
+   else {
       // C7x event numbers are taken from the DPL HwiP pool (HwiP_construct -> HwiP_configClec)
       // instead of the fixed 32 + ch. Fixed numbers collide with whatever the application's
       // drivers registered (e.g. UART on 23, McASP 39..48, UDMA 52..61 on AM62D), and a
       // colliding driver ISR clears the EFR bit that DmaUtils polls. DmaUtils reads the
       // allocated number back from the CLEC.
+      // createGraph() calls this on every graph creation; channels that already hold a pool
+      // slot are skipped, so repeated calls are cheap and only failed channels are retried.
       for (uint32_t ch = 0U; ch < DRU_NUM_OF_CHANNELS; ch++) {
+         if (gDruChReady[ch]) {
+            continue;
+         }
+
          const uint32_t evt = DRU_LOCAL_EVENT_START_DEFAULT + ch;
 
          /* Keep the trigger mode (level/pulse) the CLEC input currently has */
@@ -176,29 +180,28 @@ void App_dmautilsClecInitDru(void)
          prm.callback = &druEvtCallback;
          prm.args     = nullptr;
 
-         const int32_t status = HwiP_construct(&gDruHwiObj[ch], &prm);
-         if (status == SystemP_SUCCESS) {
+         // Needs an MCU+ SDK whose HwiP_construct takes the number from the CLEC pool and writes it
+         // back to prm.intNum (and returns failure when the pool is empty). On an SDK that does not,
+         // prm.intNum stays 0, so the disable/clear below would hit interrupt 0 and leave the
+         // allocated one enabled.
+         if (HwiP_construct(&gDruHwiObj[ch], &prm) == SystemP_SUCCESS) {
             // DmaUtilsAutoInc3d_wait polls __EFR for this bit, so the interrupt must stay
             // disabled or the CPU would consume the bit and the wait would spin forever.
             (void) HwiP_disableInt(prm.intNum);
             HwiP_clearInt(prm.intNum);
+            gDruChReady[ch] = true;
          }
          else {
-            const uint32_t fallbackEvtNum = ch + UDMA_C7X_CORE_INTR_OFFSET;
-            (void) printf("[Error] App_dmautilsClecInitDru: no free C7x interrupt for DRU ch %u (CLEC event %u), "
-                          "falling back to event %u\n",
-                          static_cast<unsigned int>(ch), static_cast<unsigned int>(evt),
-                          static_cast<unsigned int>(fallbackEvtNum));
-
-            cfgClec.secureClaimEnable = false;
-            cfgClec.evtSendEnable     = true;
-            cfgClec.rtMap             = kClecRtmapCpuAll;
-            cfgClec.extEvtNum         = 0U;
-            cfgClec.c7xEvtNum         = fallbackEvtNum;
-            (void) CSL_clecConfigEvent(clecBaseAddr, evt, &cfgClec);
+            // No fixed-number fallback: it is the scheme that collides with driver ISRs and
+            // makes DmaUtilsAutoInc3d_wait spin forever. Leave the channel unconfigured and
+            // report it, the caller must not start DMA on it.
+            (void) printf("[Error] App_dmautilsClecInitDru: no free C7x interrupt for DRU ch %u (CLEC event %u)\n",
+                          static_cast<unsigned int>(ch), static_cast<unsigned int>(evt));
+            retVal = SystemP_FAILURE;
          }
       }
-      gDruClecInitDone = true;
    }
+
+   return retVal;
 }
 #endif // !defined(HOST_EMULATION)
