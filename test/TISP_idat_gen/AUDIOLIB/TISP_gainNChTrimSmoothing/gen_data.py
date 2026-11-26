@@ -9,7 +9,10 @@ import csv
 sys.path.append("../../common")
 # from AUDIOLIB_idat_gen.common import TISP_utils
 import TISP_utils
-from gainNChTrimSmoothing import AUDIOLIB_gainNChTrimSmoothing
+from gainNChTrimSmoothing import GainNChTrimSmoothing
+
+# CSV C type names -> numpy dtype names used by the reference model
+NP_DTYPE = {"float": "float32", "double": "float64"}
 import file_io
 import os
 
@@ -222,17 +225,14 @@ def gen_test_case_header_file(testCase):
     if isInterleave:
         blocks = blocks.transpose(0, 2, 1)
 
+    # The node fades to the trim gains; the master gain set after construction retargets that fade.
     # bypass copies the input to the output, leaving the gain unapplied
-    if bypassMode:
-        outBlocks = blocks.copy()
-    else:
-        # The node fades to the trim gains; the master gain set after construction retargets that fade
-        model = AUDIOLIB_gainNChTrimSmoothing(dType=dType, inChannels=inChannels, inSamples=inSamples,
-                                              samplingRate=samplingRate, fadeTime=fadeTime, fadeType=fadeType,
-                                              isInterleaved=isInterleave, numExecReps=numBlocks)
-        model.set(initialGain=None, trimGain=in1, masterGain=1.0)
-        model.set(initialGain=None, trimGain=in1, masterGain=masterGain)
-        outBlocks, _ = model.exec(blocks)
+    model = GainNChTrimSmoothing(num_samples=inSamples, num_channels=inChannels, in_dtype=NP_DTYPE[dType],
+                                 is_interleaved=isInterleave, samplingRate=samplingRate,
+                                 fadeTime=fadeTime, fadeType=fadeType, pTrimGains=in1,
+                                 masterGain=1.0, bypassMode=bypassMode)
+    model.set(initialGain=None, trimGain=in1, masterGain=masterGain)
+    outBlocks = np.stack([model.exec(blocks[n]) for n in range(numBlocks)])
 
     in0 = blocks.reshape(numBlocks * blocks.shape[1], blocks.shape[2])
     out = outBlocks.reshape(numBlocks * blocks.shape[1], blocks.shape[2]).astype("float32")

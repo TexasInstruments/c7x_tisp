@@ -13,6 +13,9 @@ import file_io
 import os
 from gainSmoothing import GainSmoothing
 
+# CSV C type names -> numpy dtype names used by the reference model
+NP_DTYPE = {"float": "float32", "double": "float64"}
+
 
 # sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'common')))
 
@@ -212,20 +215,20 @@ def gen_test_case_header_file(testCase):
 
     # The node fades to currentGain; the target gain set after construction retargets that ramp
     # before the first frame, so the output ramps from the kernel's starting gain to targetGain
-    model = GainSmoothing(dType=dType, inSamples=inSamples, inChannels=inChannels,
-                          currentGain=1.0, targetGain=targetGain,
-                          samplingRate=samplingRate, fadeTime=fadeTime,
-                          isInterleaved=isInterleave, fadeType=fadeType, numExecReps=numBlocks,
-                          bypassMode=bypassMode)
-    in0 = model.generate_inputs(shape=(inChannels * numBlocks, inSamples), min_val=minVal, max_val=maxVal)
+    in0 = GainSmoothing.generate_inputs(num_samples=inSamples, num_channels=inChannels,
+                                        num_blocks=numBlocks, min_val=minVal, max_val=maxVal)
+    model = GainSmoothing(num_samples=inSamples, num_channels=inChannels, in_dtype=NP_DTYPE[dType],
+                          is_interleaved=isInterleave, samplingRate=samplingRate,
+                          currentGain=1.0, targetGain=targetGain, fadeTime=fadeTime,
+                          fadeType=fadeType, bypassMode=bypassMode)
 
     # [numBlocks, inSamples, inChannels] when interleaved, [numBlocks, inChannels, inSamples] otherwise
     blocks = in0.reshape(numBlocks, inChannels, inSamples)
     if isInterleave:
         blocks = blocks.transpose(0, 2, 1)
 
-    # bypass copies the input to the output, leaving the gain unapplied
-    outBlocks, _ = model.exec(blocks)
+    # one exec() per frame; the model carries the ramp across frames
+    outBlocks = np.stack([model.exec(blocks[n]) for n in range(numBlocks)])
 
     in0 = blocks.reshape(numBlocks * blocks.shape[1], blocks.shape[2])
     out = outBlocks.reshape(numBlocks * blocks.shape[1], blocks.shape[2]).astype("float32")

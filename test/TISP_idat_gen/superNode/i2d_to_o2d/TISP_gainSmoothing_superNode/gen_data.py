@@ -188,17 +188,16 @@ def gen_test_case_header_file(testCase):
 
     # The node fades to currentGain; the target gain set after construction retargets that ramp
     # before the first frame, so the output ramps from the kernel's starting gain to targetGain
-    model = GainSmoothing(dType=dType, inSamples=widthIn, inChannels=heightIn,
+    model = GainSmoothing(in_dtype=dType, num_samples=widthIn, num_channels=heightIn,
                           currentGain=1.0, targetGain=testCase["targetGain"],
                           samplingRate=testCase["samplingRate"], fadeTime=testCase["fadeTime"],
-                          isInterleaved=isInterleave, fadeType=testCase["fadeType"], numExecReps=1)
-    in0 = model.generate_inputs(shape=(heightIn, widthIn), min_val=minVal, max_val=maxVal)
+                          is_interleaved=isInterleave, fadeType=testCase["fadeType"])
+    in0 = model.generate_inputs(num_samples=widthIn, num_channels=heightIn, min_val=minVal, max_val=maxVal)
 
     if isInterleave:
         in0 = in0.T
 
-    outBlocks, _ = model.exec(in0[np.newaxis])
-    out = outBlocks[0].reshape(in0.shape).astype("float32")
+    out = model.exec(in0).astype("float32")
 
     headerFileName = "staticRefCase" + str(testId) + ".h"
     file_io.write_header_file(in0, out, testCase, headerFileName)

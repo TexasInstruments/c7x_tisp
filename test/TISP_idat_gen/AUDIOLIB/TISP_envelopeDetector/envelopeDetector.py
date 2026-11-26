@@ -5,7 +5,7 @@
 import numpy as np
 
 
-class AUDIOLIB_envelopeDetector:
+class EnvelopeDetector:
 
     def __init__(
         self,

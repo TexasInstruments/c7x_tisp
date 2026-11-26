@@ -9,7 +9,7 @@ import csv
 sys.path.append("../../../common")
 import TISP_utils
 sys.path.append("../../../AUDIOLIB/TISP_agc")  # base kernel model
-from agc import AUDIOLIB_agc
+from agc import Agc
 import file_io
 
 MODEL_PARAMS = ["samplingRate", "targetLevel", "maxAttenuation", "maxGain", "ratio", "activationThreshold",
@@ -208,8 +208,8 @@ def gen_test_case_header_file(testCase):
             low=-amplitude, high=amplitude, size=(heightIn, blockWidth)
         ).astype(npType)
 
-    model = AUDIOLIB_agc(inChannels=heightIn, inSamples=blockWidth,
-                         **{name: testCase[name] for name in MODEL_PARAMS})
+    model = Agc(inChannels=heightIn, inSamples=blockWidth,
+                **{name: testCase[name] for name in MODEL_PARAMS})
     out = np.concatenate(
         [model.exec(in0[:, n * blockWidth:(n + 1) * blockWidth]) for n in range(numBlocks)], axis=1
     ).astype(npType)

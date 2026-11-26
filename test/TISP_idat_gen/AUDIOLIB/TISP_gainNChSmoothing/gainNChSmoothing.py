@@ -6,8 +6,11 @@ import math
 
 import numpy as np
 
+# C type names -> numpy dtype names
+NP_DTYPE = {"float": "float32", "double": "float64"}
 
-class AUDIOLIB_gainNChSmoothing:
+
+class GainNChSmoothing:
     """Per-channel smoothed gain with two fade shapes, selected by fadeType.
 
     The kernel API is modelled as set() (called whenever the user changes a gain) followed
@@ -42,28 +45,29 @@ class AUDIOLIB_gainNChSmoothing:
     GAIN_ATOL = 1.0e-8
     INT32_MAX = 2147483647
 
-    def __init__(self, dType="float", inChannels=1, inSamples=1, samplingRate=48000, fadeTime=0.0,
-                 fadeType="SYMMETRIC", isInterleaved=0, numExecReps=1):
-        """Initialize the AUDIOLIB_gainNChSmoothing class with private members.
+    def __init__(self, *, num_samples, num_channels, in_dtype="float32", is_interleaved=0,
+                 samplingRate=48000, fadeTime=0.0, fadeType="SYMMETRIC", pGains=None,
+                 bypassMode=0, **_):
+        """Initialize the model; pGains, when given, is loaded with set() as the node's first gains.
 
         Args:
-            dType (str): Data type, e.g., "float", "double"
-            inChannels (int): Number of input channels
-            inSamples (int): Number of samples per channel per frame
+            num_samples (int): Number of samples per channel per frame
+            num_channels (int): Number of input channels
+            in_dtype (str): Data type, e.g., "float32", "float64" (or the C names "float", "double")
+            is_interleaved (int): Whether data is interleaved (1) or planar (0)
             samplingRate (float): Sampling rate in Hz
             fadeTime (float): SYMMETRIC: ramp duration in ms. SMOOTH: time constant in ms
-            fadeType (str): "SYMMETRIC" or "SMOOTH"
-            isInterleaved (int): Whether data is interleaved (1) or planar (0)
-            numExecReps (int): Number of frames processed
+            fadeType (str or int): "SYMMETRIC"/"SMOOTH", or the enum value 0/1
+            pGains (array or None): Per-channel target gains
+            bypassMode (int): 1 copies the input to the output
         """
-        self._dType = dType.lower()
-        self._npDtype = np.float64 if self._dType == "double" else np.float32
+        self._npDtype = np.dtype(NP_DTYPE.get(str(in_dtype), str(in_dtype))).type
         self._samplingRate = float(samplingRate)
-        self._numExecReps = int(numExecReps)
+        self._bypassMode = bool(bypassMode)
 
-        self._inChannels = int(inChannels)
-        self._inSamples = int(inSamples)
-        self._isInterleaved = int(isInterleaved)
+        self._inChannels = int(num_channels)
+        self._inSamples = int(num_samples)
+        self._isInterleaved = int(is_interleaved)
 
         dtype = self._npDtype
         # Internal state tracking per channel across frames; unity gain until set() is called
@@ -74,12 +78,14 @@ class AUDIOLIB_gainNChSmoothing:
         # Samples until every channel is on its target; 0 applies the targets directly.
         self._maxRemainingFadeSamples = 0
         self._setFade(fadeTime, fadeType)
+        if pGains is not None:
+            self.set(None, pGains)
 
     def _setFade(self, fadeTime, fadeType):
         """Derive the fade length and the SMOOTH coefficient from fadeTime, as set() does."""
         dtype = self._npDtype
         self._fadeTime = float(fadeTime)
-        self._fadeType = fadeType.upper()
+        self._fadeType = fadeType.upper() if isinstance(fadeType, str) else self.FADE_TYPES[int(fadeType)]
         if self._fadeType not in self.FADE_TYPES:
             raise ValueError(f"fadeType must be one of {self.FADE_TYPES}, got {fadeType}")
 
@@ -87,9 +93,7 @@ class AUDIOLIB_gainNChSmoothing:
         self._totalFadeSamples = int((dtype(self._fadeTime) / dtype(1000.0)) * dtype(self._samplingRate))
         # SMOOTH: weight of the previous gain, exp(-1 / (fs * T)); 0 when fadeTime is 0.
         if self._fadeTime > 0.0:
-            fs32 = float(np.float32(self._samplingRate))
-            ft32 = float(np.float32(self._fadeTime))
-            self._smoothingCoeff = dtype(np.exp(-1.0 / (fs32 * ft32 / 1000.0)))
+            self._smoothingCoeff = dtype(np.exp(-1.0 / (self._samplingRate * self._fadeTime / 1000.0)))
         else:
             self._smoothingCoeff = dtype(0.0)
 
@@ -164,8 +168,7 @@ class AUDIOLIB_gainNChSmoothing:
                 start = max(dtype(self._currentGain[ch]), floor)
                 ratio = dtype(max(target, floor) / start)
                 self._currentGain[ch] = start
-                # The kernel raises the float ratio to 1 / N in double precision
-                self._gainStep[ch] = dtype(np.power(np.float64(ratio), 1.0 / np.float64(self._totalFadeSamples)))
+                self._gainStep[ch] = dtype(np.power(ratio, 1.0 / self._totalFadeSamples))
                 self._remainingFadeSamples[ch] = self._totalFadeSamples
             else:
                 self._currentGain[ch] = target
@@ -222,48 +225,49 @@ class AUDIOLIB_gainNChSmoothing:
         return gainCurve
 
     def exec(self, in0):
-        """Process frames of audio with the smoothed per-channel gains; one frame is one exec() call.
+        """Process one frame of audio with the smoothed per-channel gains; the fade carries over
+        to the next exec() call.
 
         Args:
-            in0 (np.ndarray): [numFrames, numSamples, numChannels] when interleaved,
-                              [numFrames, numChannels, numSamples] when planar
+            in0 (np.ndarray): [numSamples, numChannels] when interleaved,
+                              [numChannels, numSamples] when planar
 
         Returns:
-            (np.ndarray, np.ndarray): output in the input's layout, and the gain applied to
-            every sample as [numFrames, numChannels, numSamples]
+            np.ndarray: the frame scaled by the gains, in the input's layout
         """
+        # bypass copies the input to the output, leaving the gain unapplied
+        if self._bypassMode:
+            return np.array(in0, copy=True)
+
         dtype = self._npDtype
         in0 = np.asarray(in0, dtype=dtype)
         out = np.empty_like(in0)
 
         if self._isInterleaved:
-            numFrames, numSamples, numChannels = in0.shape
+            numSamples, numChannels = in0.shape
         else:
-            numFrames, numChannels, numSamples = in0.shape
-        gains = np.empty((numFrames, numChannels, numSamples), dtype=dtype)
+            numChannels, numSamples = in0.shape
 
-        for frame in range(numFrames):
-            converged = self._maxRemainingFadeSamples == 0
-            for ch in range(numChannels):
-                if converged:
-                    gainCurve = np.full(numSamples, self._targetGain[ch], dtype=dtype)
-                elif self._fadeType == "SMOOTH":
-                    gainCurve = self._smoothGain(ch, numSamples)
-                else:
-                    gainCurve = self._symmetricGain(ch, numSamples)
-                gains[frame, ch] = gainCurve
+        converged = self._maxRemainingFadeSamples == 0
+        for ch in range(numChannels):
+            if converged:
+                gainCurve = np.full(numSamples, self._targetGain[ch], dtype=dtype)
+            elif self._fadeType == "SMOOTH":
+                gainCurve = self._smoothGain(ch, numSamples)
+            else:
+                gainCurve = self._symmetricGain(ch, numSamples)
 
-                if self._isInterleaved:
-                    out[frame, :, ch] = in0[frame, :, ch] * gainCurve
-                else:
-                    out[frame, ch, :] = in0[frame, ch, :] * gainCurve
+            if self._isInterleaved:
+                out[:, ch] = in0[:, ch] * gainCurve
+            else:
+                out[ch, :] = in0[ch, :] * gainCurve
 
-            # One frame of the fade done; at the end every channel is set exactly to its target
-            if not converged:
-                if self._maxRemainingFadeSamples > numSamples:
-                    self._maxRemainingFadeSamples -= numSamples
-                else:
-                    self._maxRemainingFadeSamples = 0
-                    self._currentGain[:] = self._targetGain
+        # One frame of the fade done; at the end every channel is set exactly to its target
+        if not converged:
+            if self._maxRemainingFadeSamples > numSamples:
+                self._maxRemainingFadeSamples -= numSamples
+            else:
+                self._maxRemainingFadeSamples = 0
+                self._currentGain[:] = self._targetGain
 
-        return out, gains
+        return out

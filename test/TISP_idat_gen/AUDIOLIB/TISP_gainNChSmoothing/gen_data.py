@@ -8,7 +8,10 @@ import csv
 
 sys.path.append("../../common")
 import TISP_utils
-from gainNChSmoothing import AUDIOLIB_gainNChSmoothing
+from gainNChSmoothing import GainNChSmoothing
+
+# CSV C type names -> numpy dtype names used by the reference model
+NP_DTYPE = {"float": "float32", "double": "float64"}
 import file_io
 
 # Map fadeType string to integer
@@ -240,24 +243,20 @@ def gen_test_case_header_file(testCase):
     if isInterleave:
         blocks = blocks.transpose(0, 2, 1)
 
+    # The node fades to the initial gains; the target gains set after construction retarget
+    # that fade, and the update at updateBlock (if any) retargets it, possibly with a new fade time and type.
     # bypass copies the input to the output, leaving the gain unapplied
-    if bypassMode:
-        outBlocks = blocks.copy()
-    else:
-        # The node fades to the initial gains; the target gains set after construction retarget
-        # that fade, and the update at updateBlock (if any) retargets it, possibly with a new fade time and type
-        model = AUDIOLIB_gainNChSmoothing(dType=dType, inChannels=inChannels, inSamples=inSamples,
-                                          samplingRate=testCase["samplingRate"], fadeTime=testCase["fadeTime"],
-                                          fadeType=testCase["fadeType"], isInterleaved=isInterleave,
-                                          numExecReps=numBlocks)
-        model.set(initialGain=None, gain=initGains)
-        model.set(initialGain=None, gain=targetGains)
-        outBlocks = np.empty_like(blocks)
-        for n in range(numBlocks):
-            if (updateBlock > 0) and (n == updateBlock):
-                model.set(initialGain=None, gain=updateGains, fadeTime=testCase["updateFadeTime"],
-                          fadeType=testCase["updateFadeType"])
-            outBlocks[n], _ = model.exec(blocks[n][np.newaxis])
+    model = GainNChSmoothing(num_samples=inSamples, num_channels=inChannels, in_dtype=NP_DTYPE[dType],
+                             is_interleaved=isInterleave, samplingRate=testCase["samplingRate"],
+                             fadeTime=testCase["fadeTime"], fadeType=testCase["fadeType"],
+                             pGains=initGains, bypassMode=bypassMode)
+    model.set(initialGain=None, gain=targetGains)
+    outBlocks = np.empty_like(blocks)
+    for n in range(numBlocks):
+        if (updateBlock > 0) and (n == updateBlock):
+            model.set(initialGain=None, gain=updateGains, fadeTime=testCase["updateFadeTime"],
+                      fadeType=testCase["updateFadeType"])
+        outBlocks[n] = model.exec(blocks[n])
 
     in0 = blocks.reshape(numBlocks * blocks.shape[1], blocks.shape[2])
     out = outBlocks.reshape(numBlocks * blocks.shape[1], blocks.shape[2]).astype("float32")

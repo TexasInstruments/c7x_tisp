@@ -4,8 +4,11 @@
 
 import numpy as np
 
+# C type names -> numpy dtype names
+NP_DTYPE = {"float": "float32", "double": "float64"}
 
-class AUDIOLIB_gainNChTrimSmoothing:
+
+class GainNChTrimSmoothing:
     """Per-channel smoothed gain with two fade shapes, selected by fadeType.
 
     The kernel API is modelled as set() (called whenever the user changes a gain) followed
@@ -19,61 +22,74 @@ class AUDIOLIB_gainNChTrimSmoothing:
 
     fadeType "SMOOTH":
         fadeTime is the one-pole time constant in ms. Each sample first updates
-        gain = gain * (1 - coeff) + target * coeff, with coeff = 1 - exp(-1 / (fs * T)),
-        and then scales the sample. The gain approaches the target and never snaps.
+        gain = gain * k + target * (1 - k), with k = exp(-1 / (fs * T)), and then scales the
+        sample. The kernel evaluates it as gain = target + decay, decay = decay * k (decay
+        starting at (gain - target) * k), which the model follows. The gain approaches the
+        target and never snaps.
+
+    The kernel derives its coefficients and keeps its per-channel state in float32 for every data
+    type (exp/pow evaluated in double and rounded to float32); the model does the same.
 
     fadeTime = 0 applies the target from the first sample in both modes.
     """
 
     FADE_TYPES = ("SYMMETRIC", "SMOOTH")
     # Linear gain 0 is treated as -200 dB in the SYMMETRIC ratio so the ramp has a finite step.
-    GAIN_FLOOR = 1.0e-10
+    GAIN_FLOOR = np.float32(1.0e-10)
+    # "Gain unchanged" tolerance of the kernel's set(): |new - old| <= ATOL + RTOL * |old|, in float32.
+    GAIN_ATOL = np.float32(1.0e-8)
+    GAIN_RTOL = np.float32(1.0e-6)
 
-    def __init__(self, *, dType="float", inChannels=1, inSamples=1, samplingRate=48000, fadeTime=0.0,
-                 fadeType="SYMMETRIC", isInterleaved=0, numExecReps=1, **_):
-        """Initialize the AUDIOLIB_gainNChTrimSmoothing class with private members.
+    def __init__(self, *, num_samples, num_channels, in_dtype="float32", is_interleaved=0,
+                 samplingRate=48000, fadeTime=0.0, fadeType="SYMMETRIC", pTrimGains=None,
+                 masterGain=1.0, bypassMode=0, **_):
+        """Initialize the model; pTrimGains, when given, is loaded with set() as the node's first gains.
 
         Args:
-            dType (str): Data type, e.g., "float", "double"
-            inChannels (int): Number of input channels
-            inSamples (int): Number of samples per channel per frame
+            num_samples (int): Number of samples per channel per frame
+            num_channels (int): Number of input channels
+            in_dtype (str): Data type, e.g., "float32", "float64" (or the C names "float", "double")
+            is_interleaved (int): Whether data is interleaved (1) or planar (0)
             samplingRate (float): Sampling rate in Hz
             fadeTime (float): SYMMETRIC: ramp duration in ms. SMOOTH: time constant in ms
-            fadeType (str): "SYMMETRIC" or "SMOOTH"
-            isInterleaved (int): Whether data is interleaved (1) or planar (0)
-            numExecReps (int): Number of frames processed
+            fadeType (str or int): "SYMMETRIC"/"SMOOTH", or the enum value 0/1
+            pTrimGains (array or None): Per-channel trim gains
+            masterGain (float): Gain applied on top of every channel's trim gain
+            bypassMode (int): 1 copies the input to the output
         """
-        self._dType = dType.lower()
-        self._npDtype = np.float64 if self._dType == "double" else np.float32
+        self._npDtype = np.dtype(NP_DTYPE.get(str(in_dtype), str(in_dtype))).type
         self._samplingRate = float(samplingRate)
         self._fadeTime = float(fadeTime)
-        self._fadeType = fadeType.upper()
+        self._fadeType = fadeType.upper() if isinstance(fadeType, str) else self.FADE_TYPES[int(fadeType)]
         if self._fadeType not in self.FADE_TYPES:
             raise ValueError(f"fadeType must be one of {self.FADE_TYPES}, got {fadeType}")
-        self._numExecReps = int(numExecReps)
+        self._bypassMode = bool(bypassMode)
 
-        self._inChannels = int(inChannels)
-        self._inSamples = int(inSamples)
-        self._isInterleaved = int(isInterleaved)
+        self._inChannels = int(num_channels)
+        self._inSamples = int(num_samples)
+        self._isInterleaved = int(is_interleaved)
         self.init()
+        if pTrimGains is not None:
+            self.set(None, pTrimGains, masterGain)
 
     def init(self):
         """Reset the per-channel state and derive the fade coefficients from fadeTime."""
-        dtype = self._npDtype
-        # Internal state tracking per channel across frames
-        self._currentGain = np.ones(self._inChannels, dtype=dtype)
-        self._targetGain = np.ones(self._inChannels, dtype=dtype)
-        self._gainStep = np.ones(self._inChannels, dtype=dtype)
+        f32 = np.float32
+        # Per-channel state across frames. The kernel keeps its state in float32 for every data type.
+        self._currentGain = np.ones(self._inChannels, dtype=f32)
+        self._targetGain = np.ones(self._inChannels, dtype=f32)
+        self._gainStep = np.ones(self._inChannels, dtype=f32)
         self._remainingFadeSamples = np.zeros(self._inChannels, dtype=np.int64)
 
-        # Derived once from fadeTime, as the kernel's init/set would.
-        # SYMMETRIC: fade length in samples, computed in the kernel's precision and truncated.
-        self._totalFadeSamples = int((dtype(self._fadeTime) / dtype(1000.0)) * dtype(self._samplingRate))
-        # SMOOTH: one-pole coefficient; fadeTime 0 gives coeff 1, i.e. the target immediately.
+        # Derived from fadeTime as the kernel's set() does, in float32 for every data type.
+        # SYMMETRIC: fade length in samples, (fadeTime / 1000.0f) * samplingRate, truncated.
+        self._totalFadeSamples = int((f32(self._fadeTime) / f32(1000.0)) * f32(self._samplingRate))
+        # SMOOTH: weight of the previous gain, exp(-1 / (fs * tau)), evaluated in double and rounded
+        # to float32 as the kernel does; fadeTime 0 gives 0, i.e. the target immediately.
         if self._fadeTime > 0.0:
-            self._smoothingCoeff = dtype(1.0 - np.exp(-1.0 / (self._samplingRate * self._fadeTime / 1000.0)))
+            self._smoothingCoeff = f32(np.exp(-1.0 / (float(f32(self._samplingRate)) * float(f32(self._fadeTime)) / 1000.0)))
         else:
-            self._smoothingCoeff = dtype(1.0)
+            self._smoothingCoeff = f32(0.0)
 
     def set(self, initialGain, trimGain, masterGain=1.0):
         """Load new per-channel gains, as one set() call from a user interface would.
@@ -86,35 +102,41 @@ class AUDIOLIB_gainNChTrimSmoothing:
             trimGain (array): Per-channel gain setting; the target is masterGain * trimGain[ch]
             masterGain (float): Gain applied on top of every channel's trimGain
         """
-        dtype = self._npDtype
+        f32 = np.float32
         for ch in range(self._inChannels):
             if initialGain is not None:
-                self._currentGain[ch] = dtype(initialGain[ch])
-                self._targetGain[ch] = dtype(initialGain[ch])
-                self._gainStep[ch] = dtype(1.0)
+                self._currentGain[ch] = f32(initialGain[ch])
+                self._targetGain[ch] = f32(initialGain[ch])
+                self._gainStep[ch] = f32(1.0)
                 self._remainingFadeSamples[ch] = 0
-            target = dtype(dtype(masterGain) * dtype(trimGain[ch]))
+            target = f32(f32(masterGain) * f32(trimGain[ch]))
 
             if self._fadeType == "SMOOTH":
                 self._targetGain[ch] = target
+                self._gainStep[ch] = f32(1.0)
+                self._remainingFadeSamples[ch] = 0
                 continue
 
             # Compare with the previous target, not the running gain: mid-fade the running
             # gain never equals the target, and a channel whose gains did not change must
             # keep its fade instead of restarting it with a full fadeTime.
-            changed = not np.isclose(target, self._targetGain[ch], rtol=1e-6)
+            prevTarget = f32(self._targetGain[ch])
+            changed = not (abs(target - prevTarget) <= f32(self.GAIN_ATOL + self.GAIN_RTOL * abs(prevTarget)))
             if not changed and self._remainingFadeSamples[ch] > 0:
                 continue
-            if changed and self._totalFadeSamples > 0:
-                floor = dtype(self.GAIN_FLOOR)
-                start = max(dtype(self._currentGain[ch]), floor)
-                ratio = dtype(max(target, floor) / start)
+            # A channel at rest may still be off its target; fade it from where it is.
+            curGain = f32(self._currentGain[ch])
+            offTarget = not (abs(target - curGain) <= f32(self.GAIN_ATOL + self.GAIN_RTOL * abs(target)))
+            if (changed or offTarget) and self._totalFadeSamples > 0:
+                start = max(curGain, self.GAIN_FLOOR)
+                ratio = f32(max(target, self.GAIN_FLOOR) / start)
                 self._currentGain[ch] = start
-                self._gainStep[ch] = dtype(np.power(ratio, dtype(1.0) / dtype(self._totalFadeSamples)))
+                # The kernel evaluates the per-sample step as (float) pow((double) ratio, 1.0 / N).
+                self._gainStep[ch] = f32(np.power(float(ratio), 1.0 / float(self._totalFadeSamples)))
                 self._remainingFadeSamples[ch] = self._totalFadeSamples
             else:
                 self._currentGain[ch] = target
-                self._gainStep[ch] = dtype(1.0)
+                self._gainStep[ch] = f32(1.0)
                 self._remainingFadeSamples[ch] = 0
             self._targetGain[ch] = target
 
@@ -147,46 +169,50 @@ class AUDIOLIB_gainNChTrimSmoothing:
         dtype = self._npDtype
         gainCurve = np.empty(numSamples, dtype=dtype)
         gain = dtype(self._currentGain[ch])
-        oneMinusCoeff = dtype(dtype(1.0) - self._smoothingCoeff)
-        targetTimesCoeff = dtype(self._targetGain[ch] * self._smoothingCoeff)
+        coeff = dtype(self._smoothingCoeff)
+        targetGain = dtype(self._targetGain[ch])
+        # gain[n] = target + (gain0 - target) * coeff^(n + 1): the distance to the target decays by
+        # coeff per sample (the kernel's form). The gain is updated first, then applied.
+        decay = dtype((gain - targetGain) * coeff)
 
         for s in range(numSamples):
-            gain = dtype(dtype(gain * oneMinusCoeff) + targetTimesCoeff)
+            gain = dtype(decay + targetGain)
             gainCurve[s] = gain
+            decay = dtype(decay * coeff)
 
-        self._currentGain[ch] = gain
+        self._currentGain[ch] = np.float32(gain)
         return gainCurve
 
     def exec(self, in0):
-        """Process frames of audio with the smoothed per-channel gains.
+        """Process one frame of audio with the smoothed per-channel gains; the fade carries over
+        to the next exec() call.
 
         Args:
-            in0 (np.ndarray): [numFrames, numSamples, numChannels] when interleaved,
-                              [numFrames, numChannels, numSamples] when planar
+            in0 (np.ndarray): [numSamples, numChannels] when interleaved,
+                              [numChannels, numSamples] when planar
 
         Returns:
-            (np.ndarray, np.ndarray): output in the input's layout, and the gain applied to
-            every sample as [numFrames, numChannels, numSamples]
+            np.ndarray: the frame scaled by the gains, in the input's layout
         """
+        # bypass copies the input to the output, leaving the gain unapplied
+        if self._bypassMode:
+            return np.array(in0, copy=True)
+
         dtype = self._npDtype
         in0 = np.asarray(in0, dtype=dtype)
         out = np.empty_like(in0)
 
         if self._isInterleaved:
-            numFrames, numSamples, numChannels = in0.shape
+            numSamples, numChannels = in0.shape
         else:
-            numFrames, numChannels, numSamples = in0.shape
-        gains = np.empty((numFrames, numChannels, numSamples), dtype=dtype)
+            numChannels, numSamples = in0.shape
         computeGain = self._smoothGain if self._fadeType == "SMOOTH" else self._symmetricGain
 
-        for frame in range(numFrames):
-            for ch in range(numChannels):
-                gainCurve = computeGain(ch, numSamples)
-                gains[frame, ch] = gainCurve
+        for ch in range(numChannels):
+            gainCurve = computeGain(ch, numSamples)
+            if self._isInterleaved:
+                out[:, ch] = in0[:, ch] * gainCurve
+            else:
+                out[ch, :] = in0[ch, :] * gainCurve
 
-                if self._isInterleaved:
-                    out[frame, :, ch] = in0[frame, :, ch] * gainCurve
-                else:
-                    out[frame, ch, :] = in0[frame, ch, :] * gainCurve
-
-        return out, gains
+        return out

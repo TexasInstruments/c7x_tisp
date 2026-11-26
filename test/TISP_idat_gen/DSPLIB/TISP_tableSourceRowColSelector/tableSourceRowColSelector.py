@@ -17,6 +17,7 @@ class TableSourceRowColSelector:
         is_output_interleave: int,
         num_blocks: int,
         dtype: str,
+        pTable: np.ndarray = None,
     ):
         if dtype[0] == "f":
             self.np_dtype = "float32"
@@ -34,6 +35,8 @@ class TableSourceRowColSelector:
         self.dtype = dtype
         # Number of selectable table vectors: rows for row select, columns for column select
         self.num_sel = num_cols if is_col_select == 1 else num_rows
+        # Optional fixed table for exec(); generate_inputs()/execute() take the table as an argument
+        self.table = None if pTable is None else np.asarray(pTable, dtype=self.np_dtype).reshape(num_rows, num_cols)
 
     def generate_inputs(self):
         """Generate the index buffer and the table.
@@ -78,3 +81,17 @@ class TableSourceRowColSelector:
             vecs = in1[:, sel].T if self.is_col_select == 1 else in1[sel, :]
             outs.append(vecs.T if self.is_output_interleave == 1 else vecs)
         return np.concatenate(outs, axis=0)
+
+    def exec(self, in0: np.ndarray) -> np.ndarray:
+        """One block (TVM pyeval frame): select with the table given at construction (pTable).
+
+        Args:
+            in0: the int32 indices of one block, any shape (all elements are taken in memory order,
+                 as the node does).
+
+        Returns:
+            non-interleaved -> (numIndices, selLen); interleaved -> (selLen, numIndices)
+        """
+        if self.table is None:
+            raise ValueError("exec() needs the table: construct the model with pTable")
+        return self.execute(np.asarray(in0).reshape(1, -1).astype("int32"), self.table)

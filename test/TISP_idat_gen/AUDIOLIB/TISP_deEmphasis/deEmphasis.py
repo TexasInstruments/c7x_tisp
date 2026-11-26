@@ -11,7 +11,8 @@ class DeEmphasis:
     The filter memory starts from silence and is carried across the blocks (exec calls).
     """
 
-    def __init__(self, *, alpha, num_channels, in_dtype="float32", **_):
+    def __init__(self, *, alpha, num_channels, in_dtype="float32", is_interleaved=True, **_):
+        self.is_interleaved = bool(is_interleaved)
         self.alpha = np.float32(alpha)
         self.num_channels = int(num_channels)
         self.dtype = np.dtype(in_dtype)
@@ -28,11 +29,18 @@ class DeEmphasis:
         )
 
     def exec(self, x):
-        """x: one block [num_channels, num_samples]; returns the filtered block and
-        advances the filter memory."""
+        """x: one block, [num_channels, num_samples], or [num_samples, num_channels] when
+        is_interleaved; returns the filtered block in the same layout and advances the
+        filter memory."""
         x = np.asarray(x)
         y = np.empty_like(x)
-        for n in range(x.shape[1]):
-            self.prev = x[:, n] + self.alpha * self.prev
-            y[:, n] = self.prev
+        num_samples = x.shape[0] if self.is_interleaved else x.shape[1]
+        for n in range(num_samples):
+            # one sample across all channels: a row when interleaved, a column when planar
+            xn = x[n, :] if self.is_interleaved else x[:, n]
+            self.prev = xn + self.alpha * self.prev
+            if self.is_interleaved:
+                y[n, :] = self.prev
+            else:
+                y[:, n] = self.prev
         return y

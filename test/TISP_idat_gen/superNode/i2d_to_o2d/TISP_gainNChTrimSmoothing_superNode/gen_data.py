@@ -9,7 +9,7 @@ import csv
 sys.path.append("../../../common")
 import TISP_utils
 sys.path.append("../../../AUDIOLIB/TISP_gainNChTrimSmoothing")  # base kernel model
-from gainNChTrimSmoothing import AUDIOLIB_gainNChTrimSmoothing
+from gainNChTrimSmoothing import GainNChTrimSmoothing
 import file_io
 
 
@@ -196,13 +196,12 @@ def gen_test_case_header_file(testCase):
         in0 = in0.T
 
     # The node fades to the trim gains; the master gain set after construction retargets that fade
-    model = AUDIOLIB_gainNChTrimSmoothing(dType=dType, inChannels=heightIn, inSamples=widthIn,
-                                          samplingRate=testCase["samplingRate"], fadeTime=testCase["fadeTime"],
-                                          fadeType=testCase["fadeType"], isInterleaved=isInterleave, numExecReps=1)
+    model = GainNChTrimSmoothing(num_samples=widthIn, num_channels=heightIn, in_dtype=dType,
+                                 is_interleaved=isInterleave, samplingRate=testCase["samplingRate"],
+                                 fadeTime=testCase["fadeTime"], fadeType=testCase["fadeType"])
     model.set(initialGain=None, trimGain=in1, masterGain=1.0)
     model.set(initialGain=None, trimGain=in1, masterGain=testCase["masterGain"])
-    outBlocks, _ = model.exec(in0[np.newaxis])
-    out = outBlocks[0].astype("float32")
+    out = model.exec(in0).astype("float32")
 
     headerFileName = "staticRefCase" + str(testId) + ".h"
     file_io.write_header_file(in0, in1, out, testCase, headerFileName)
