@@ -26,7 +26,7 @@ class PolarityInverterN:
     GAIN_ATOL = 1.0e-8
     INT32_MAX = 2147483647
 
-    def __init__(self, dType="float", inChannels=1, samplingRate=48000, smoothingTime=10.0, isInterleaved=0):
+    def __init__(self, dType="float", inChannels=1, samplingRate=48000, smoothingTime=10.0, isInterleaved=0, pIsInverted=None):
         """Initialize the PolarityInverterN class with private members.
 
         Args:
@@ -35,6 +35,7 @@ class PolarityInverterN:
             samplingRate (float): Sampling rate in Hz
             smoothingTime (float): Time constant of the switch in ms
             isInterleaved (int): Whether data is interleaved (1) or planar (0)
+            pIsInverted (array or None): Per-channel invert flags to load through set(); None leaves unity gain
         """
         self._dType = dType.lower()
         self._npDtype = np.float64 if self._dType == "double" else np.float32
@@ -49,6 +50,8 @@ class PolarityInverterN:
         # Samples until every channel is on its target; 0 applies the targets directly.
         self._maxRemainingFadeSamples = 0
         self._setSmoothingTime(smoothingTime)
+        if pIsInverted is not None:
+            self.set(pIsInverted)
 
     def _setSmoothingTime(self, smoothingTime):
         """Derive the one-pole coefficient exp(-1 / (fs * T)) as the kernel set() does; 0 when T is 0."""
@@ -117,18 +120,24 @@ class PolarityInverterN:
         return gainCurve
 
     def exec(self, in0):
-        """Process frames of audio; one frame is one exec() call.
+        """Process audio: a 2D frame returns the output frame, a 3D stack of frames returns (output, gains).
 
         Args:
-            in0 (np.ndarray): [numFrames, numSamples, numChannels] when interleaved,
-                              [numFrames, numChannels, numSamples] when planar
+            in0 (np.ndarray): one frame [numSamples, numChannels] when interleaved, [numChannels, numSamples]
+                              when planar; or [numFrames, ...] of those
 
         Returns:
-            (np.ndarray, np.ndarray): output in the input's layout, and the gain applied to
-            every sample as [numFrames, numChannels, numSamples]
+            np.ndarray for a 2D frame; for 3D, (output in the input's layout, the gain applied to
+            every sample as [numFrames, numChannels, numSamples])
         """
+        in0 = np.asarray(in0, dtype=self._npDtype)
+        if in0.ndim == 2:
+            return self._execFrames(in0[np.newaxis])[0][0]
+        return self._execFrames(in0)
+
+    def _execFrames(self, in0):
+        """Run each frame of a 3D stack through the switch, keeping the smoother state between frames."""
         dtype = self._npDtype
-        in0 = np.asarray(in0, dtype=dtype)
         out = np.empty_like(in0)
 
         if self._isInterleaved:
