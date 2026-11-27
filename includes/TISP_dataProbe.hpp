@@ -36,11 +36,28 @@ enum class DataProbePortType : uint8_t {
 constexpr size_t kMaxDataProbeItems = 32U;
 
 /**
+   @brief Pi, for the RMS smoothing coefficient. Kept here: the only other Pi (detail::kWindowPi) is in a
+          src/common header that only the tests use, which a public header must not include.
+ */
+constexpr float kDataProbePi = 3.14159265358979323846F;
+
+/**
+   @brief Largest sampling rate accepted by DataProbe::configure(), in Hz.
+ */
+constexpr uint32_t kDataProbeMaxSamplingRate = 192000U;
+
+/**
+   @brief Largest RMS smoothing time accepted by DataProbe::configure(), in ms (as the rmsSmoothed node).
+ */
+constexpr float kDataProbeMaxSmoothingTime = 10000.0F;
+
+/**
    @brief What an item captures.
  */
 enum class DataProbeType : uint8_t {
    kDataProbeRaw  = 1U, /**< Channel samples, every frameRate-th frame. */
-   kDataProbeRms  = 2U, /**< RMS of the channel over one frame, float32, every frame. */
+   kDataProbeRms  = 2U, /**< Smoothed RMS of the channel (see @ref DataProbe::configure), float32,
+                             every frame. */
    kDataProbePeak = 3U  /**< Peak |x| of the channel over one frame, float32, every frame. */
 };
 
@@ -60,6 +77,15 @@ enum class DataProbeState : uint8_t {
 };
 
 /**
+   @brief RMS smoothing state of one item; the only part of an item the frame loop changes.
+ */
+struct DataProbeRmsState {
+   float    smoothedEnergy{0.0F}; /**< Smoothed mean square kept across frames, zero at start(). */
+   uint64_t lastFrame{0U};        /**< Frame of the last update, to account for skipped passes. */
+   bool     hasLastFrame{false};  /**< False until the first update after start(). */
+};
+
+/**
    @brief One captured item.
  */
 struct DataProbeItem {
@@ -69,6 +95,8 @@ struct DataProbeItem {
    uint8_t  portIndex{0U};       /**< Port index. */
    uint8_t  channel{0U};         /**< Channel within the port. */
    DataProbeType type{DataProbeType::kDataProbeRaw}; /**< What the item captures. */
+   float    smoothingCoefficient{0.0F}; /**< RMS: alpha = exp(-2*pi*B / (fs * tau)), 0 = no smoothing. */
+   DataProbeRmsState rms{};             /**< RMS: smoothing state. */
 };
 
 /**
@@ -80,6 +108,8 @@ struct DataProbeSession {
    uint64_t                frameCount{0U};                       /**< Graph passes since start(). */
    uint64_t                frameIndex{0U};                       /**< Frame being captured or ready. */
    uint16_t                frameRate{1U};                        /**< Raw when frameIndex % frameRate == 0. */
+   uint32_t                samplingRate{0U};                     /**< RMS smoothing: fs in Hz, 0 = no smoothing. */
+   float                   smoothingTime{0.0F};                  /**< RMS smoothing: tau in ms, 0 = no smoothing. */
    uint8_t                 numItems{0U};                         /**< Items in use. */
    uint8_t                 numRawItems{0U};                      /**< Raw items among them. */
    volatile uint8_t        remaining{0U};                        /**< Items left to fill in this frame. */
@@ -109,12 +139,21 @@ class DataProbe {
 
    /**
     *  @brief Start configuring a session; clears previous items.
-    *  @param [in] base      : Destination buffer, valid until @ref stop.
-    *  @param [in] frameRate : Raw every frameRate-th frame (>= 1).
+
+    *  @param [in] base          : Destination buffer, valid until @ref stop.
+    *  @param [in] frameRate     : Raw every frameRate-th frame (>= 1).
+    *  @param [in] samplingRate  : RMS smoothing: sampling rate in Hz (0 to 192000); must not be 0 when
+    *                              smoothingTime > 0.
+    *  @param [in] smoothingTime : RMS smoothing: smoothing time in ms (0 to 10000, 0 = no smoothing). The
+    *                              same time applies to every RMS item whatever its block size.
     *  @retval ErrorCode::kNone, kNullPointer if base is null, kDataProbeBusy if a
-    *          session is running, or kInvalidParameter if frameRate is 0.
+    *          session is running, or kInvalidParameter if frameRate is 0 or
+    *          samplingRate / smoothingTime is out of range (or NaN).
     */
-   static ErrorCode configure(void *base, uint16_t frameRate) noexcept
+   static ErrorCode configure(void    *base,
+                              uint16_t frameRate,
+                              uint32_t samplingRate,
+                              float    smoothingTime) noexcept
    {
       DataProbeSession &s = session();
 
@@ -126,14 +165,16 @@ class DataProbe {
       else if (s.state != DataProbeState::kDataProbeOff) {
          status = ErrorCode::kDataProbeBusy;
       }
-      else if (frameRate == 0U) {
+      else if ((frameRate == 0U) || !isSmoothingValid(samplingRate, smoothingTime)) {
          status = ErrorCode::kInvalidParameter;
       }
       else {
-         s.numItems    = 0U;
-         s.numRawItems = 0U;
-         s.base        = static_cast<uint8_t *>(base);
-         s.frameRate   = frameRate;
+         s.numItems      = 0U;
+         s.numRawItems   = 0U;
+         s.base          = static_cast<uint8_t *>(base);
+         s.frameRate     = frameRate;
+         s.samplingRate  = samplingRate;
+         s.smoothingTime = smoothingTime;
       }
 
       return status;
@@ -211,6 +252,16 @@ class DataProbe {
          it.portIndex = portIndex;
          it.channel   = channel;
          it.type      = itemType;
+         // B is this port's own block size (numSamples): alpha is the decay per update, and B / fs is the update
+         // interval, so alpha^(t * fs / B) = exp(-2*pi*t / tau) for any B. One smoothingTime therefore gives the same
+         // time constant in seconds on ports with different block sizes, as the rmsSmoothed node does for its block.
+         it.smoothingCoefficient = 0.0F;
+         if ((itemType == DataProbeType::kDataProbeRms) && (s.samplingRate != 0U) && (s.smoothingTime > 0.0F)) {
+            it.smoothingCoefficient =
+                std::exp((-2.0F * kDataProbePi * static_cast<float>(static_cast<uint32_t>(numSamples))) /
+                         (static_cast<float>(s.samplingRate) * (s.smoothingTime / 1000.0F)));
+         }
+         it.rms = DataProbeRmsState{};
          ++s.numItems;
          if (itemType == DataProbeType::kDataProbeRaw) {
             ++s.numRawItems;
@@ -227,6 +278,9 @@ class DataProbe {
    {
       DataProbeSession &s = session();
       s.frameCount = 0U;
+      for (size_t i = 0U; i < s.numItems; ++i) {
+         s.items[i].rms = DataProbeRmsState{}; // as the kernel after init
+      }
       // Last, so the graph loop never sees a half set-up session.
       s.state      = DataProbeState::kDataProbeIdle;
    }
@@ -361,7 +415,8 @@ class DataProbe {
          uint8_t       *dst    = &s.base[it.offset];
 
          if (!isRaw) {
-            measure(chSrc, stride, numSamples, dataType, it.type, dst);
+            measure(chSrc, stride, numSamples, dataType, it.type, it.smoothingCoefficient, s.items[i].rms, s.frameIndex,
+                    dst);
          }
          else if (isInterleave) {
             for (size_t k = 0U; k < numSamples; ++k) {
@@ -381,6 +436,19 @@ class DataProbe {
    }
 
  private:
+   /**
+    *  @retval true if samplingRate is 0 to kDataProbeMaxSamplingRate and smoothingTime is 0 to
+    *          kDataProbeMaxSmoothingTime (false for NaN), and a smoothingTime > 0 comes with a samplingRate > 0
+    *          (without it addItem() would silently give no smoothing). smoothingTime 0 turns the smoothing off.
+    */
+   static bool isSmoothingValid(uint32_t samplingRate, float smoothingTime) noexcept
+   {
+      const bool inRange = (samplingRate <= kDataProbeMaxSamplingRate) && (smoothingTime >= 0.0F) &&
+                           (smoothingTime <= kDataProbeMaxSmoothingTime);
+
+      return inRange && ((smoothingTime <= 0.0F) || (samplingRate != 0U));
+   }
+
    /**
     *  @retval true if the current frame is a raw frame.
     */
@@ -408,9 +476,10 @@ class DataProbe {
    }
 
    /**
-    *  @brief Write the RMS or peak of one channel to dst as float32.
+    *  @brief Write the smoothed RMS or the peak of one channel to dst as float32.
     */
-   static void measure(const uint8_t *src, size_t stride, size_t n, Types t, DataProbeType type, uint8_t *dst) noexcept
+   static void measure(const uint8_t *src, size_t stride, size_t n, Types t, DataProbeType type, float coefficient,
+                       DataProbeRmsState &state, uint64_t frame, uint8_t *dst) noexcept
    {
       float sumSq  = 0.0F;
       float maxAbs = 0.0F;
@@ -428,9 +497,31 @@ class DataProbe {
          accumulate<float>(src, stride, n, sumSq, maxAbs);
       }
 
-      const float value = (type == DataProbeType::kDataProbeRms)
-                             ? std::sqrt(sumSq * (1.0F / static_cast<float>(static_cast<uint32_t>(n))))
-                             : maxAbs;
+      float value = maxAbs;
+
+      if (type == DataProbeType::kDataProbeRms) {
+         const float energy = sumSq * (1.0F / static_cast<float>(static_cast<uint32_t>(n)));
+         float       alpha  = coefficient;
+
+         if (state.hasLastFrame && (alpha > 0.0F)) {
+            // Passes skipped since the last update: alpha^elapsed keeps the time constant. The count is clamped to
+            // 2^32 - 1, which is not a truncation: for any alpha < 1 that power is already 0 in float (the
+            // smoothed energy is flushed), so a longer hold gives the same result.
+            const uint64_t elapsed = frame - state.lastFrame;
+            if (elapsed > 1U) {
+               const uint32_t skipped = (elapsed > 0xFFFFFFFFU) ? 0xFFFFFFFFU : static_cast<uint32_t>(elapsed);
+               alpha                  = std::pow(alpha, static_cast<float>(skipped));
+            }
+         }
+
+         const float y = (alpha * state.smoothedEnergy) + ((1.0F - alpha) * energy);
+
+         state.smoothedEnergy = y;
+         state.lastFrame      = frame;
+         state.hasLastFrame   = true;
+         value                = std::sqrt(y);
+      }
+
       (void) std::memcpy(dst, &value, sizeof(value));
    }
 
