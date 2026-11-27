@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="520" viewBox="0 0 1560 520" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="1560" height="520" fill="#ffffff"/>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#475569"/>
+    </marker>
+  </defs>
+
+  <text x="780" y="34" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">SmoothedDelayNChannel: block diagram</text>
+
+  <!-- Input / output -->
+  <rect x="30" y="161" width="180" height="104" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="120" y="187" text-anchor="middle" font-size="14" font-weight="700" fill="#92400e">Input x</text>
+  <text x="120" y="211" text-anchor="middle" font-size="12.5" fill="#92400e">M channels × N samples</text>
+  <text x="120" y="230" text-anchor="middle" font-size="12.5" fill="#92400e">float, interleaved</text>
+  <text x="120" y="249" text-anchor="middle" font-size="12.5" fill="#92400e">or non-interleaved</text>
+  <rect x="1350" y="161" width="180" height="104" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="1440" y="187" text-anchor="middle" font-size="14" font-weight="700" fill="#92400e">Output y</text>
+  <text x="1440" y="211" text-anchor="middle" font-size="12.5" fill="#92400e">M channels × N samples</text>
+  <text x="1440" y="230" text-anchor="middle" font-size="12.5" fill="#92400e">same layout as input</text>
+
+  <!-- Delay state -->
+  <rect x="250" y="161" width="220" height="104" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+  <text x="360" y="187" text-anchor="middle" font-size="14" font-weight="700" fill="#115e59">Delay state</text>
+  <text x="360" y="211" text-anchor="middle" font-size="12.5" fill="#115e59">one row per channel</text>
+  <text x="360" y="230" text-anchor="middle" font-size="12.5" fill="#115e59">mode 0: linear</text>
+  <text x="360" y="249" text-anchor="middle" font-size="12.5" fill="#115e59">mode 1: circular</text>
+  <line x1="210" y1="213" x2="248" y2="213" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Taps -->
+  <rect x="540" y="86" width="240" height="104" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+  <text x="660" y="112" text-anchor="middle" font-size="14" font-weight="700" fill="#115e59">Old tap</text>
+  <text x="660" y="136" text-anchor="middle" font-size="12.5" fill="#115e59">x_ch[n − Dold_ch]</text>
+  <text x="660" y="155" text-anchor="middle" font-size="12.5" fill="#115e59">delay before the change</text>
+  <rect x="540" y="236" width="240" height="104" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+  <text x="660" y="262" text-anchor="middle" font-size="14" font-weight="700" fill="#115e59">New tap</text>
+  <text x="660" y="286" text-anchor="middle" font-size="12.5" fill="#115e59">x_ch[n − Dnew_ch]</text>
+  <text x="660" y="305" text-anchor="middle" font-size="12.5" fill="#115e59">target delay, 0 ≤ D ≤ maxDelay</text>
+  <path d="M470,213 C 505,213 505,138 538,138" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M470,213 C 505,213 505,288 538,288" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Cross-fade -->
+  <rect x="900" y="161" width="320" height="104" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+  <text x="1060" y="187" text-anchor="middle" font-size="14" font-weight="700" fill="#115e59">Cross-fade</text>
+  <text x="1060" y="211" text-anchor="middle" font-size="12.5" fill="#115e59">fading: y = new + w[n] · (old − new)</text>
+  <text x="1060" y="230" text-anchor="middle" font-size="12.5" fill="#115e59">steady: y_ch[n] = x_ch[n − D_ch]</text>
+  <path d="M780,138 C 840,138 840,200 898,200" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M780,288 C 840,288 840,226 898,226" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="1220" y1="213" x2="1348" y2="213" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Fade weight -->
+  <rect x="900" y="330" width="320" height="104" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+  <text x="1060" y="356" text-anchor="middle" font-size="14" font-weight="700" fill="#115e59">Fade weight (shared by all channels)</text>
+  <text x="1060" y="380" text-anchor="middle" font-size="12.5" fill="#115e59">w[−1] = 1,  w[n] = w[n−1] · (1 − k)</text>
+  <text x="1060" y="399" text-anchor="middle" font-size="12.5" fill="#115e59">k = 1 − exp(−1 / (fs · smoothingTime / 1000))</text>
+  <line x1="1060" y1="330" x2="1060" y2="267" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Parameters -->
+  <rect x="540" y="380" width="240" height="104" rx="10" fill="#e0e7ff" stroke="#4f46e5" stroke-width="2"/>
+  <text x="660" y="406" text-anchor="middle" font-size="14" font-weight="700" fill="#3730a3">setParams</text>
+  <text x="660" y="430" text-anchor="middle" font-size="12.5" fill="#3730a3">kDelay → Dnew_ch</text>
+  <text x="660" y="449" text-anchor="middle" font-size="12.5" fill="#3730a3">kSmoothingTime → time constant (ms)</text>
+  <line x1="660" y1="380" x2="660" y2="342" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M780,432 C 840,432 840,382 898,382" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="250" y="380" width="220" height="104" rx="10" fill="#e0e7ff" stroke="#4f46e5" stroke-width="2"/>
+  <text x="360" y="406" text-anchor="middle" font-size="14" font-weight="700" fill="#3730a3">Config</text>
+  <text x="360" y="430" text-anchor="middle" font-size="12.5" fill="#3730a3">maxDelay, mode</text>
+  <text x="360" y="449" text-anchor="middle" font-size="12.5" fill="#3730a3">fs = samplingRate (Hz)</text>
+  <line x1="360" y1="380" x2="360" y2="267" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <text x="780" y="510" text-anchor="middle" font-size="12" fill="#64748b">smoothingTime = 0 switches to the new delays at the next frame · a change set during a fade starts after that fade ends</text>
+</svg>

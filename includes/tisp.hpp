@@ -88,6 +88,7 @@
 #include "TISP_sin.hpp"
 #include "TISP_sinh.hpp"
 #include "TISP_sinusoidGenerator.hpp"
+#include "TISP_smoothedDelayNChannel.hpp"
 #include "TISP_softClip.hpp"
 #include "TISP_split.hpp"
 #include "TISP_sqr.hpp"
