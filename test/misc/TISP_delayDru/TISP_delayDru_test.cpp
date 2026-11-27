@@ -118,8 +118,8 @@ static int TISP_delayDru_d(uint32_t *pProfile,
    static const uint32_t APPROACH_B_MAX_STATE_BYTES = 700U * 1024U;
 
    // One UDMA driver + one DmaUtils context (1 channel) shared by every node in every case:
-   // DelayDru borrows the driver handle, the Approach-B DMAXfer nodes borrow the context and
-   // reuse channel 0. Creating a driver/context per node leaks DRU channels across cases.
+   // DelayDru and the Approach-B DMAXfer nodes both borrow the runtime and reuse channel 0.
+   // Creating a driver/context per node leaks DRU channels across cases.
    TISP::ErrorCtxt dmaRtErrCtx;
 #if !defined(HOST_EMULATION)
    TISP::misc::DMARuntime dmaRt(UDMA_INST_ID_0, 1, dmaRtErrCtx);
@@ -216,12 +216,6 @@ static int TISP_delayDru_d(uint32_t *pProfile,
       // APPROACH A — DelayDru<float> (DRU circular external-memory ring)
       // ══════════════════════════════════════════════════════════════════════
 
-      // UDMA driver is application-owned: shared from dmaRt for every case.
-      void *pUdmaDrvHandle = nullptr;
-#if !defined(HOST_EMULATION)
-      pUdmaDrvHandle = dmaRt.drvHandle();
-#endif
-
       // INIT: node construction
       TISP::ErrorCtxt errCtxA;
       TI_profile_start(TI_PROFILE_KERNEL_INIT);
@@ -235,7 +229,7 @@ static int TISP_delayDru_d(uint32_t *pProfile,
       const TISP::TISP_BufDescList statesA    = {&stateDescA, 1U};
       TISP::misc::DelayDruConfig   configA;
       configA.pDelaySamples  = delaySamples;
-      configA.pUdmaDrvHandle = pUdmaDrvHandle;
+      configA.pDmaRuntime   = &dmaRt;   // shared runtime: every case reuses its channel 0
       TISP::NodePtr delayDru = TISP::NodePtr(
          TISP::make_unique_node<TISP::misc::DelayDru<float>>(
             &inputsA, &outputsA, &statesA, &configA, "DelayDru", 0U, errCtxA));

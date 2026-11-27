@@ -48,11 +48,11 @@ template <typename T> size_t DelayDru<T>::ringBytes(size_t frameSamples, uint32_
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Constructor — uses an application-owned UDMA driver handle. ALL one-time
-// setup lives here: DmaUtils init, TR memory allocation, AND the burst-shaped circular TransferProp
-// templates (write-in bulk/tail, read-out bulk/tail). None of this is
-// recomputed in exec() -- only the moving src/dst pointers are refreshed
-// there, per frame.
+// Constructor — borrows the chain's shared DMARuntime (its DmaUtils context and
+// DRU channel 0); no channel is opened here. ALL one-time setup lives here: TR
+// memory allocation AND the circular TransferProp templates (write-in, read-out).
+// None of this is recomputed in exec() -- only the moving src/dst pointers are
+// refreshed there, per frame.
 // ─────────────────────────────────────────────────────────────────────────────
 
 template <typename T>
@@ -76,8 +76,11 @@ DelayDru<T>::DelayDru(const TISP_BufDescList *pInputs,
       errorCtx.setNullPointerError("DelayDru constructor", "delay size pointer pConfig->pDelaySamples is null");
    }
 #if !defined(HOST_EMULATION)
-   else if (pConfig->pUdmaDrvHandle == nullptr) {
-      errorCtx.setNullPointerError("DelayDru constructor", "UDMA driver handle pConfig->pUdmaDrvHandle is null");
+   else if (pConfig->pDmaRuntime == nullptr) {
+      errorCtx.setNullPointerError("DelayDru constructor", "DMA runtime pConfig->pDmaRuntime is null");
+   }
+   else if (!pConfig->pDmaRuntime->isReady()) {
+      errorCtx.setLibraryError("DelayDru constructor", "DMARuntime init failed", 0);
    }
 #endif
    else {
@@ -166,30 +169,18 @@ DelayDru<T>::DelayDru(const TISP_BufDescList *pInputs,
       TISP_setNodeBufParams(&_nodeInfo.bufParams, pInputs, pOutputs);
 
 #if !defined(HOST_EMULATION)
-      _chId            = 0;
-      _dmaUtilsContext = AlignedBuffer(static_cast<uint8_t *>(memalign(128, DmaUtilsAutoInc3d_getContextSize(1))));
-      _pTrMem          = AlignedBuffer(static_cast<uint8_t *>(memalign(128, DmaUtilsAutoInc3d_getTrMemReq(1))));
-      _pTrMemRead      = AlignedBuffer(static_cast<uint8_t *>(memalign(128, DmaUtilsAutoInc3d_getTrMemReq(1))));
-
-      // UDMA driver is initialised and owned by the application.
-      _drvHandle = static_cast<Udma_DrvHandle>(pConfig->pUdmaDrvHandle);
-      uint32_t retVal = UDMA_SOK;
-
-      // Initialise the DmaUtils context for the single channel. TRs themselves
-      // are built directly against the raw DmaUtilsAutoInc3d_* API (below) — NOT via
+      // Shared channel: the runtime opened its DRU channel(s) once for the whole chain. This node
+      // borrows the runtime's DmaUtils context and submits on channel 0, exactly as DMAXfer<1> does.
+      // TRs are built directly against the raw DmaUtilsAutoInc3d_* API (below) — NOT via
       // dmaUtils<T>::configure_channel(), which hardcodes circSize1=0 / addrMode=LINEAR
       // and therefore cannot express circular addressing.
-      if (_dmaUtilsContext == nullptr || _pTrMem == nullptr || _pTrMemRead == nullptr) {
-         errorCtx.setLibraryError("DelayDru constructor", "memalign failed for DmaUtils buffers", 0);
-      }
+      _chId = 0;
+      _pCtx = pConfig->pDmaRuntime->context();
 
-      if (errorCtx.isSuccess()) {
-         retVal = dmaUtils<uint8_t>::init(_dmaUtilsContext.get(), 1, _drvHandle);
-         if (retVal != UDMA_SOK) {
-            errorCtx.setLibraryError("DelayDru constructor", "DmaUtils init failed", static_cast<int32_t>(retVal));
-         } else {
-            _dmaUtilsInitDone = true; // signals destructor to call deinit
-         }
+      _pTrMem     = AlignedBuffer(static_cast<uint8_t *>(memalign(128, DmaUtilsAutoInc3d_getTrMemReq(1))));
+      _pTrMemRead = AlignedBuffer(static_cast<uint8_t *>(memalign(128, DmaUtilsAutoInc3d_getTrMemReq(1))));
+      if (_pCtx == nullptr || _pTrMem == nullptr || _pTrMemRead == nullptr) {
+         errorCtx.setLibraryError("DelayDru constructor", "DMA context or memalign of TR memory failed", 0);
       }
 
       // Fixed TR-prepare params — channel/trMem/trMemSize/numTRs never change.
@@ -347,14 +338,14 @@ template <typename T> void DelayDru<T>::runPreparedTr(uint8_t *trMem, const void
    tr->addr  = reinterpret_cast<uintptr_t>(src);
    tr->daddr = reinterpret_cast<uintptr_t>(dst);
 
-   int32_t rv = DmaUtilsAutoInc3d_configure(_dmaUtilsContext.get(), _chId, trMem, 1);
+   int32_t rv = DmaUtilsAutoInc3d_configure(_pCtx, _chId, trMem, 1);
    if (rv != UDMA_SOK) {
       (void) printf("[Error] DelayDru: configure failed (%d)\n", rv);
       return;
    }
-   (void) DmaUtilsAutoInc3d_trigger(_dmaUtilsContext.get(), _chId);
-   DmaUtilsAutoInc3d_wait(_dmaUtilsContext.get(), _chId);
-   (void) DmaUtilsAutoInc3d_deconfigure(_dmaUtilsContext.get(), _chId, trMem, 1);
+   (void) DmaUtilsAutoInc3d_trigger(_pCtx, _chId);
+   DmaUtilsAutoInc3d_wait(_pCtx, _chId);
+   (void) DmaUtilsAutoInc3d_deconfigure(_pCtx, _chId, trMem, 1);
 }
 #endif
 
@@ -435,14 +426,9 @@ template <typename T> void DelayDru<T>::cleanInternalBuffers() noexcept
 
 template <typename T> DelayDru<T>::~DelayDru()
 {
-#if !defined(HOST_EMULATION)
-   if (_dmaUtilsInitDone) {
-      (void) DmaUtilsAutoInc3d_deinit(_dmaUtilsContext.get());
-   }
-   // _dmaUtilsContext and _pTrMem (AlignedBuffer) release their memalign'd memory
-   // automatically via AlignedDeleter — no explicit free() needed.
-#endif
-   // _delaySamples and _chRingSampOff (unique_ptr) release automatically.
+   // The shared channel belongs to the DMARuntime, which closes it; nothing to release here.
+   // _pTrMem/_pTrMemRead (AlignedBuffer), _delaySamples and _chRingSampOff (unique_ptr)
+   // release automatically.
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
