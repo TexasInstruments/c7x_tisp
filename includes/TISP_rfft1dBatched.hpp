@@ -10,8 +10,6 @@
 #include <fftlib.h>
 #include <memory>
 
-#define TISP_FFT1DBATCHED_I32F_C32FC_O32FC_PBLOCK_SIZE  FFTLIB_FFT1DBATCHED_I32F_C32FC_O32FC_PBLOCK_SIZE
-
 namespace TISP {
 
 namespace FFTLIB {
@@ -45,18 +43,17 @@ struct RFFT1dBatchedConfig {
 
 template <typename T> class RFFT1dBatched final : public VirtualOp {
 
-   NodeInfo             _nodeInfo;     /*!< Node name, parameters, buffer params, and ID */
-   TISP_BufDesc2D       _in;           /*!< Input buffer descriptor; @ref setAddr rebinds its pBuf */
-   TISP_BufDesc2D       _out;          /*!< Output buffer descriptor; @ref setAddr rebinds its pBuf */
-   T                   *_scratch;      /*!< Scratch buffer holding the intermediate complex FFT */
-   std::shared_ptr<T>   _twiddles;     /*!< Shared FFT twiddle factors (via TwiddleLUT) */
-   std::shared_ptr<T>   _splitFactors; /*!< Shared split factors (via TwiddleLUT) */
-   FFTLIB_bufParams1D_t _bufParamsX;   /*!< FFTLIB bufParams of the kernel buffers */
-   uint32_t             _numPoints;    /*!< FFT size */
-   uint32_t             _numChannels;  /*!< Number of channels */
-   bool                 _fullSpectrum; /*!< `true`: full spectrum output, `false`: half spectrum */
+   NodeInfo           _nodeInfo;     /*!< Node name, parameters, buffer params, and ID */
+   TISP_BufDesc2D     _in;           /*!< Input buffer descriptor; @ref setAddr rebinds its pBuf */
+   TISP_BufDesc2D     _out;          /*!< Output buffer descriptor; @ref setAddr rebinds its pBuf */
+   T                 *_scratch;      /*!< Scratch buffer holding the intermediate complex FFT */
+   std::shared_ptr<T> _twiddles;     /*!< Shared FFT twiddle factors (via TwiddleLUT) */
+   std::shared_ptr<T> _splitFactors; /*!< Shared split factors (via TwiddleLUT) */
+   uint32_t           _numPoints;    /*!< FFT size */
+   uint32_t           _numChannels;  /*!< Number of channels */
+   bool               _fullSpectrum; /*!< `true`: full spectrum output, `false`: half spectrum */
 
-   TISP::HandlePtr<uint8_t> _block; /*!< SE and SA params of the FFTLIB kernel */
+   TISP::HandlePtr<char> _handle; /*!< Handle to the low-level FFTLIB_fft1dBatched_i32f_c32fc_o32fc kernel */
 
  public:
    /**

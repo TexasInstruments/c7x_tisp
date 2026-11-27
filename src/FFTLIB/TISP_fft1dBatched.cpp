@@ -16,7 +16,7 @@ FFT1dBatched<T>::FFT1dBatched(const TISP_BufDescList *pInputs,
                               const char             *nodeName,
                               uint32_t                nodeId,
                               ErrorCtxt              &errorCtx)
-    : _in{}, _out{}, _bufParamsX{}, _bufParamsW{}, _numPoints(0U), _numChannels(0U)
+    : _in{}, _out{}, _numPoints(0U), _numChannels(0U)
 {
    _nodeInfo.setName(nodeName);
    _nodeInfo.nodeId = nodeId;
@@ -54,14 +54,14 @@ FFT1dBatched<T>::FFT1dBatched(const TISP_BufDescList *pInputs,
                       _numChannels);
       TISP_setNodeBufParams(&_nodeInfo.bufParams, pInputs, pOutputs);
 
-      _bufParamsX.data_type = FFTLIB_FLOAT32;
-      _bufParamsX.dim_x     = _numPoints * _numChannels * 2U;
-      _bufParamsW.data_type = FFTLIB_FLOAT32;
-      _bufParamsW.dim_x     = _numPoints * 2U;
+      FFTLIB_fft1dBatched_i32fc_c32fc_o32fc_InitArgs kerInitArgs;
+      kerInitArgs.funcStyle   = FFTLIB_FUNCTION_OPTIMIZED;
+      kerInitArgs.numPoints   = _numPoints;
+      kerInitArgs.numChannels = _numChannels;
 
-      _block = make_unique_handle<uint8_t>(TISP_FFT1DBATCHED_I32FC_C32FC_O32FC_PBLOCK_SIZE);
+      _handle = make_unique_handle<char>(FFTLIB_fft1dBatched_i32fc_c32fc_o32fc_getHandleSize(&kerInitArgs));
 
-      if (!_block) {
+      if (!_handle) {
          errorCtx.setMemoryError("FFT1dBatched constructor", "failed to allocate fft1dBatched handle");
       }
       else {
@@ -71,11 +71,21 @@ FFT1dBatched<T>::FFT1dBatched(const TISP_BufDescList *pInputs,
             errorCtx.setNullPointerError("FFT1dBatched constructor", "twiddle factor pointer is null");
          }
          else if (errorCtx.isSuccess()) {
-            FFTLIB_STATUS status = FFTLIB_fft1dBatched_i32fc_c32fc_o32fc_init(
-                static_cast<FFTLIB_F32 *>(_in.pBuf), &_bufParamsX, static_cast<FFTLIB_F32 *>(_twiddles.get()),
-                &_bufParamsW, static_cast<FFTLIB_F32 *>(_out.pBuf), &_bufParamsX, _numPoints, _numChannels,
-                static_cast<void *>(_block.get()));
-            errorCtx.remapXLIBError(status, "FFTLIB_fft1dBatched_i32fc_c32fc_o32fc_init");
+            FFTLIB_bufParams1D_t bufParamsX;
+            bufParamsX.data_type = FFTLIB_FLOAT32;
+            bufParamsX.dim_x     = _numPoints * _numChannels * 2U;
+
+            FFTLIB_bufParams1D_t bufParamsW;
+            bufParamsW.data_type = FFTLIB_FLOAT32;
+            bufParamsW.dim_x     = _numPoints * 2U;
+
+            FFTLIB_STATUS status = FFTLIB_fft1dBatched_i32fc_c32fc_o32fc_init_checkParams(
+                _handle.get(), &bufParamsX, &bufParamsW, &bufParamsX, &kerInitArgs);
+            if (errorCtx.remapXLIBError(status, "FFTLIB_fft1dBatched_i32fc_c32fc_o32fc_init_checkParams")) {
+               status = FFTLIB_fft1dBatched_i32fc_c32fc_o32fc_init(_handle.get(), &bufParamsX, &bufParamsW, &bufParamsX,
+                                                                   &kerInitArgs);
+               (void) errorCtx.remapXLIBError(status, "FFTLIB_fft1dBatched_i32fc_c32fc_o32fc_init");
+            }
          }
          else {
             /* Nothing to do here */
@@ -110,10 +120,9 @@ template <typename T> void FFT1dBatched<T>::setAddr(SetAddr_t &addr, SetAddrMode
 
 template <typename T> void FFT1dBatched<T>::exec() noexcept
 {
-   FFTLIB_fft1dBatched_i32fc_c32fc_o32fc_kernel(static_cast<FFTLIB_F32 *>(_in.pBuf), &_bufParamsX,
-                                                static_cast<FFTLIB_F32 *>(_twiddles.get()), &_bufParamsW,
-                                                static_cast<FFTLIB_F32 *>(_out.pBuf), &_bufParamsX, _numPoints,
-                                                _numChannels, static_cast<void *>(_block.get()));
+   (void) FFTLIB_fft1dBatched_i32fc_c32fc_o32fc_exec(_handle.get(), static_cast<FFTLIB_F32 *>(_in.pBuf),
+                                                     static_cast<FFTLIB_F32 *>(_twiddles.get()),
+                                                     static_cast<FFTLIB_F32 *>(_out.pBuf));
 }
 
 /***************************/

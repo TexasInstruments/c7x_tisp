@@ -239,12 +239,7 @@ static FFTLIB_STATUS TISP_c2cIfft_cn(FFTLIB_F32           *pX,
    uint32_t      numRadix2Stages = 0;
    uint32_t      stageTemp       = numPoints;
 
-#ifdef FFTLIB_CHECK_PARAMS
-   status = FFTLIB_ifft1dBatched_i32fc_c32fc_o32fc_checkParams_cn(pX, bufParamsX, pW, bufParamsW, pY, bufParamsY,
-                                                                  numPoints, numChannels);
-
-   if (status == FFTLIB_SUCCESS) {
-#endif
+   {
       numPointsPerDft = numPoints;
 
       ifft_i32fc_o32fc_conjugate_cn(pX, (numPointsPerDft * numChannels));
@@ -514,10 +509,7 @@ static FFTLIB_STATUS TISP_c2cIfft_cn(FFTLIB_F32           *pX,
             }
          }
       }
-
-#ifdef FFTLIB_CHECK_PARAMS
    }
-#endif
    return (status);
 }
 
@@ -538,11 +530,6 @@ static FFTLIB_STATUS TISP_c2rIfft_cn(FFTLIB_F32           *pX,
    FFTLIB_STATUS        status = FFTLIB_SUCCESS;
    FFTLIB_bufParams1D_t bufParamsX_FFT;
 
-#ifdef FFTLIB_CHECK_PARAMS
-   status = FFTLIB_ifft1dBatched_i32fc_c32fc_o32f_checkParams_cn(pX, bufParamsX, pW, bufParamsW, pY, bufParamsY,
-                                                                 numPoints, numChannels, inMode);
-   if (status == FFTLIB_SUCCESS)
-#endif
    {
       uint32_t N_2 = numPoints >> 1;
 
