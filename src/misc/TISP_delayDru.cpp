@@ -368,8 +368,9 @@ template <typename T> void DelayDru<T>::runPreparedTr(uint8_t *trMem, const void
 template <typename T> void DelayDru<T>::exec() noexcept
 {
 #if !defined(HOST_EMULATION)
-   // The DRU reads/writes _in/_out (L2SRAM) directly and the ring is non-cacheable DDR, so no
-   // cache maintenance is done here. Callers own coherence of _in/_out with the CPU.
+   // The DRU reads/writes _in/_out (L2SRAM) directly and the ring is non-cacheable DDR.
+   // _in needs no maintenance (L1D is write-through on AM62A/D); _out is invalidated after
+   // read-out on AM62A/D, where the errata i2506 workaround disables L1D snoops.
    uint8_t *pInBytes  = static_cast<uint8_t *>(_in.pBuf);
    uint8_t *pOutBytes = static_cast<uint8_t *>(_out.pBuf);
 
@@ -389,6 +390,10 @@ template <typename T> void DelayDru<T>::exec() noexcept
 
       runPreparedTr(_pTrMemRead.get(), ringBase, outBase);
    }
+#if defined(SOC_AM62DX) || defined(SOC_AM62AX)
+   // Snoops are off (errata i2506): drop stale L1D lines of _out before the next node reads it.
+   CacheP_inv(_out.pBuf, static_cast<uint32_t>(_frameBytesTotal), CacheP_TYPE_L1D);
+#endif
 
    _writeOff = (_writeOff + _frameSamples) % _ringSamplesPerCh;
 #else
