@@ -7,6 +7,7 @@
 
 #if !defined(HOST_EMULATION)
 #include "../superNode/TISP_dmaUtils.hpp"
+#include <kernel/dpl/CacheP.h>
 #endif
 
 namespace TISP {
@@ -399,6 +400,11 @@ template <int32_t W> void DMAXfer<W>::exec() noexcept
                        static_cast<uint8_t *>(_dstAddrs[i]), &_transferDim[2 * i], &_transferDim[2 * i + 1]);
       }
    }
+#if defined(SOC_AM62DX) || defined(SOC_AM62AX)
+      // Errata i2506 workaround disables L1D snoops: CacheP_inv is a global L1D invalidate
+      // (address/size ignored). One call after all transfers drops every stale L1D line.
+      CacheP_inv(nullptr, 0, CacheP_TYPE_L1D);
+#endif
 #else
    // Host emulation: sequential memcpy for all W — transfer ordering (evict before loads)
    // guarantees correctness without parallel simulation.
