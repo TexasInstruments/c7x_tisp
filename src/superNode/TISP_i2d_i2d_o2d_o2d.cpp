@@ -8,6 +8,9 @@
 #include <c7x.h>
 #include <cstddef>
 #include <cstdint>
+#if !defined(HOST_EMULATION) && (defined(SOC_AM62DX) || defined(SOC_AM62AX))
+#include <kernel/nortos/dpl/c75/CacheP_c75.h>
+#endif
 
 namespace TISP {
 namespace SuperNode {
@@ -157,6 +160,12 @@ template <typename dTypeIn, typename dTypeOut> void I2dI2dToO2dO2d<dTypeIn, dTyp
    // Wait for previous transfer of in
    dmaUtils<float>::wait(_dmaUtilsContext, _chIdIn, _numInChannels);
    while (1) {
+#if !defined(HOST_EMULATION) && (defined(SOC_AM62DX) || defined(SOC_AM62AX))
+      // Errata i2506 workaround disables L1D snoops, so DRU writes no longer invalidate L1D.
+      // Drop stale L1D lines of the A and B input blocks about to be read. L1D is write-through.
+      // CacheP_inv ignores the range on this SoC, so one full L1D invalidate covers both inputs.
+      CacheP_invL1dAll();
+#endif
 
       // Now trigger the output DMA transfer (if needed)
       if (firstTrigger != 0) {
