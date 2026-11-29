@@ -37,6 +37,8 @@ DMARuntime::DMARuntime(uint32_t udmaInstId, int32_t numChannels, ErrorCtxt &erro
       if (retVal != UDMA_SOK) {
          errorCtx.setLibraryError("DMARuntime constructor", "dmaUtils::init failed", static_cast<int32_t>(retVal));
          _initOk = false;
+      } else {
+         _dmaUtilsInitDone = true; // destructor must close the channels it opened
       }
    }
 #else
@@ -48,6 +50,11 @@ DMARuntime::DMARuntime(uint32_t udmaInstId, int32_t numChannels, ErrorCtxt &erro
 DMARuntime::~DMARuntime()
 {
 #if !defined(HOST_EMULATION)
+   // Close the DRU channels dmaUtils::init opened (disable + close) before the driver
+   // that owns them goes away; nodes only borrow them and never close one.
+   if (_dmaUtilsInitDone) {
+      (void) DmaUtilsAutoInc3d_deinit(_ctx.get());
+   }
    if (_initOk) {
       (void) Udma_deinit(static_cast<Udma_DrvHandle>(&_drv));
    }

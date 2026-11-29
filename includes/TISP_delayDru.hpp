@@ -43,10 +43,14 @@ namespace misc {
  *  the source side).  The DRU's circular addressing hardware performs the
  *  wraparound -- no CPU/C7x arithmetic is needed on the data path.
  *
- *  Both the write-in transfer and every channel's read-out transfer reuse a
- *  single owned DRU channel (id 0), configured/triggered/waited/deconfigured
- *  serially -- mirroring how @ref DMAXfer "DMAXfer<1>" reuses one channel for
- *  all of its transfers.
+ *  Both the write-in transfer and every channel's read-out transfer run on
+ *  the chain's shared @ref DMARuntime channel 0, configured/triggered/waited/
+ *  deconfigured serially -- the same channel @ref DMAXfer "DMAXfer<1>" reuses
+ *  for all of its transfers. The node opens no DRU channel of its own, so any
+ *  number of DelayDru nodes in a chain costs one channel in total. This relies
+ *  on the graph executing nodes serially: each transfer is waited on before
+ *  exec() returns, so two nodes never have a TR in flight on the channel at
+ *  once.
  *
  *  Unlike @ref DMAXfer, DelayDru does NOT use `dmaUtils::configure_channel()`
  *  (it hardcodes `circSize1=0` / `addrMode=LINEAR`, i.e. linear-only). The
@@ -76,9 +80,10 @@ namespace misc {
  * @details Required; fixed for the node's lifetime.
  */
 struct DelayDruConfig {
-   uint32_t *pDelaySamples  = nullptr; /*!< Caller-owned array, one delay in samples per channel; required. Copied into
+   uint32_t   *pDelaySamples = nullptr; /*!< Caller-owned array, one delay in samples per channel; required. Copied into
                                             the node at construction. */
-   void     *pUdmaDrvHandle = nullptr; /*!< Initialised @c Udma_DrvHandle owned by the application; required on the
+   DMARuntime *pDmaRuntime  = nullptr; /*!< The chain's shared DMA runtime, which owns the UDMA driver and the DRU
+                                            channel this node runs on; must outlive the node. Required on the
                                             target, ignored on HOST_EMULATION. */
 };
 
@@ -106,13 +111,11 @@ template <typename T> class DelayDru final : public VirtualOp {
    NodeInfo _nodeInfo; /*!< Node name, parameters, and ID */
 
 #if !defined(HOST_EMULATION)
-   // ── DMA engine resources (target only) — single owned DRU channel (id 0) ──
-   AlignedBuffer        _dmaUtilsContext; /*!< DmaUtils ctx sized for 1 channel */
+   // ── DMA engine resources (target only) — shared DMARuntime channel, borrowed ──
+   uint8_t             *_pCtx = nullptr; /*!< DmaUtils context of the shared DMARuntime (borrowed, not owned) */
    AlignedBuffer        _pTrMem;         /*!< Pre-built write-in TR (addr/daddr patched per frame) */
    AlignedBuffer        _pTrMemRead;     /*!< Pre-built read-out TR, reused for every channel (addr/daddr patched per frame) */
-   Udma_DrvHandle       _drvHandle;      /*!< Application-owned UDMA driver handle (not init'd/deinit'd here) */
-   int32_t              _chId;          /*!< Owned DRU channel id (always 0) */
-   bool                 _dmaUtilsInitDone = false; /*!< DmaUtils channel opened, must be closed in the destructor */
+   int32_t              _chId = 0;       /*!< Shared DMARuntime channel id this node submits on (always 0) */
 
    // ── Transfer descriptor templates — built ONCE in the constructor (syncType,
    //    dmaDfmt, circProp, and the fixed transferDim counts/dims never change
@@ -136,7 +139,7 @@ template <typename T> class DelayDru final : public VirtualOp {
    DmaUtilsAutoInc3d_TransferProp _tpReadOutBulk;
    DmaUtilsAutoInc3d_TransferProp _tpReadOutTail; /*!< unused: kept zeroed, sicnt0==0 => skipped in exec() */
 
-   /*!< Submit one pre-built TR on the single owned channel (id 0): patch the
+   /*!< Submit one pre-built TR on the shared runtime channel (id 0): patch the
         source/destination addresses in place (tr->addr/tr->daddr), then
         configure -> trigger -> wait -> deconfigure. `trMem` is one of the
         constructor-prepared buffers (_pTrMem / _pTrMemRead). */
@@ -150,10 +153,11 @@ template <typename T> class DelayDru final : public VirtualOp {
    const NodeBufParams &getNodeBufParams() const noexcept override { return _nodeInfo.getNodeBufParams(); }
 
    /**
-    * @brief Construct a DelayDru<T> node that uses an application-owned UDMA driver.
+    * @brief Construct a DelayDru<T> node that runs on a shared @ref DMARuntime.
     *
-    * The application must have called @c Udma_init() on the driver object before
-    * constructing the node and must @c Udma_deinit() it after the node is destroyed.
+    * The runtime must be constructed (and ready) before the node and outlive it. The node borrows its
+    * DmaUtils context and runs on its channel 0; it opens and closes no DRU channel itself, so the runtime
+    * must have been sized for at least one channel.
     *
     * @param [in] pInputs  : Input buffer descriptors; exactly one non-interleaved buffer
     *                        [numChannels][frameSamples] in L2, rows packed (pitch of one row). Its @c pBuf is the
@@ -164,7 +168,7 @@ template <typename T> class DelayDru final : public VirtualOp {
     *                        channel (at least numChannels rows). Its @c pitchBytes must equal @ref ringBytes, and the
     *                        buffer must be aligned to it, as documented on the class.
     * @param [in] pConfig  : Construction-time parameters; required, with a non-null @c pDelaySamples (and, on the
-    *                        target, a non-null @c pUdmaDrvHandle).
+    *                        target, a ready @c pDmaRuntime).
     * @param [in] nodeName : Name of the node
     * @param [in] nodeId   : ID of the node
     * @param [in] errorCtx : Error context for reporting constructor errors

@@ -32,6 +32,10 @@ using AlignedBuffer = std::unique_ptr<uint8_t[], AlignedDeleter>;
  *  @param udmaInstId   UDMA instance ID (typically UDMA_INST_ID_0).
  *  @param numChannels  Peak concurrent DRU channels needed across all DMAXfer
  *                      nodes in the chain.  W=1 → 1, any W=2 node → 3.
+ *
+ *  The runtime opens these channels once and closes them in its destructor.
+ *  Nodes (DMAXfer, DelayDru) only borrow context() and a channel id; they
+ *  never open or close a channel.
  */
 class DMARuntime {
  public:
@@ -55,6 +59,7 @@ class DMARuntime {
    Udma_DrvObjectInt _drv;    /*!< UDMA driver object — owned by this runtime */
    AlignedBuffer     _ctx;    /*!< DmaUtils context buffer — aligned, owned   */
    int32_t           _numCh;  /*!< Channel count this context was sized for    */
+   bool _dmaUtilsInitDone = false; /*!< dmaUtils::init opened the channels; the destructor must close them */
 #endif
 };
 
