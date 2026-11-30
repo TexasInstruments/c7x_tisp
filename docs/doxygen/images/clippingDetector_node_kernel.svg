@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="400" viewBox="0 0 900 400" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="900" height="400" fill="#ffffff"/>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#475569"/>
+    </marker>
+    <marker id="arrow2" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto-start-reverse" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#64748b"/>
+    </marker>
+  </defs>
+
+  <text x="450" y="34" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">ClippingDetector: block diagram</text>
+
+  <!-- input -->
+  <rect x="15" y="170" width="135" height="70" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="82" y="194" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Input x</text>
+  <text x="82" y="212" text-anchor="middle" font-size="12" fill="#92400e">1 .. 64 channels</text>
+  <text x="82" y="229" text-anchor="middle" font-size="12" fill="#92400e">interleaved or not</text>
+  <line x1="150" y1="205" x2="177" y2="205" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- peak per channel -->
+  <rect x="180" y="150" width="180" height="110" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+  <text x="270" y="173" text-anchor="middle" font-size="14" font-weight="700" fill="#1e3a8a">Peak per channel</text>
+  <text x="270" y="193" text-anchor="middle" font-size="12" fill="#1e3a8a">p<tspan dy="4" font-size="10">c</tspan><tspan dy="-4"> = max</tspan><tspan dy="4" font-size="10">n</tspan><tspan dy="-4"> |x</tspan><tspan dy="4" font-size="10">c</tspan><tspan dy="-4">[n]|</tspan></text>
+  <text x="270" y="215" text-anchor="middle" font-size="11" fill="#1e3a8a">non-interleaved:</text>
+  <text x="270" y="230" text-anchor="middle" font-size="11" fill="#1e3a8a">DSPLIB_peakAbsoluteValue</text>
+  <text x="270" y="248" text-anchor="middle" font-size="11" fill="#1e3a8a">interleaved: node's SE loop</text>
+  <line x1="360" y1="205" x2="387" y2="205" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- envelope -->
+  <rect x="390" y="150" width="170" height="110" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+  <text x="475" y="173" text-anchor="middle" font-size="14" font-weight="700" fill="#4c1d95">Envelope</text>
+  <text x="475" y="193" text-anchor="middle" font-size="12" fill="#4c1d95">one step per frame</text>
+  <text x="475" y="214" text-anchor="middle" font-size="12" fill="#4c1d95">e &#8592; k&#183;p + (1 &#8722; k)&#183;e</text>
+  <text x="475" y="234" text-anchor="middle" font-size="12" fill="#4c1d95">k = attack if p &gt; e,</text>
+  <text x="475" y="250" text-anchor="middle" font-size="12" fill="#4c1d95">else release</text>
+  <line x1="560" y1="205" x2="587" y2="205" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- threshold and hold -->
+  <rect x="590" y="150" width="160" height="110" rx="8" fill="#fee2e2" stroke="#dc2626" stroke-width="2"/>
+  <text x="670" y="173" text-anchor="middle" font-size="14" font-weight="700" fill="#7f1d1d">Threshold + hold</text>
+  <text x="670" y="193" text-anchor="middle" font-size="12" fill="#7f1d1d">raised = e &#8805; T</text>
+  <text x="670" y="212" text-anchor="middle" font-size="11" fill="#7f1d1d">T = 10^(thresholdDb / 20)</text>
+  <text x="670" y="232" text-anchor="middle" font-size="12" fill="#7f1d1d">flag = raised, or a</text>
+  <text x="670" y="248" text-anchor="middle" font-size="12" fill="#7f1d1d">hold count still &gt; 0</text>
+  <line x1="750" y1="205" x2="775" y2="205" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- output -->
+  <rect x="778" y="170" width="107" height="70" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="831" y="194" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Output</text>
+  <text x="831" y="212" text-anchor="middle" font-size="12" fill="#92400e">int32 per channel</text>
+  <text x="831" y="229" text-anchor="middle" font-size="12" fill="#92400e">1: clipping</text>
+
+  <!-- runtime parameters -->
+  <rect x="390" y="56" width="360" height="54" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+  <text x="570" y="78" text-anchor="middle" font-size="14" font-weight="700" fill="#14532d">setParams</text>
+  <text x="570" y="98" text-anchor="middle" font-size="12" fill="#14532d">kThresholdDb &#183; kAttackTime &#183; kReleaseTime &#183; kHoldTime &#183; kAll</text>
+  <line x1="475" y1="110" x2="475" y2="147" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="670" y1="110" x2="670" y2="147" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="572" y="134" text-anchor="middle" font-size="12" fill="#64748b">new coefficients</text>
+
+  <!-- state carried across frames -->
+  <rect x="390" y="300" width="360" height="52" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+  <text x="570" y="321" text-anchor="middle" font-size="13" font-weight="700" fill="#334155">Per-channel state, carried across exec() calls</text>
+  <text x="570" y="340" text-anchor="middle" font-size="12" fill="#334155">envelope e (float) &#183; hold count (int32); setParams keeps it</text>
+  <line x1="475" y1="263" x2="475" y2="297" stroke="#64748b" stroke-width="1.5" stroke-dasharray="4 3" marker-start="url(#arrow2)" marker-end="url(#arrow2)"/>
+  <line x1="670" y1="263" x2="670" y2="297" stroke="#64748b" stroke-width="1.5" stroke-dasharray="4 3" marker-start="url(#arrow2)" marker-end="url(#arrow2)"/>
+
+  <text x="450" y="384" text-anchor="middle" font-size="13" fill="#64748b">The flag stays 1 for holdTime (whole frames, rounded up) after the last frame whose envelope reached T</text>
+</svg>
