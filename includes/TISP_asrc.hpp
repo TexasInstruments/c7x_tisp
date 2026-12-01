@@ -86,8 +86,8 @@ template <typename T> class Asrc final : public VirtualOp {
    uint32_t _outputSampleCount;
    size_t   _nonInterleavedDataBufSize; /*!< Size of non interleaved data buffer in bytes. */
 
-   TISP::HandlePtr<char> _handle;               /*!< Handle to low level AUDIOLIB_asrc kernel. */
    TISP::HandlePtr<char> _matTransHandle;       /*!< Handle to low level DSPLIB_matTrans kernel. */
+   TISP::HandlePtr<char> _handle;               /*!< Handle to low level AUDIOLIB_asrc kernel. */
 
    TISP_asrcMode _asrcConfig{}; /*!< Cached ASRC state for getParams queries. */
 
