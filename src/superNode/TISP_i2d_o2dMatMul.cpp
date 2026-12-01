@@ -8,6 +8,9 @@
 #include <c7x.h>
 #include <cstddef>
 #include <cstdint>
+#if !defined(HOST_EMULATION) && (defined(SOC_AM62DX) || defined(SOC_AM62AX))
+#include <kernel/nortos/dpl/c75/CacheP_c75.h>
+#endif
 
 namespace TISP {
 namespace SuperNode {
@@ -163,6 +166,13 @@ template <typename dTypeIn, typename dTypeOut> void i2d_to_o2dMatMul<dTypeIn, dT
 
          addrIn.src[1]  = static_cast<void *>(&pInBlockB[offsetB * pingPongFlagInB]);   // NOLINT(MISRA.PTR.ARITH)
          addrOut.dst[0] = static_cast<void *>(&pOutBlock[offsetOut * pingPongFlagOut]); // NOLINT(MISRA.PTR.ARITH)
+#if !defined(HOST_EMULATION) && (defined(SOC_AM62DX) || defined(SOC_AM62AX))
+         // Errata i2506 workaround disables L1D snoops, so DRU writes no longer invalidate L1D.
+         // Drop stale L1D lines of the A and B blocks about to be read. L1D is write-through.
+         // CacheP_inv ignores the range on this SoC, so one full L1D invalidate per inner block covers
+         // both inputs: the A block for this row has already landed (waited before the inner loop).
+         CacheP_invL1dAll();
+#endif
 
          (*myOpVec)[0]->setAddr(addrIn, kAddrModeIn);
          (*myOpVec)[length - 1]->setAddr(addrOut, kAddrModeOut);
