@@ -1,0 +1,9 @@
+ID,dType,widthIn,heightIn,inPitch,outPitch,blockWidth,blockHeight,testPattern,isInterleave,alignStride,AM275 SOC,samplingRate,thresholdDb,attackTime,releaseTime,holdTime
+1,float,128,64,128,64,16,64,STATIC,0,TRUE,yes,48000,0.0,0.005,0.1,0
+2,float,256,16,256,16,32,16,STATIC,0,FALSE,no,16000,-1.0,0.001,0.005,0
+3,float,512,8,512,8,64,8,STATIC,0,TRUE,no,44100,-3.0,0.002,0.2,0.005
+4,float,256,4,256,16,32,4,STATIC,0,FALSE,no,48000,0.0,0,0,0
+5,float,1024,2,1024,2,128,2,STATIC,0,TRUE,no,96000,-6.0,0.01,0.5,0.02
+6,float,1024,1,1024,8,64,1,STATIC,0,FALSE,no,8000,0.0,0.005,0.005,0
+7,float,192,12,192,12,24,12,STATIC,0,FALSE,no,48000,-0.5,0.003,0.08,0.002
+8,float,600,3,600,3,75,3,STATIC,0,TRUE,no,48000,1.0,0.005,0.1,0.01
