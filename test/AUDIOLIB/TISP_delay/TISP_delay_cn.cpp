@@ -311,12 +311,18 @@ void AUDIOLIB_delay_cn(void    *pIn,
                        size_t   heightIn,
                        size_t   interleave,
                        size_t   mode,
+                       size_t   delayMode,
                        size_t   delaySize,
                        size_t   delayBuffSize,
                        size_t   strideInElements,
                        size_t   strideOutElements,
                        size_t   strideDelayElements)
 {
+   // blockDelay: delaySize is in frames; the delay is delaySize * numSamples, linear or circular per mode
+   if (delayMode == 1) {
+      delaySize = delaySize * widthIn;
+   }
+
    if (data_type == AUDIOLIB_FLOAT32) {
       if (interleave == 0) {
          AUDIOLIB_delay_exec_cn<float>(pIn, pDelay, pScratch, pOut, widthIn, heightIn, mode, delaySize, delayBuffSize,

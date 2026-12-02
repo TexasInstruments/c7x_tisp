@@ -20,6 +20,7 @@ typedef struct {
    uint32_t delaySize;
    uint32_t dataType;
    uint32_t mode;
+   uint32_t delayMode; /* 0: delaySamples, 1: delayFrames = blockDelay (delaySize in frames, circular) */
    void    *staticIn0;
    void    *staticOut;
    void    *staticUpdatedDelay;
