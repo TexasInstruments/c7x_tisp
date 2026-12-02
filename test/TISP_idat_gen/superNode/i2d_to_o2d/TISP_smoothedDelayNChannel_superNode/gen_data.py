@@ -7,6 +7,7 @@ from subprocess import call
 from sys import platform
 
 import csv
+import math
 import os
 import sys
 
@@ -26,20 +27,31 @@ KERNEL = "TISP_smoothedDelayNChannel_superNode"
 OUT_DIR = os.path.join(script_dir, "../../../../superNode/i2d_to_o2d/%s/" % KERNEL)
 
 
-def parse_delays(text, numChannels):
+def parse_delays(text, numChannels, delayUnit):
     """Parse a comma-separated list of per-channel delays
 
     Args:
-        text (str): Delays in samples, one per channel, e.g. "0,10,20"
+        text (str): Delays in delayUnit, one per channel, e.g. "0,10,20"
         numChannels (int): Expected number of delays
+        delayUnit (int): 0 samples, 1 ms
 
     Returns:
-        np.ndarray: uint32 array of numChannels delays
+        np.ndarray: uint32 samples (delayUnit 0) or float32 ms (delayUnit 1), the types the node reads
     """
-    delays = np.array([int(v) for v in str(text).split(",")], dtype="uint32")
+    if delayUnit == 1:
+        delays = np.array([float(v) for v in str(text).split(",")], dtype="float32")
+    else:
+        delays = np.array([int(v) for v in str(text).split(",")], dtype="uint32")
     if delays.size != numChannels:
         raise ValueError("expected %d delays, got %d" % (numChannels, delays.size))
     return delays
+
+
+def to_samples(value, delayUnit, samplingRate):
+    """Mirrors the node: ms is read as float32, then floor(ms * fs / 1000) in double."""
+    if delayUnit == 1:
+        return int(math.floor((float(np.float32(value)) * float(samplingRate)) / 1000.0))
+    return int(value)
 
 
 def gen_testCaseParams(idatFile, currPrm):
@@ -51,6 +63,11 @@ def gen_testCaseParams(idatFile, currPrm):
 
     """
     testId = currPrm["ID"]
+    delayUnit = currPrm["delayUnit"]
+    maxDelay = currPrm["maxDelay"]
+    # The node reads maxDelaySamples in samples mode and maxDelayMs in ms mode; the unused field is 0
+    maxDelaySamples = maxDelay if delayUnit == 0 else 0
+    maxDelayMs = maxDelay if delayUnit == 1 else 0.0
     idatFile.write("#if (defined(ALL_TEST_CASES) || (TEST_CASE == %d))\n" % int(testId))
     idatFile.write("{\n")
     idatFile.write("%s, // Test pattern \n" % currPrm["testType"])
@@ -64,9 +81,12 @@ def gen_testCaseParams(idatFile, currPrm):
     idatFile.write("%d, // numChannels \n" % currPrm["numChannels"])
     idatFile.write("%d, // numSamples (whole buffer) \n" % currPrm["numSamples"])
     idatFile.write("%d, // blockSamples (one node frame) \n" % currPrm["blockSamples"])
-    idatFile.write("%d, // maxDelay \n" % currPrm["maxDelay"])
+    idatFile.write("%d, // maxDelaySamples (delayUnit 0) \n" % maxDelaySamples)
+    idatFile.write("%d, // delayUnit (0: samples, 1: ms) \n" % delayUnit)
+    idatFile.write("%sf, // maxDelayMs (delayUnit 1) \n" % repr(float(np.float32(maxDelayMs))))
     idatFile.write("%d, // samplingRate \n" % int(currPrm["samplingRate"]))
     idatFile.write("%.6ff, // smoothingTime \n" % float(currPrm["smoothingTime"]))
+    idatFile.write("%d, // bypassMode \n" % currPrm["bypassMode"])
     idatFile.write("%d, // test ID\n" % int(testId))
     idatFile.write("},\n")
     idatFile.write("#endif  // TEST_CASE guard\n\n")
@@ -111,12 +131,13 @@ def process_test_case(testCase):
 
     """
     testCase["testId"] = int(testCase["ID"])
-    for key in ("mode", "interleave", "maxDelay", "numChannels", "numSamples", "blockSamples"):
+    for key in ("mode", "interleave", "numChannels", "numSamples", "blockSamples", "bypassMode"):
         testCase[key] = int(testCase[key])
     if testCase["numSamples"] % testCase["blockSamples"] != 0:
         raise ValueError("test %s: numSamples must be a multiple of blockSamples" % testCase["ID"])
-    testCase["initialDelayArr"] = parse_delays(testCase["initialDelay"], testCase["numChannels"])
-    testCase["delayArr"] = parse_delays(testCase["delay"], testCase["numChannels"])
+    # maxDelay, initialDelay and delay columns are in delayUnit
+    testCase["delayUnit"] = int(testCase["delayUnit"])
+    testCase["maxDelay"] = float(testCase["maxDelay"]) if testCase["delayUnit"] == 1 else int(testCase["maxDelay"])
     return testCase
 
 
@@ -141,6 +162,15 @@ def gen_test_case_header_file(testCase, rng):
     frame = testCase["blockSamples"]
     numFrames = testCase["numSamples"] // frame
 
+    # Delays stay in delayUnit for the header; the reference model gets them in samples, converted like the node
+    delayUnit = testCase["delayUnit"]
+    samplingRate = int(testCase["samplingRate"])
+    initialDelay = parse_delays(testCase["initialDelay"], numChannels, delayUnit)
+    targetDelay = parse_delays(testCase["delay"], numChannels, delayUnit)
+    maxDelay = to_samples(testCase["maxDelay"], delayUnit, samplingRate)
+    initialDelaySamples = np.array([to_samples(v, delayUnit, samplingRate) for v in initialDelay], dtype="uint32")
+    targetDelaySamples = np.array([to_samples(v, delayUnit, samplingRate) for v in targetDelay], dtype="uint32")
+
     inputBuff = SmoothedDelayNChannel.generate_inputs(
         rng, dType, testCase["interleave"], numChannels, testCase["numSamples"], 1
     )
@@ -152,12 +182,13 @@ def gen_test_case_header_file(testCase, rng):
         in_dtype=dType,
         is_interleaved=testCase["interleave"],
         mode=testCase["mode"],
-        maxDelay=testCase["maxDelay"],
-        pDelay=testCase["initialDelayArr"],
+        maxDelay=maxDelay,
+        pDelay=initialDelaySamples,
         smoothingTime=float(testCase["smoothingTime"]),
-        samplingRate=int(testCase["samplingRate"]),
+        samplingRate=samplingRate,
+        bypassMode=testCase["bypassMode"],
     )
-    kernel.set_delay(testCase["delayArr"])
+    kernel.set_delay(targetDelaySamples)
     outBuff = np.zeros_like(inputBuff)
     for i in range(numFrames):
         if testCase["interleave"] == 1:
@@ -169,8 +200,8 @@ def gen_test_case_header_file(testCase, rng):
     headerFileName = "staticRefCase" + str(testId) + ".h"
     file_io.write_header_file(
         inputBuff,
-        testCase["initialDelayArr"],
-        testCase["delayArr"],
+        initialDelay,
+        targetDelay,
         outBuff,
         testCase,
         headerFileName,

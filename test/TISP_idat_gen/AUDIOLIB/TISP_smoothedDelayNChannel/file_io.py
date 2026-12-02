@@ -27,6 +27,17 @@ def _write_frames(f, buff, testCase):
                 print(", ".join(repr(float(v)) for v in row), end=",\n", file=f)
 
 
+def _write_delays(f, name, delays):
+    """float32 delays (ms) become a float array, others a uint32_t array (samples)."""
+    if delays.dtype == "float32":
+        _open_array(f, "float", name)
+        f.write(", ".join(repr(float(v)) + "f" for v in delays))
+    else:
+        _open_array(f, "uint32_t", name)
+        f.write(", ".join(str(int(v)) for v in delays))
+    f.write("\n};\n\n")
+
+
 def write_header_file(inBuff, initialDelay, targetDelay, outBuff, testCase, headerFileName, outputDir=None):
     testId = str(testCase["ID"])
     dType = testCase["dType"]
@@ -40,13 +51,8 @@ def write_header_file(inBuff, initialDelay, targetDelay, outBuff, testCase, head
         _write_frames(f, inBuff, testCase)
         f.write("\n};\n\n")
 
-        _open_array(f, "uint32_t", "staticInitialDelayCase" + testId)
-        f.write(", ".join(str(int(v)) for v in initialDelay))
-        f.write("\n};\n\n")
-
-        _open_array(f, "uint32_t", "staticTargetDelayCase" + testId)
-        f.write(", ".join(str(int(v)) for v in targetDelay))
-        f.write("\n};\n\n")
+        for name, delays in (("staticInitialDelayCase", initialDelay), ("staticTargetDelayCase", targetDelay)):
+            _write_delays(f, name + testId, delays)
 
         _open_array(f, dType, "staticRefOutCase" + testId)
         _write_frames(f, outBuff, testCase)

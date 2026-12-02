@@ -16,6 +16,7 @@ namespace AUDIOLIB {
 
 static_assert(kSmoothedDelayNChannelMaxChannels == static_cast<size_t>(AUDIOLIB_SMOOTHEDDELAYNCHANNEL_MAX_NUM_CHANNELS),
               "node channel limit must match the kernel");
+static_assert(sizeof(float) == sizeof(uint32_t), "a delay is 4 bytes in either unit");
 
 namespace {
 // The kernel takes any finite value >= 0; the upper bound only rejects values that are clearly unit mistakes.
@@ -24,6 +25,12 @@ constexpr float kMaxSmoothingTimeMs = 10000.0f;
 bool isValidSmoothingTime(float smoothingTime) noexcept
 {
    return std::isfinite(smoothingTime) && (smoothingTime >= 0.0f) && (smoothingTime <= kMaxSmoothingTimeMs);
+}
+
+// Floors like TISP_delay; double math keeps exact products such as 1.5 ms * 48000 Hz from landing one sample short
+double msToSamples(float ms, int32_t samplingRate) noexcept
+{
+   return std::floor((static_cast<double>(ms) * static_cast<double>(samplingRate)) / 1000.0);
 }
 } // namespace
 
@@ -40,7 +47,8 @@ SmoothedDelayNChannel<T>::SmoothedDelayNChannel(const TISP_BufDescList          
                                                 const char                                  *nodeName,
                                                 uint32_t                                     nodeId,
                                                 ErrorCtxt                                   &errorCtx)
-    : _in{}, _out{}, _state{}, _scratch(pScratch), _config{}, _numChannels(0U), _smoothingTime(0.0f), _delay{}
+    : _in{}, _out{}, _state{}, _scratch(pScratch), _config{}, _numChannels(0U), _smoothingTime(0.0f), _bypassMode(0U),
+      _maxDelay(0U), _delaySamples{}, _delayUser{}
 {
    _nodeInfo.setName(nodeName);
    _nodeInfo.nodeId = nodeId;
@@ -58,19 +66,40 @@ SmoothedDelayNChannel<T>::SmoothedDelayNChannel(const TISP_BufDescList          
    else if (pConfig->mode > 1U) {
       errorCtx.setInvalidParameterError("SmoothedDelayNChannel constructor", "mode must be either zero or one");
    }
-   else if (pConfig->maxDelay > static_cast<uint32_t>(AUDIOLIB_SMOOTHEDDELAYNCHANNEL_MAX_DELAY)) {
-      errorCtx.setInvalidParameterError("SmoothedDelayNChannel constructor",
-                                        "maxDelay must not exceed AUDIOLIB_SMOOTHEDDELAYNCHANNEL_MAX_DELAY");
+   else if (pConfig->delayUnit > 1U) {
+      errorCtx.setInvalidParameterError("SmoothedDelayNChannel constructor", "delayUnit must be either zero or one");
    }
    else if ((pConfig->samplingRate < 1) || (pConfig->samplingRate > 192000)) {
       errorCtx.setInvalidParameterError("SmoothedDelayNChannel constructor", "samplingRate is out of range");
    }
+   else if ((pConfig->delayUnit == 0U) &&
+            (pConfig->maxDelaySamples > static_cast<uint32_t>(AUDIOLIB_SMOOTHEDDELAYNCHANNEL_MAX_DELAY))) {
+      errorCtx.setInvalidParameterError("SmoothedDelayNChannel constructor",
+                                        "maxDelaySamples must not exceed AUDIOLIB_SMOOTHEDDELAYNCHANNEL_MAX_DELAY");
+   }
+   else if ((pConfig->delayUnit == 1U) && (!(std::isfinite(pConfig->maxDelayMs) && (pConfig->maxDelayMs >= 0.0f)))) {
+      errorCtx.setInvalidParameterError("SmoothedDelayNChannel constructor",
+                                        "maxDelayMs must be finite and non-negative");
+   }
+   else if ((pConfig->delayUnit == 1U) && (msToSamples(pConfig->maxDelayMs, pConfig->samplingRate) >
+                                           static_cast<double>(AUDIOLIB_SMOOTHEDDELAYNCHANNEL_MAX_DELAY))) {
+      errorCtx.setInvalidParameterError(
+          "SmoothedDelayNChannel constructor",
+          "maxDelayMs in samples must not exceed AUDIOLIB_SMOOTHEDDELAYNCHANNEL_MAX_DELAY");
+   }
    else if (!isValidSmoothingTime(pDefaultTunableParams->smoothingTime)) {
       errorCtx.setInvalidParameterError("SmoothedDelayNChannel constructor", "smoothingTime is out of range");
    }
+   else if (pDefaultTunableParams->bypassMode > 1U) {
+      errorCtx.setInvalidParameterError("SmoothedDelayNChannel constructor", "bypassMode is out of range");
+   }
    else {
-      _config        = *pConfig;
+      _config   = *pConfig;
+      _maxDelay = (_config.delayUnit == 1U)
+                      ? static_cast<uint32_t>(msToSamples(_config.maxDelayMs, _config.samplingRate))
+                      : _config.maxDelaySamples;
       _smoothingTime = pDefaultTunableParams->smoothingTime;
+      _bypassMode    = pDefaultTunableParams->bypassMode;
    }
 
    // Buffer checks (skipped once an error is set): one input, one output, and one delay state
@@ -118,24 +147,18 @@ SmoothedDelayNChannel<T>::SmoothedDelayNChannel(const TISP_BufDescList          
       }
    }
 
-   if (errorCtx.isSuccess() && (pDefaultTunableParams->pDelay != nullptr)) {
-      for (size_t ch = 0U; ch < _numChannels; ch++) {
-         if (pDefaultTunableParams->pDelay[ch] > _config.maxDelay) { // NOLINT(MISRA.PTR.ARITH)
-            errorCtx.setInvalidParameterError("SmoothedDelayNChannel constructor", "a delay exceeds maxDelay");
-            break;
-         }
-      }
+   if (errorCtx.isSuccess() && (pDefaultTunableParams->pDelay != nullptr) &&
+       validateAndConvertDelays(pDefaultTunableParams->pDelay, _delaySamples.data(),
+                                "SmoothedDelayNChannel constructor", errorCtx)) {
+      (void) memcpy(_delayUser.data(), pDefaultTunableParams->pDelay, _numChannels * sizeof(uint32_t));
    }
 
    if (errorCtx.isSuccess()) {
-      if (pDefaultTunableParams->pDelay != nullptr) {
-         (void) memcpy(_delay.data(), pDefaultTunableParams->pDelay, _numChannels * sizeof(uint32_t));
-      }
-
       (void) snprintf(_nodeInfo.params.data(), _nodeInfo.params.size(),
-                      "width=%zu,height=%zu,widthD=%zu,heightD=%zu,maxDelay=%u,mode=%u,isInterleave=%u", _in.width,
-                      _in.height, _state.width, _state.height, _config.maxDelay, _config.mode,
-                      static_cast<uint32_t>(_in.isInterleave));
+                      "width=%zu,height=%zu,widthD=%zu,heightD=%zu,maxDelay=%u,mode=%u,isInterleave=%u,"
+                      "delayUnit=%u",
+                      _in.width, _in.height, _state.width, _state.height, _maxDelay, _config.mode,
+                      static_cast<uint32_t>(_in.isInterleave), _config.delayUnit);
       TISP_setNodeBufParams(&_nodeInfo.bufParams, pInputs, pOutputs);
 
       /*************************************************************************************/
@@ -146,11 +169,11 @@ SmoothedDelayNChannel<T>::SmoothedDelayNChannel(const TISP_BufDescList          
       kerInitArgs.interleave   = _in.isInterleave;
       kerInitArgs.mode         = _config.mode;
       kerInitArgs.samplingRate = _config.samplingRate;
-      kerInitArgs.maxDelay     = _config.maxDelay;
+      kerInitArgs.maxDelay     = _maxDelay;
 
       _handle =
           make_unique_handle<char>(static_cast<size_t>(AUDIOLIB_smoothedDelayNChannel_getHandleSize(&kerInitArgs)));
-      if (!_handle) {
+      if (_handle.get() == nullptr) {
          errorCtx.setMemoryError("SmoothedDelayNChannel constructor",
                                  "failed to allocate smoothedDelayNChannel handle");
       }
@@ -181,11 +204,15 @@ SmoothedDelayNChannel<T>::SmoothedDelayNChannel(const TISP_BufDescList          
             else {
                // Smoothing time 0 snaps the kernel to the default delays, so the node does not fade in from 0
                AUDIOLIB_smoothedDelayNChannel_SetArgs kerSetArgs = {};
-               kerSetArgs.delay         = _delay.data();
+               kerSetArgs.delay         = _delaySamples.data();
                kerSetArgs.smoothingTime = 0.0f;
                status                   = AUDIOLIB_smoothedDelayNChannel_set(_handle.get(), &kerSetArgs);
                if (errorCtx.remapXLIBError(status, "AUDIOLIB_smoothedDelayNChannel_set")) {
-                  (void) applyParams(_delay.data(), _smoothingTime, "SmoothedDelayNChannel constructor", errorCtx);
+                  SmoothedDelayNChannelTunableParams<T> params;
+                  params.bypassMode    = _bypassMode;
+                  params.pDelay        = _delayUser.data();
+                  params.smoothingTime = _smoothingTime;
+                  applyTunableParams(params, _delaySamples.data(), errorCtx);
                }
                cleanInternalBuffers();
             }
@@ -195,37 +222,71 @@ SmoothedDelayNChannel<T>::SmoothedDelayNChannel(const TISP_BufDescList          
 }
 
 template <typename T>
-bool SmoothedDelayNChannel<T>::applyParams(const uint32_t *pDelay,
-                                           float           smoothingTime,
-                                           const char     *caller,
-                                           ErrorCtxt      &errorCtx) noexcept
+bool SmoothedDelayNChannel<T>::validateAndConvertDelays(const void *pDelay,
+                                                        uint32_t   *pDelaySamples,
+                                                        const char *funcName,
+                                                        ErrorCtxt  &errorCtx) noexcept
 {
-   if (!isValidSmoothingTime(smoothingTime)) {
-      errorCtx.setInvalidParameterError(caller, "smoothingTime is out of range");
-   }
-   else {
-      for (size_t ch = 0U; ch < _numChannels; ch++) {
-         if (pDelay[ch] > _config.maxDelay) { // NOLINT(MISRA.PTR.ARITH)
-            errorCtx.setInvalidParameterError(caller, "a delay exceeds maxDelay");
-            break;
+   // memcpy reads each value: the caller's array may be unaligned and its type follows delayUnit
+   const uint8_t *pBytes = static_cast<const uint8_t *>(pDelay);
+
+   // The error state ends the loop at the first bad delay, so it needs no break (MISRA 6-5-6)
+   for (size_t ch = 0U; (ch < _numChannels) && errorCtx.isSuccess(); ch++) {
+      if (_config.delayUnit == 0U) {
+         // A float passed by mistake reads as at least 0x00800000 here, so the maxDelay check rejects it
+         uint32_t delay = 0U;
+         (void) memcpy(&delay, &pBytes[ch * sizeof(uint32_t)], sizeof(delay)); // NOLINT(MISRA.PTR.ARITH)
+         if (delay > _maxDelay) {
+            errorCtx.setInvalidParameterError(funcName, "a delay exceeds the max delay");
+         }
+         else {
+            pDelaySamples[ch] = delay; // NOLINT(MISRA.PTR.ARITH)
+         }
+      }
+      else {
+         float delayMs = 0.0f;
+         (void) memcpy(&delayMs, &pBytes[ch * sizeof(float)], sizeof(delayMs)); // NOLINT(MISRA.PTR.ARITH)
+         // isnormal rejects NaN, inf and subnormals; a uint32_t passed by mistake reads as a subnormal
+         if (!((delayMs == 0.0f) || (std::isnormal(delayMs) && (delayMs > 0.0f)))) {
+            errorCtx.setInvalidParameterError(funcName, "a delay in ms must be finite, non-negative and normal");
+         }
+         else {
+            const double samples = msToSamples(delayMs, _config.samplingRate);
+            if (samples > static_cast<double>(_maxDelay)) {
+               errorCtx.setInvalidParameterError(funcName, "a delay exceeds the max delay");
+            }
+            else {
+               pDelaySamples[ch] = static_cast<uint32_t>(samples); // NOLINT(MISRA.PTR.ARITH)
+            }
          }
       }
    }
 
-   if (errorCtx.isSuccess()) {
-      if (pDelay != _delay.data()) {
-         (void) memcpy(_delay.data(), pDelay, _numChannels * sizeof(uint32_t));
-      }
-      _smoothingTime = smoothingTime;
-
-      AUDIOLIB_smoothedDelayNChannel_SetArgs kerSetArgs = {};
-      kerSetArgs.delay         = _delay.data();
-      kerSetArgs.smoothingTime = _smoothingTime;
-      AUDIOLIB_STATUS status   = AUDIOLIB_smoothedDelayNChannel_set(_handle.get(), &kerSetArgs);
-      (void) errorCtx.remapXLIBError(status, "AUDIOLIB_smoothedDelayNChannel_set");
-   }
-
    return errorCtx.isSuccess();
+}
+
+template <typename T>
+void SmoothedDelayNChannel<T>::applyTunableParams(const SmoothedDelayNChannelTunableParams<T> &params,
+                                                  uint32_t                                    *pDelaySamples,
+                                                  ErrorCtxt                                   &errorCtx) noexcept
+{
+   AUDIOLIB_smoothedDelayNChannel_SetArgs kerSetArgs = {};
+   kerSetArgs.delay                                  = pDelaySamples;
+   kerSetArgs.smoothingTime                          = params.smoothingTime;
+   AUDIOLIB_STATUS status                            = AUDIOLIB_smoothedDelayNChannel_set(_handle.get(), &kerSetArgs);
+   (void) errorCtx.remapXLIBError(status, "AUDIOLIB_smoothedDelayNChannel_set");
+
+   // Only an accepted update reaches the node's delay arrays: a rejected one leaves them unchanged
+   if (errorCtx.isSuccess()) {
+      if (pDelaySamples != _delaySamples.data()) {
+         (void) memcpy(_delaySamples.data(), pDelaySamples, _numChannels * sizeof(uint32_t));
+      }
+      if (params.pDelay != _delayUser.data()) {
+         (void) memcpy(_delayUser.data(), params.pDelay, _numChannels * sizeof(uint32_t));
+      }
+      _smoothingTime = params.smoothingTime;
+      _bypassMode    = params.bypassMode;
+   }
 }
 
 template <typename T> void *SmoothedDelayNChannel<T>::getInputAddr(size_t index) const noexcept
@@ -255,21 +316,45 @@ template <typename T> void SmoothedDelayNChannel<T>::setAddr(SetAddr_t &addrs, S
 template <typename T>
 bool SmoothedDelayNChannel<T>::setParams(uint16_t paramId, void *value, size_t size, ErrorCtxt &errorCtx) noexcept
 {
-   const size_t delayBytes = _numChannels * sizeof(uint32_t);
+   SmoothedDelayNChannelTunableParams<T> params;
+   params.bypassMode    = _bypassMode;
+   params.pDelay        = _delayUser.data();
+   params.smoothingTime = _smoothingTime;
+   std::array<uint32_t, kSmoothedDelayNChannelMaxChannels> newDelaySamples = _delaySamples;
 
    if (value == nullptr) {
       errorCtx.setNullPointerError("SmoothedDelayNChannel::setParams", "value pointer is null");
    }
    else {
       switch (static_cast<SmoothedDelayNChannelParamId>(paramId)) {
+      case SmoothedDelayNChannelParamId::kBypass: {
+         if (size < sizeof(params.bypassMode)) {
+            errorCtx.setInvalidParameterError("SmoothedDelayNChannel::setParams",
+                                              "Value size smaller than expected for kBypass");
+         }
+         else {
+            uint32_t bypassMode = 0U;
+            (void) memcpy(&bypassMode, value, sizeof(uint32_t));
+            if (bypassMode > 1U) {
+               errorCtx.setInvalidParameterError("SmoothedDelayNChannel::setParams", "bypassMode is out of range");
+            }
+            else {
+               params.bypassMode = bypassMode;
+            }
+         }
+         break;
+      }
       case SmoothedDelayNChannelParamId::kDelay: {
-         if (size < delayBytes) {
+         if (size < (_numChannels * sizeof(uint32_t))) {
             errorCtx.setInvalidParameterError("SmoothedDelayNChannel::setParams",
                                               "Value size smaller than expected for kDelay");
          }
+         else if (validateAndConvertDelays(value, newDelaySamples.data(), "SmoothedDelayNChannel::setParams",
+                                           errorCtx)) {
+            params.pDelay = value;
+         }
          else {
-            (void) applyParams(static_cast<const uint32_t *>(value), _smoothingTime, "SmoothedDelayNChannel::setParams",
-                               errorCtx);
+            /* Error already reported by validateAndConvertDelays */
          }
          break;
       }
@@ -281,7 +366,12 @@ bool SmoothedDelayNChannel<T>::setParams(uint16_t paramId, void *value, size_t s
          else {
             float smoothingTime = 0.0f;
             (void) memcpy(&smoothingTime, value, sizeof(float));
-            (void) applyParams(_delay.data(), smoothingTime, "SmoothedDelayNChannel::setParams", errorCtx);
+            if (!isValidSmoothingTime(smoothingTime)) {
+               errorCtx.setInvalidParameterError("SmoothedDelayNChannel::setParams", "smoothingTime is out of range");
+            }
+            else {
+               params.smoothingTime = smoothingTime;
+            }
          }
          break;
       }
@@ -292,11 +382,21 @@ bool SmoothedDelayNChannel<T>::setParams(uint16_t paramId, void *value, size_t s
             errorCtx.setInvalidParameterError("SmoothedDelayNChannel::setParams",
                                               "Value size smaller than expected for kAll");
          }
+         else if (pParams->bypassMode > 1U) {
+            errorCtx.setInvalidParameterError("SmoothedDelayNChannel::setParams", "bypassMode is out of range");
+         }
          else if (pParams->pDelay == nullptr) {
-            errorCtx.setNullPointerError("SmoothedDelayNChannel::setParams", "pointer pDelay is null");
+            errorCtx.setNullPointerError("SmoothedDelayNChannel::setParams", "delay pointer pDelay is null");
+         }
+         else if (!isValidSmoothingTime(pParams->smoothingTime)) {
+            errorCtx.setInvalidParameterError("SmoothedDelayNChannel::setParams", "smoothingTime is out of range");
+         }
+         else if (validateAndConvertDelays(pParams->pDelay, newDelaySamples.data(), "SmoothedDelayNChannel::setParams",
+                                           errorCtx)) {
+            params = *pParams;
          }
          else {
-            (void) applyParams(pParams->pDelay, pParams->smoothingTime, "SmoothedDelayNChannel::setParams", errorCtx);
+            /* Error already reported by validateAndConvertDelays */
          }
          break;
       }
@@ -306,66 +406,109 @@ bool SmoothedDelayNChannel<T>::setParams(uint16_t paramId, void *value, size_t s
       }
    }
 
+   // The kernel holds the cross-fade: hand it the new values, so the next exec() fades to the new delays
+   if (errorCtx.isSuccess()) {
+      const uint32_t prevBypassMode = _bypassMode;
+      if (paramId != static_cast<uint16_t>(SmoothedDelayNChannelParamId::kBypass)) {
+         applyTunableParams(params, newDelaySamples.data(), errorCtx);
+      }
+      else {
+         _bypassMode = params.bypassMode;
+      }
+      // Leaving bypass: the delay history is stale, so resume from a cold start
+      if (errorCtx.isSuccess() && (prevBypassMode != 0U) && (_bypassMode == 0U)) {
+         cleanInternalBuffers();
+      }
+   }
+
    return errorCtx.isSuccess();
 }
 
 template <typename T>
 bool SmoothedDelayNChannel<T>::getParams(uint16_t paramId, void *value, size_t *size, ErrorCtxt &errorCtx) noexcept
 {
-   const size_t delayBytes = _numChannels * sizeof(uint32_t);
+   const size_t delayBytes   = _numChannels * sizeof(uint32_t);
+   size_t       expectedSize = 0U;
+   const void  *pSrc         = nullptr;
 
    if (size == nullptr) {
       errorCtx.setNullPointerError("SmoothedDelayNChannel::getParams", "size pointer is null");
    }
    else {
       switch (static_cast<SmoothedDelayNChannelParamId>(paramId)) {
-      case SmoothedDelayNChannelParamId::kDelay: {
-         if ((value == nullptr) || (*size < delayBytes)) {
-            errorCtx.setInvalidParameterError("SmoothedDelayNChannel::getParams", "Value size smaller than expected");
-         }
-         else {
-            (void) memcpy(value, _delay.data(), delayBytes);
-         }
-         *size = delayBytes;
+      case SmoothedDelayNChannelParamId::kBypass:
+         expectedSize = sizeof(_bypassMode);
+         pSrc         = &_bypassMode;
          break;
-      }
-      case SmoothedDelayNChannelParamId::kSmoothingTime: {
-         if ((value == nullptr) || (*size < sizeof(float))) {
-            errorCtx.setInvalidParameterError("SmoothedDelayNChannel::getParams", "Value size smaller than expected");
-         }
-         else {
-            (void) memcpy(value, &_smoothingTime, sizeof(float));
-         }
-         *size = sizeof(float);
+      case SmoothedDelayNChannelParamId::kDelay:
+         expectedSize = delayBytes;
+         pSrc         = _delayUser.data();
          break;
-      }
-      case SmoothedDelayNChannelParamId::kAll: {
-         SmoothedDelayNChannelTunableParams<T> *pParams = static_cast<SmoothedDelayNChannelTunableParams<T> *>(value);
-         if ((value == nullptr) || (*size < sizeof(SmoothedDelayNChannelTunableParams<T>))) {
-            errorCtx.setInvalidParameterError("SmoothedDelayNChannel::getParams", "Value size smaller than expected");
-         }
-         else if (pParams->pDelay == nullptr) {
-            errorCtx.setNullPointerError("SmoothedDelayNChannel::getParams", "pointer pDelay is null");
-         }
-         else {
-            (void) memcpy(pParams->pDelay, _delay.data(), delayBytes);
-            pParams->smoothingTime = _smoothingTime;
-         }
-         *size = sizeof(SmoothedDelayNChannelTunableParams<T>);
+      case SmoothedDelayNChannelParamId::kSmoothingTime:
+         expectedSize = sizeof(_smoothingTime);
+         pSrc         = &_smoothingTime;
          break;
-      }
+      case SmoothedDelayNChannelParamId::kAll:
+         expectedSize = sizeof(SmoothedDelayNChannelTunableParams<T>);
+         break;
       default:
          errorCtx.setInvalidParameterError("SmoothedDelayNChannel::getParams", "Invalid paramId");
          break;
       }
    }
 
+   if (errorCtx.isSuccess()) {
+      if (value == nullptr) {
+         errorCtx.setNullPointerError("SmoothedDelayNChannel::getParams", "value pointer is null");
+      }
+      else if (*size < expectedSize) {
+         errorCtx.setInvalidParameterError("SmoothedDelayNChannel::getParams", "Value size smaller than expected");
+      }
+      else if (static_cast<SmoothedDelayNChannelParamId>(paramId) == SmoothedDelayNChannelParamId::kAll) {
+         SmoothedDelayNChannelTunableParams<T> *pParams = static_cast<SmoothedDelayNChannelTunableParams<T> *>(value);
+         if (pParams->pDelay == nullptr) {
+            errorCtx.setNullPointerError("SmoothedDelayNChannel::getParams", "delay pointer pDelay is null");
+         }
+         else {
+            (void) memcpy(pParams->pDelay, _delayUser.data(), delayBytes);
+            pParams->smoothingTime = _smoothingTime;
+            pParams->bypassMode    = _bypassMode;
+         }
+      }
+      else {
+         (void) memcpy(value, pSrc, expectedSize);
+      }
+      *size = expectedSize;
+   }
+
    return errorCtx.isSuccess();
+}
+
+template <typename T> void SmoothedDelayNChannel<T>::bypassCopy() noexcept
+{
+   const size_t rowBytes = _in.width * sizeof(T);
+
+   if ((_in.pitchBytes == rowBytes) && (_out.pitchBytes == rowBytes)) {
+      (void) memcpy(_out.pBuf, _in.pBuf, rowBytes * _in.height);
+   }
+   else {
+      uint8_t       *pDst = static_cast<uint8_t *>(_out.pBuf);
+      const uint8_t *pSrc = static_cast<const uint8_t *>(_in.pBuf);
+
+      for (size_t i = 0U; i < _in.height; i++) {
+         (void) memcpy(&pDst[i * _out.pitchBytes], &pSrc[i * _in.pitchBytes], rowBytes); // NOLINT(MISRA.PTR.ARITH)
+      }
+   }
 }
 
 template <typename T> void SmoothedDelayNChannel<T>::exec() noexcept
 {
-   AUDIOLIB_smoothedDelayNChannel_exec(_handle.get(), _in.pBuf, _state.pBuf, _out.pBuf, _scratch);
+   if (_bypassMode != 0U) {
+      bypassCopy();
+   }
+   else {
+      AUDIOLIB_smoothedDelayNChannel_exec(_handle.get(), _in.pBuf, _state.pBuf, _out.pBuf, _scratch);
+   }
 }
 
 template <typename T> void SmoothedDelayNChannel<T>::cleanInternalBuffers() noexcept

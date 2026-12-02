@@ -133,6 +133,54 @@
 #include "test_data/staticRefCase32.h"
 #endif
 
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 33))
+#include "test_data/staticRefCase33.h"
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 34))
+#include "test_data/staticRefCase34.h"
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 35))
+#include "test_data/staticRefCase35.h"
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 36))
+#include "test_data/staticRefCase36.h"
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 37))
+#include "test_data/staticRefCase37.h"
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 38))
+#include "test_data/staticRefCase38.h"
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 39))
+#include "test_data/staticRefCase39.h"
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 40))
+#include "test_data/staticRefCase40.h"
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 41))
+#include "test_data/staticRefCase41.h"
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 42))
+#include "test_data/staticRefCase42.h"
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 43))
+#include "test_data/staticRefCase43.h"
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 44))
+#include "test_data/staticRefCase44.h"
+#endif
+
 static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
 #if (defined(ALL_TEST_CASES) || (TEST_CASE == 1))
     {
@@ -148,9 +196,12 @@ static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
         512,                       // numSamples
         512 * sizeof(float),       // stride of input buffer
         512 * sizeof(float),       // stride of output buffer
-        512,                       // maxDelay
+        512,                       // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
         48000,                     // samplingRate
         500.000000f,               // smoothingTime
+        0,                         // bypassMode
         AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
         1,                         // number of reps.
         6,                         // numBlocks
@@ -172,9 +223,12 @@ static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
         512,                       // numSamples
         512 * sizeof(float),       // stride of input buffer
         512 * sizeof(float),       // stride of output buffer
-        512,                       // maxDelay
+        512,                       // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
         48000,                     // samplingRate
         100.000000f,               // smoothingTime
+        0,                         // bypassMode
         AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
         1,                         // number of reps.
         6,                         // numBlocks
@@ -196,9 +250,12 @@ static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
         128,                       // numSamples
         128 * sizeof(float),       // stride of input buffer
         128 * sizeof(float),       // stride of output buffer
-        512,                       // maxDelay
+        512,                       // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
         48000,                     // samplingRate
         10.000000f,                // smoothingTime
+        0,                         // bypassMode
         AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
         1,                         // number of reps.
         10,                        // numBlocks
@@ -220,9 +277,12 @@ static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
         50,                        // numSamples
         50 * sizeof(float),        // stride of input buffer
         50 * sizeof(float),        // stride of output buffer
-        256,                       // maxDelay
+        256,                       // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
         48000,                     // samplingRate
         30.000000f,                // smoothingTime
+        0,                         // bypassMode
         AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
         1,                         // number of reps.
         12,                        // numBlocks
@@ -244,9 +304,12 @@ static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
         32,                        // numSamples
         32 * sizeof(float),        // stride of input buffer
         32 * sizeof(float),        // stride of output buffer
-        256,                       // maxDelay
+        256,                       // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
         48000,                     // samplingRate
         0.000000f,                 // smoothingTime
+        0,                         // bypassMode
         AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
         1,                         // number of reps.
         10,                        // numBlocks
@@ -268,9 +331,12 @@ static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
         1024,                      // numSamples
         2 * sizeof(float),         // stride of input buffer
         2 * sizeof(float),         // stride of output buffer
-        512,                       // maxDelay
+        512,                       // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
         48000,                     // samplingRate
         50.000000f,                // smoothingTime
+        0,                         // bypassMode
         AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
         1,                         // number of reps.
         6,                         // numBlocks
@@ -292,9 +358,12 @@ static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
         256,                       // numSamples
         4 * sizeof(float),         // stride of input buffer
         4 * sizeof(float),         // stride of output buffer
-        512,                       // maxDelay
+        512,                       // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
         48000,                     // samplingRate
         2.000000f,                 // smoothingTime
+        0,                         // bypassMode
         AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
         1,                         // number of reps.
         6,                         // numBlocks
@@ -316,9 +385,12 @@ static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
         50,                        // numSamples
         8 * sizeof(float),         // stride of input buffer
         8 * sizeof(float),         // stride of output buffer
-        256,                       // maxDelay
+        256,                       // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
         48000,                     // samplingRate
         3.000000f,                 // smoothingTime
+        0,                         // bypassMode
         AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
         1,                         // number of reps.
         12,                        // numBlocks
@@ -340,9 +412,12 @@ static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
         120,                       // numSamples
         120 * sizeof(float),       // stride of input buffer
         120 * sizeof(float),       // stride of output buffer
-        200,                       // maxDelay
+        200,                       // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
         48000,                     // samplingRate
         1.000000f,                 // smoothingTime
+        0,                         // bypassMode
         AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
         1,                         // number of reps.
         8,                         // numBlocks
@@ -364,9 +439,12 @@ static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
         75,                        // numSamples
         6 * sizeof(float),         // stride of input buffer
         7 * sizeof(float),         // stride of output buffer
-        150,                       // maxDelay
+        150,                       // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
         48000,                     // samplingRate
         0.500000f,                 // smoothingTime
+        0,                         // bypassMode
         AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
         1,                         // number of reps.
         6,                         // numBlocks
@@ -388,9 +466,12 @@ static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
         64,                        // numSamples
         64 * sizeof(float),        // stride of input buffer
         64 * sizeof(float),        // stride of output buffer
-        64,                        // maxDelay
+        64,                        // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
         48000,                     // samplingRate
         0.200000f,                 // smoothingTime
+        0,                         // bypassMode
         AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
         1,                         // number of reps.
         3,                         // numBlocks
@@ -412,9 +493,12 @@ static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
         32,                        // numSamples
         64 * sizeof(float),        // stride of input buffer
         64 * sizeof(float),        // stride of output buffer
-        40,                        // maxDelay
+        40,                        // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
         48000,                     // samplingRate
         0.100000f,                 // smoothingTime
+        0,                         // bypassMode
         AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
         1,                         // number of reps.
         6,                         // numBlocks
@@ -436,9 +520,12 @@ static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
         7,                         // numSamples
         16 * sizeof(float),        // stride of input buffer
         9 * sizeof(float),         // stride of output buffer
-        20,                        // maxDelay
+        20,                        // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
         48000,                     // samplingRate
         0.200000f,                 // smoothingTime
+        0,                         // bypassMode
         AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
         1,                         // number of reps.
         20,                        // numBlocks
@@ -460,9 +547,12 @@ static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
         40,                        // numSamples
         3 * sizeof(float),         // stride of input buffer
         3 * sizeof(float),         // stride of output buffer
-        0,                         // maxDelay
+        0,                         // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
         48000,                     // samplingRate
         1.000000f,                 // smoothingTime
+        0,                         // bypassMode
         AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
         1,                         // number of reps.
         6,                         // numBlocks
@@ -484,9 +574,12 @@ static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
         100,                       // numSamples
         100 * sizeof(float),       // stride of input buffer
         100 * sizeof(float),       // stride of output buffer
-        128,                       // maxDelay
+        128,                       // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
         48000,                     // samplingRate
         0.000000f,                 // smoothingTime
+        0,                         // bypassMode
         AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
         1,                         // number of reps.
         8,                         // numBlocks
@@ -508,9 +601,12 @@ static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
         64,                        // numSamples
         64 * sizeof(float),        // stride of input buffer
         64 * sizeof(float),        // stride of output buffer
-        128,                       // maxDelay
+        128,                       // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
         48000,                     // samplingRate
         5.000000f,                 // smoothingTime
+        0,                         // bypassMode
         AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
         1,                         // number of reps.
         6,                         // numBlocks
@@ -532,9 +628,12 @@ static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
         512,                       // numSamples
         512 * sizeof(double),      // stride of input buffer
         512 * sizeof(double),      // stride of output buffer
-        512,                       // maxDelay
+        512,                       // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
         48000,                     // samplingRate
         500.000000f,               // smoothingTime
+        0,                         // bypassMode
         AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
         1,                         // number of reps.
         6,                         // numBlocks
@@ -556,9 +655,12 @@ static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
         512,                       // numSamples
         512 * sizeof(double),      // stride of input buffer
         512 * sizeof(double),      // stride of output buffer
-        512,                       // maxDelay
+        512,                       // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
         48000,                     // samplingRate
         100.000000f,               // smoothingTime
+        0,                         // bypassMode
         AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
         1,                         // number of reps.
         6,                         // numBlocks
@@ -580,9 +682,12 @@ static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
         64,                        // numSamples
         64 * sizeof(double),       // stride of input buffer
         64 * sizeof(double),       // stride of output buffer
-        256,                       // maxDelay
+        256,                       // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
         48000,                     // samplingRate
         10.000000f,                // smoothingTime
+        0,                         // bypassMode
         AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
         1,                         // number of reps.
         10,                        // numBlocks
@@ -604,9 +709,12 @@ static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
         40,                        // numSamples
         40 * sizeof(double),       // stride of input buffer
         40 * sizeof(double),       // stride of output buffer
-        256,                       // maxDelay
+        256,                       // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
         48000,                     // samplingRate
         30.000000f,                // smoothingTime
+        0,                         // bypassMode
         AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
         1,                         // number of reps.
         14,                        // numBlocks
@@ -628,9 +736,12 @@ static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
         32,                        // numSamples
         32 * sizeof(double),       // stride of input buffer
         32 * sizeof(double),       // stride of output buffer
-        256,                       // maxDelay
+        256,                       // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
         48000,                     // samplingRate
         0.000000f,                 // smoothingTime
+        0,                         // bypassMode
         AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
         1,                         // number of reps.
         9,                         // numBlocks
@@ -652,9 +763,12 @@ static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
         1024,                      // numSamples
         2 * sizeof(double),        // stride of input buffer
         2 * sizeof(double),        // stride of output buffer
-        512,                       // maxDelay
+        512,                       // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
         48000,                     // samplingRate
         50.000000f,                // smoothingTime
+        0,                         // bypassMode
         AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
         1,                         // number of reps.
         6,                         // numBlocks
@@ -676,9 +790,12 @@ static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
         256,                       // numSamples
         4 * sizeof(double),        // stride of input buffer
         4 * sizeof(double),        // stride of output buffer
-        512,                       // maxDelay
+        512,                       // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
         48000,                     // samplingRate
         2.000000f,                 // smoothingTime
+        0,                         // bypassMode
         AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
         1,                         // number of reps.
         6,                         // numBlocks
@@ -700,9 +817,12 @@ static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
         50,                        // numSamples
         8 * sizeof(double),        // stride of input buffer
         8 * sizeof(double),        // stride of output buffer
-        256,                       // maxDelay
+        256,                       // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
         48000,                     // samplingRate
         3.000000f,                 // smoothingTime
+        0,                         // bypassMode
         AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
         1,                         // number of reps.
         12,                        // numBlocks
@@ -724,9 +844,12 @@ static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
         120,                       // numSamples
         120 * sizeof(double),      // stride of input buffer
         120 * sizeof(double),      // stride of output buffer
-        200,                       // maxDelay
+        200,                       // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
         48000,                     // samplingRate
         1.000000f,                 // smoothingTime
+        0,                         // bypassMode
         AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
         1,                         // number of reps.
         8,                         // numBlocks
@@ -748,9 +871,12 @@ static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
         75,                        // numSamples
         6 * sizeof(double),        // stride of input buffer
         7 * sizeof(double),        // stride of output buffer
-        150,                       // maxDelay
+        150,                       // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
         48000,                     // samplingRate
         0.500000f,                 // smoothingTime
+        0,                         // bypassMode
         AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
         1,                         // number of reps.
         6,                         // numBlocks
@@ -772,9 +898,12 @@ static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
         64,                        // numSamples
         64 * sizeof(double),       // stride of input buffer
         64 * sizeof(double),       // stride of output buffer
-        64,                        // maxDelay
+        64,                        // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
         48000,                     // samplingRate
         0.200000f,                 // smoothingTime
+        0,                         // bypassMode
         AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
         1,                         // number of reps.
         3,                         // numBlocks
@@ -796,9 +925,12 @@ static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
         32,                        // numSamples
         64 * sizeof(double),       // stride of input buffer
         64 * sizeof(double),       // stride of output buffer
-        40,                        // maxDelay
+        40,                        // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
         48000,                     // samplingRate
         0.100000f,                 // smoothingTime
+        0,                         // bypassMode
         AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
         1,                         // number of reps.
         6,                         // numBlocks
@@ -820,9 +952,12 @@ static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
         7,                         // numSamples
         16 * sizeof(double),       // stride of input buffer
         9 * sizeof(double),        // stride of output buffer
-        20,                        // maxDelay
+        20,                        // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
         48000,                     // samplingRate
         0.200000f,                 // smoothingTime
+        0,                         // bypassMode
         AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
         1,                         // number of reps.
         20,                        // numBlocks
@@ -844,9 +979,12 @@ static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
         40,                        // numSamples
         3 * sizeof(double),        // stride of input buffer
         3 * sizeof(double),        // stride of output buffer
-        0,                         // maxDelay
+        0,                         // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
         48000,                     // samplingRate
         1.000000f,                 // smoothingTime
+        0,                         // bypassMode
         AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
         1,                         // number of reps.
         6,                         // numBlocks
@@ -868,9 +1006,12 @@ static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
         100,                       // numSamples
         100 * sizeof(double),      // stride of input buffer
         100 * sizeof(double),      // stride of output buffer
-        128,                       // maxDelay
+        128,                       // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
         48000,                     // samplingRate
         0.000000f,                 // smoothingTime
+        0,                         // bypassMode
         AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
         1,                         // number of reps.
         8,                         // numBlocks
@@ -892,13 +1033,340 @@ static TISP_smoothedDelayNChannel_testParams_t testParams[] = {
         64,                        // numSamples
         64 * sizeof(double),       // stride of input buffer
         64 * sizeof(double),       // stride of output buffer
-        128,                       // maxDelay
+        128,                       // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
         48000,                     // samplingRate
         5.000000f,                 // smoothingTime
+        0,                         // bypassMode
         AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
         1,                         // number of reps.
         6,                         // numBlocks
         32,                        // test ID
+    },
+#endif // TEST_CASE guard
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 33))
+    {
+        STATIC,                    // Test pattern
+        AUDIOLIB_FLOAT32,          // precision
+        1,                         // mode
+        staticRefInCase33,         // Input buffer
+        staticInitialDelayCase33,  // initial delay buffer
+        staticTargetDelayCase33,   // target delay buffer
+        staticRefOutCase33,        // Output buffer
+        0,                         // Interleave
+        8,                         // numChannels
+        128,                       // numSamples
+        128 * sizeof(float),       // stride of input buffer
+        128 * sizeof(float),       // stride of output buffer
+        512,                       // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
+        48000,                     // samplingRate
+        10.000000f,                // smoothingTime
+        1,                         // bypassMode
+        AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
+        1,                         // number of reps.
+        10,                        // numBlocks
+        33,                        // test ID
+    },
+#endif // TEST_CASE guard
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 34))
+    {
+        STATIC,                    // Test pattern
+        AUDIOLIB_FLOAT32,          // precision
+        0,                         // mode
+        staticRefInCase34,         // Input buffer
+        staticInitialDelayCase34,  // initial delay buffer
+        staticTargetDelayCase34,   // target delay buffer
+        staticRefOutCase34,        // Output buffer
+        1,                         // Interleave
+        5,                         // numChannels
+        75,                        // numSamples
+        6 * sizeof(float),         // stride of input buffer
+        7 * sizeof(float),         // stride of output buffer
+        150,                       // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
+        48000,                     // samplingRate
+        0.500000f,                 // smoothingTime
+        1,                         // bypassMode
+        AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
+        1,                         // number of reps.
+        6,                         // numBlocks
+        34,                        // test ID
+    },
+#endif // TEST_CASE guard
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 35))
+    {
+        STATIC,                    // Test pattern
+        AUDIOLIB_FLOAT64,          // precision
+        1,                         // mode
+        staticRefInCase35,         // Input buffer
+        staticInitialDelayCase35,  // initial delay buffer
+        staticTargetDelayCase35,   // target delay buffer
+        staticRefOutCase35,        // Output buffer
+        1,                         // Interleave
+        8,                         // numChannels
+        50,                        // numSamples
+        8 * sizeof(double),        // stride of input buffer
+        8 * sizeof(double),        // stride of output buffer
+        256,                       // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
+        48000,                     // samplingRate
+        3.000000f,                 // smoothingTime
+        1,                         // bypassMode
+        AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
+        1,                         // number of reps.
+        12,                        // numBlocks
+        35,                        // test ID
+    },
+#endif // TEST_CASE guard
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 36))
+    {
+        STATIC,                    // Test pattern
+        AUDIOLIB_FLOAT64,          // precision
+        0,                         // mode
+        staticRefInCase36,         // Input buffer
+        staticInitialDelayCase36,  // initial delay buffer
+        staticTargetDelayCase36,   // target delay buffer
+        staticRefOutCase36,        // Output buffer
+        0,                         // Interleave
+        2,                         // numChannels
+        7,                         // numSamples
+        16 * sizeof(double),       // stride of input buffer
+        9 * sizeof(double),        // stride of output buffer
+        20,                        // maxDelaySamples (delayUnit 0)
+        0,                         // delayUnit (0: samples, 1: ms)
+        0.0f,                      // maxDelayMs (delayUnit 1)
+        48000,                     // samplingRate
+        0.200000f,                 // smoothingTime
+        1,                         // bypassMode
+        AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
+        1,                         // number of reps.
+        20,                        // numBlocks
+        36,                        // test ID
+    },
+#endif // TEST_CASE guard
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 37))
+    {
+        STATIC,                    // Test pattern
+        AUDIOLIB_FLOAT32,          // precision
+        0,                         // mode
+        staticRefInCase37,         // Input buffer
+        staticInitialDelayCase37,  // initial delay buffer
+        staticTargetDelayCase37,   // target delay buffer
+        staticRefOutCase37,        // Output buffer
+        0,                         // Interleave
+        3,                         // numChannels
+        256,                       // numSamples
+        256 * sizeof(float),       // stride of input buffer
+        256 * sizeof(float),       // stride of output buffer
+        0,                         // maxDelaySamples (delayUnit 0)
+        1,                         // delayUnit (0: samples, 1: ms)
+        10.0f,                     // maxDelayMs (delayUnit 1)
+        48000,                     // samplingRate
+        5.000000f,                 // smoothingTime
+        0,                         // bypassMode
+        AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
+        1,                         // number of reps.
+        6,                         // numBlocks
+        37,                        // test ID
+    },
+#endif // TEST_CASE guard
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 38))
+    {
+        STATIC,                    // Test pattern
+        AUDIOLIB_FLOAT32,          // precision
+        1,                         // mode
+        staticRefInCase38,         // Input buffer
+        staticInitialDelayCase38,  // initial delay buffer
+        staticTargetDelayCase38,   // target delay buffer
+        staticRefOutCase38,        // Output buffer
+        1,                         // Interleave
+        4,                         // numChannels
+        64,                        // numSamples
+        4 * sizeof(float),         // stride of input buffer
+        4 * sizeof(float),         // stride of output buffer
+        0,                         // maxDelaySamples (delayUnit 0)
+        1,                         // delayUnit (0: samples, 1: ms)
+        5.800000190734863f,        // maxDelayMs (delayUnit 1)
+        44100,                     // samplingRate
+        2.000000f,                 // smoothingTime
+        0,                         // bypassMode
+        AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
+        1,                         // number of reps.
+        10,                        // numBlocks
+        38,                        // test ID
+    },
+#endif // TEST_CASE guard
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 39))
+    {
+        STATIC,                    // Test pattern
+        AUDIOLIB_FLOAT64,          // precision
+        0,                         // mode
+        staticRefInCase39,         // Input buffer
+        staticInitialDelayCase39,  // initial delay buffer
+        staticTargetDelayCase39,   // target delay buffer
+        staticRefOutCase39,        // Output buffer
+        1,                         // Interleave
+        3,                         // numChannels
+        50,                        // numSamples
+        3 * sizeof(double),        // stride of input buffer
+        3 * sizeof(double),        // stride of output buffer
+        0,                         // maxDelaySamples (delayUnit 0)
+        1,                         // delayUnit (0: samples, 1: ms)
+        2.6666998863220215f,       // maxDelayMs (delayUnit 1)
+        48000,                     // samplingRate
+        0.500000f,                 // smoothingTime
+        0,                         // bypassMode
+        AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
+        1,                         // number of reps.
+        8,                         // numBlocks
+        39,                        // test ID
+    },
+#endif // TEST_CASE guard
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 40))
+    {
+        STATIC,                    // Test pattern
+        AUDIOLIB_FLOAT64,          // precision
+        1,                         // mode
+        staticRefInCase40,         // Input buffer
+        staticInitialDelayCase40,  // initial delay buffer
+        staticTargetDelayCase40,   // target delay buffer
+        staticRefOutCase40,        // Output buffer
+        0,                         // Interleave
+        2,                         // numChannels
+        96,                        // numSamples
+        96 * sizeof(double),       // stride of input buffer
+        96 * sizeof(double),       // stride of output buffer
+        0,                         // maxDelaySamples (delayUnit 0)
+        1,                         // delayUnit (0: samples, 1: ms)
+        4.0f,                      // maxDelayMs (delayUnit 1)
+        32000,                     // samplingRate
+        1.000000f,                 // smoothingTime
+        0,                         // bypassMode
+        AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
+        1,                         // number of reps.
+        8,                         // numBlocks
+        40,                        // test ID
+    },
+#endif // TEST_CASE guard
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 41))
+    {
+        STATIC,                    // Test pattern
+        AUDIOLIB_FLOAT32,          // precision
+        0,                         // mode
+        staticRefInCase41,         // Input buffer
+        staticInitialDelayCase41,  // initial delay buffer
+        staticTargetDelayCase41,   // target delay buffer
+        staticRefOutCase41,        // Output buffer
+        0,                         // Interleave
+        2,                         // numChannels
+        64,                        // numSamples
+        64 * sizeof(float),        // stride of input buffer
+        64 * sizeof(float),        // stride of output buffer
+        0,                         // maxDelaySamples (delayUnit 0)
+        1,                         // delayUnit (0: samples, 1: ms)
+        3.0f,                      // maxDelayMs (delayUnit 1)
+        48000,                     // samplingRate
+        1.000000f,                 // smoothingTime
+        1,                         // bypassMode
+        AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
+        1,                         // number of reps.
+        6,                         // numBlocks
+        41,                        // test ID
+    },
+#endif // TEST_CASE guard
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 42))
+    {
+        STATIC,                    // Test pattern
+        AUDIOLIB_FLOAT32,          // precision
+        0,                         // mode
+        staticRefInCase42,         // Input buffer
+        staticInitialDelayCase42,  // initial delay buffer
+        staticTargetDelayCase42,   // target delay buffer
+        staticRefOutCase42,        // Output buffer
+        0,                         // Interleave
+        3,                         // numChannels
+        128,                       // numSamples
+        128 * sizeof(float),       // stride of input buffer
+        128 * sizeof(float),       // stride of output buffer
+        0,                         // maxDelaySamples (delayUnit 0)
+        1,                         // delayUnit (0: samples, 1: ms)
+        5.0f,                      // maxDelayMs (delayUnit 1)
+        48000,                     // samplingRate
+        2.000000f,                 // smoothingTime
+        0,                         // bypassMode
+        AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
+        1,                         // number of reps.
+        8,                         // numBlocks
+        42,                        // test ID
+    },
+#endif // TEST_CASE guard
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 43))
+    {
+        STATIC,                    // Test pattern
+        AUDIOLIB_FLOAT64,          // precision
+        1,                         // mode
+        staticRefInCase43,         // Input buffer
+        staticInitialDelayCase43,  // initial delay buffer
+        staticTargetDelayCase43,   // target delay buffer
+        staticRefOutCase43,        // Output buffer
+        1,                         // Interleave
+        4,                         // numChannels
+        64,                        // numSamples
+        4 * sizeof(double),        // stride of input buffer
+        4 * sizeof(double),        // stride of output buffer
+        0,                         // maxDelaySamples (delayUnit 0)
+        1,                         // delayUnit (0: samples, 1: ms)
+        3.5f,                      // maxDelayMs (delayUnit 1)
+        44100,                     // samplingRate
+        1.000000f,                 // smoothingTime
+        0,                         // bypassMode
+        AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
+        1,                         // number of reps.
+        8,                         // numBlocks
+        43,                        // test ID
+    },
+#endif // TEST_CASE guard
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 44))
+    {
+        STATIC,                    // Test pattern
+        AUDIOLIB_FLOAT32,          // precision
+        0,                         // mode
+        staticRefInCase44,         // Input buffer
+        staticInitialDelayCase44,  // initial delay buffer
+        staticTargetDelayCase44,   // target delay buffer
+        staticRefOutCase44,        // Output buffer
+        0,                         // Interleave
+        2,                         // numChannels
+        64,                        // numSamples
+        64 * sizeof(float),        // stride of input buffer
+        64 * sizeof(float),        // stride of output buffer
+        0,                         // maxDelaySamples (delayUnit 0)
+        1,                         // delayUnit (0: samples, 1: ms)
+        1000.0f,                   // maxDelayMs (delayUnit 1)
+        48000,                     // samplingRate
+        1.000000f,                 // smoothingTime
+        0,                         // bypassMode
+        AUDIOLIB_TEST_OUTPUT_MSMC, // Output data location
+        1,                         // number of reps.
+        6,                         // numBlocks
+        44,                        // test ID
     },
 #endif // TEST_CASE guard
 

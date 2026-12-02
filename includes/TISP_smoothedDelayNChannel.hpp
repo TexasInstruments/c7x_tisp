@@ -32,15 +32,24 @@ namespace AUDIOLIB {
  *          @endcode
  *          Every channel starts at delay 0. @ref SmoothedDelayNChannelTunableParams::smoothingTime is the one-pole
  *          time constant in ms; `0` switches to the new delays at the next frame. A change set while a fade runs
- *          starts its own fade after the running one ends. Every delay must lie in [0, maxDelay].
+ *          starts its own fade after the running one ends. Every delay must lie in [0, max delay].
+ *
+ *          The delays and the max delay are given in @ref SmoothedDelayNChannelConfig::delayUnit, fixed at
+ *          construction:
+ *          | delayUnit      | Max delay field                                   | Each pDelay value |
+ *          |----------------|---------------------------------------------------|-------------------|
+ *          | `0` samples    | @ref SmoothedDelayNChannelConfig::maxDelaySamples | uint32_t          |
+ *          | `1` ms         | @ref SmoothedDelayNChannelConfig::maxDelayMs      | float             |
+ *          A ms value becomes floor(ms * samplingRate / 1000) samples; in the table below, maxDelay is the
+ *          max delay in samples.
  *
  *          Input and output share one layout (interleaved or non-interleaved) and hold at most
  *          @ref kSmoothedDelayNChannelMaxChannels channels. The delay state has one row per channel
  *          whatever the layout; with L = state @c pitchBytes / sizeof(T):
- *          | Mode          | Row length L                                       | Extra rule                         |
- *          |---------------|----------------------------------------------------|------------------------------------|
- *          | `0` linear    | L >= maxDelay + numSamples                         | none                               |
- *          | `1` circular  | power of two, L >= max(128, maxDelay + numSamples) | state pBuf aligned to pitchBytes   |
+ *          | Mode         | Row length L                                       | Extra rule              |
+ *          |--------------|----------------------------------------------------|-------------------------|
+ *          | `0` linear   | L >= maxDelay + numSamples                         | none                    |
+ *          | `1` circular | power of two, L >= max(128, maxDelay + numSamples) | pBuf aligned to pitch   |
  *
  *          The node owns the delay values (one per channel): the array passed to @ref setParams is copied, so the
  *          caller may reuse it.
@@ -68,9 +77,10 @@ namespace AUDIOLIB {
  * the delays and the cross-fade time without needing to reconstruct the node.
  */
 enum class SmoothedDelayNChannelParamId : uint16_t {
-   kDelay         = 0, /**< kDelay: uint32_t delay in samples for each channel (numChannels values) */
-   kSmoothingTime = 1, /**< kSmoothingTime: float cross-fade time constant in ms */
-   kAll           = 2  /**< kAll: all tunable params as one @ref SmoothedDelayNChannelTunableParams payload */
+   kBypass        = 0, /**< kBypass: uint32_t bypass mode; `0` applies the delay, `1` copies input to output */
+   kDelay         = 1, /**< kDelay: numChannels delays in delayUnit: uint32_t samples (`0`) or float ms (`1`) */
+   kSmoothingTime = 2, /**< kSmoothingTime: float cross-fade time constant in ms */
+   kAll           = 3  /**< kAll: all tunable params as one @ref SmoothedDelayNChannelTunableParams payload */
 };
 
 /**
@@ -78,10 +88,14 @@ enum class SmoothedDelayNChannelParamId : uint16_t {
  * @details Required; fixed for the node's lifetime.
  */
 struct SmoothedDelayNChannelConfig {
-   uint32_t maxDelay = 128U;         /*!< Longest delay any channel can take, in samples; at most
-                                          AUDIOLIB_SMOOTHEDDELAYNCHANNEL_MAX_DELAY (48000). Sizes the delay state rows. */
-   uint32_t mode         = 0U;       /*!< `0`: linear delay, `1`: circular delay. */
-   int32_t  samplingRate = 48000;    /*!< Sampling rate in Hz, used to convert smoothingTime to a coefficient. */
+   uint32_t maxDelaySamples = 128U; /*!< Longest delay any channel can take, in samples; used when delayUnit is
+                                         `0`. At most AUDIOLIB_SMOOTHEDDELAYNCHANNEL_MAX_DELAY (48000). Sizes the
+                                         delay state rows. */
+   uint32_t mode         = 0U;      /*!< `0`: linear delay, `1`: circular delay. */
+   int32_t  samplingRate = 48000;   /*!< Sampling rate in Hz; converts smoothingTime and ms delays to samples. */
+   uint32_t delayUnit    = 0U;      /*!< Unit of the max delay and every delay: `0` samples, `1` ms. */
+   float    maxDelayMs   = 0.0f;    /*!< Longest delay in ms; used when delayUnit is `1`. In samples it must not
+                                         exceed AUDIOLIB_SMOOTHEDDELAYNCHANNEL_MAX_DELAY. */
 };
 
 /**
@@ -91,9 +105,12 @@ struct SmoothedDelayNChannelConfig {
  * @tparam T : Node element type (float or double).
  */
 template <typename T> struct SmoothedDelayNChannelTunableParams {
-   uint32_t *pDelay = nullptr; /*!< Caller-owned array, one delay in samples per channel, each <= maxDelay. Copied
-                                    by the node. At construction nullptr means every delay is 0; for
-                                    getParams(kAll) it must point to numChannels writable values. */
+   uint32_t bypassMode = 0U;   /*!< `0`: apply the delay, `1`: copy input to output; the delay state is not
+                                    updated while bypassed and is cleared when bypass ends. */
+   void *pDelay = nullptr;     /*!< Caller-owned array, one delay per channel in delayUnit, each <= max delay:
+                                    uint32_t samples when delayUnit is `0`, float ms when `1`. Copied by the node.
+                                    At construction nullptr means every delay is 0; for getParams(kAll) it must
+                                    point to numChannels writable values. */
    float smoothingTime = 0.0f; /*!< Cross-fade time constant in ms; `0` applies new delays at once. */
 };
 
@@ -107,23 +124,51 @@ template <typename T> class SmoothedDelayNChannel final : public VirtualOp {
    TISP_BufDesc2D              _out;           /*!< Output buffer descriptor; @ref setAddr rebinds its pBuf */
    TISP_BufDesc2D              _state;         /*!< Delay state descriptor, one row per channel */
    void                       *_scratch;       /*!< Caller-owned scratch, at least the kernel's getScratchSize bytes */
-   SmoothedDelayNChannelConfig _config;        /*!< Construction-time parameters */
+   SmoothedDelayNChannelConfig _config;        /*!< Construction-time parameters, as the user gave them */
    size_t                      _numChannels;   /*!< Channel count: input width if interleaved, else its height */
    float                       _smoothingTime; /*!< Current cross-fade time constant in ms */
-   std::array<uint32_t, kSmoothedDelayNChannelMaxChannels> _delay; /*!< Target delay per channel; get() returns
-                                                                         this pointer, so it lives in the node */
+   uint32_t                    _bypassMode;    /*!< `0`: apply the delay, `1`: copy input to output */
+   uint32_t                    _maxDelay;      /*!< Longest delay in samples, from maxDelaySamples or maxDelayMs */
+   std::array<uint32_t, kSmoothedDelayNChannelMaxChannels> _delaySamples; /*!< Target delay per channel in samples */
+   std::array<uint32_t, kSmoothedDelayNChannelMaxChannels> _delayUser;    /*!< Delays as the caller gave them (raw
+                                                                                uint32_t or float bits); getParams
+                                                                                returns these */
 
    TISP::HandlePtr<char> _handle; /*!< Handle to low level AUDIOLIB_smoothedDelayNChannel kernel */
 
    /**
-    * @brief Checks @p pDelay against maxDelay, copies it into @ref _delay and hands the targets to the kernel.
-    * @param [in] pDelay        : numChannels delays in samples
-    * @param [in] smoothingTime : Cross-fade time constant in ms
-    * @param [in] caller        : Name used in error messages
-    * @param [in] errorCtx      : Error context
-    * @retval bool : true if the kernel accepted the parameters
+    * @brief Checks @p pDelay (numChannels values in delayUnit) and converts it to samples.
+    *
+    * @param [in]  pDelay       : Delays as uint32_t samples (delayUnit `0`) or float ms (delayUnit `1`)
+    * @param [out] pDelaySamples: numChannels delays in samples; written only for the channels that pass
+    * @param [in]  funcName     : Function name for the error report
+    * @param [in]  errorCtx     : Error context for reporting an invalid delay
+    * @retval true  : Every delay is valid and at most maxDelay.
+    * @retval false : A delay is invalid or exceeds maxDelay.
     */
-   bool applyParams(const uint32_t *pDelay, float smoothingTime, const char *caller, ErrorCtxt &errorCtx) noexcept;
+   bool validateAndConvertDelays(const void *pDelay,
+                                 uint32_t   *pDelaySamples,
+                                 const char *funcName,
+                                 ErrorCtxt  &errorCtx) noexcept;
+
+   /**
+    * @brief Hands checked tunable parameters to the kernel's set function, then keeps them.
+    *
+    * @param [in] params        : Tunable parameters to apply
+    * @param [in] pDelaySamples : numChannels delays of @p params in samples, from @ref validateAndConvertDelays
+    * @param [in] errorCtx      : Error context for reporting a kernel error
+    */
+   void applyTunableParams(const SmoothedDelayNChannelTunableParams<T> &params,
+                           uint32_t                                    *pDelaySamples,
+                           ErrorCtxt                                   &errorCtx) noexcept;
+
+   /**
+    * @brief Copies the input buffer described by @ref _in to the output buffer described by @ref _out,
+    *        row by row, honouring both row pitches.
+    * @retval None
+    * @throw None
+    */
+   void bypassCopy() noexcept;
 
  public:
    /**
@@ -231,6 +276,8 @@ template <typename T> class SmoothedDelayNChannel final : public VirtualOp {
 
    /**
     * @brief Execute the operation
+    * @details In bypass mode the input is copied to the output and the delay state is left untouched; it is
+    *          cleared when bypass is switched off.
     */
    void exec() noexcept override;
 

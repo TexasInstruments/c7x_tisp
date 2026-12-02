@@ -7,6 +7,7 @@
 #include "TISP_test.h"
 #include <TISP_ErrorCtxt.hpp>
 #include <audiolib.h>
+#include <cmath>
 #include <tisp.hpp>
 
 #include "../../../src/superNode/TISP_dmaUtils.hpp"
@@ -94,12 +95,15 @@ TISP_smoothedDelayNChannel_createSuperNodeT(const TISP_smoothedDelayNChannel_sup
    const TISP::TISP_BufDescList states  = {&stateDesc, 1U};
 
    SmoothedDelayNChannelConfig config;
-   config.maxDelay     = prm.maxDelay;
-   config.mode         = prm.mode;
-   config.samplingRate = prm.samplingRate;
+   config.maxDelaySamples = prm.maxDelaySamples;
+   config.mode            = prm.mode;
+   config.samplingRate    = prm.samplingRate;
+   config.delayUnit       = prm.delayUnit;
+   config.maxDelayMs      = prm.maxDelayMs;
 
    SmoothedDelayNChannelTunableParams<T> tunable;
-   tunable.pDelay        = static_cast<uint32_t *>(prm.staticInitialDelay);
+   tunable.bypassMode    = prm.bypassMode;
+   tunable.pDelay        = prm.staticInitialDelay;
    tunable.smoothingTime = prm.smoothingTime;
 
    auto k0 = std::make_unique<SmoothedDelayNChannel<T>>(&inputs, &outputs, &states, pScratch, scratchBytes, &config,
@@ -205,8 +209,12 @@ int TISP_smoothedDelayNChannel_superNode_d(uint32_t *pProfile, uint8_t LevelOfFe
       const size_t elemSize     = AUDIOLIB_sizeof(currPrm.dataType);
       const size_t numChannels  = currPrm.numChannels;
       const size_t blockSamples = currPrm.blockSamples;
-      const size_t maxDelay     = currPrm.maxDelay;
-      size_t       widthIn, heightIn, blockWidth, blockHeight;
+      // Same conversion as the node (floor in double): the delay state rows are sized in samples
+      const size_t maxDelay =
+          (currPrm.delayUnit == 0U)
+              ? currPrm.maxDelaySamples
+              : (size_t) std::floor(((double) currPrm.maxDelayMs * (double) currPrm.samplingRate) / 1000.0);
+      size_t widthIn, heightIn, blockWidth, blockHeight;
       if (currPrm.interleave == 1U) {
          widthIn     = numChannels;
          heightIn    = currPrm.numSamples;
@@ -319,9 +327,13 @@ int TISP_smoothedDelayNChannel_superNode_d(uint32_t *pProfile, uint8_t LevelOfFe
          pProfile[3 * tpi + 1] = (int32_t) (TI_profile_get_cycles(TI_PROFILE_KERNEL_OPT_WARM) / NUM_REPS);
          pProfile[3 * tpi + 2] = (int32_t) TI_profile_get_cycles(TI_PROFILE_KERNEL_OPT_WARMWRB);
 
-         sprintf(desc, "%s generated input | %s mode=%u interleave=%u ch=%u N=%u block=%u smoothing=%.2fms",
+         sprintf(desc,
+                 "%s generated input | %s mode=%u interleave=%u ch=%u N=%u block=%u maxDelay=%u samples "
+                 "delayUnit=%u "
+                 "smoothing=%.2fms bypass=%u",
                  testPatternString, (elemSize == sizeof(double)) ? "double" : "float", currPrm.mode, currPrm.interleave,
-                 currPrm.numChannels, currPrm.numSamples, currPrm.blockSamples, (double) currPrm.smoothingTime);
+                 currPrm.numChannels, currPrm.numSamples, currPrm.blockSamples, (uint32_t) maxDelay,
+                 currPrm.delayUnit, (double) currPrm.smoothingTime, currPrm.bypassMode);
 
          uint64_t averageWarmCycles   = pProfile[3 * tpi + 1];
          uint64_t dataSize            = heightIn * widthIn * elemSize;

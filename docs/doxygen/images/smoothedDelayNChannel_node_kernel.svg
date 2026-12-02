@@ -12,8 +12,8 @@
   <rect x="30" y="161" width="180" height="104" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
   <text x="120" y="187" text-anchor="middle" font-size="14" font-weight="700" fill="#92400e">Input x</text>
   <text x="120" y="211" text-anchor="middle" font-size="12.5" fill="#92400e">M channels × N samples</text>
-  <text x="120" y="230" text-anchor="middle" font-size="12.5" fill="#92400e">float, interleaved</text>
-  <text x="120" y="249" text-anchor="middle" font-size="12.5" fill="#92400e">or non-interleaved</text>
+  <text x="120" y="230" text-anchor="middle" font-size="12.5" fill="#92400e">float or double</text>
+  <text x="120" y="249" text-anchor="middle" font-size="12.5" fill="#92400e">(non-)interleaved</text>
   <rect x="1350" y="161" width="180" height="104" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
   <text x="1440" y="187" text-anchor="middle" font-size="14" font-weight="700" fill="#92400e">Output y</text>
   <text x="1440" y="211" text-anchor="middle" font-size="12.5" fill="#92400e">M channels × N samples</text>
@@ -36,6 +36,7 @@
   <text x="660" y="262" text-anchor="middle" font-size="14" font-weight="700" fill="#115e59">New tap</text>
   <text x="660" y="286" text-anchor="middle" font-size="12.5" fill="#115e59">x_ch[n − Dnew_ch]</text>
   <text x="660" y="305" text-anchor="middle" font-size="12.5" fill="#115e59">target delay, 0 ≤ D ≤ maxDelay</text>
+  <text x="660" y="324" text-anchor="middle" font-size="12.5" fill="#115e59">ms → floor(ms · fs / 1000) samples</text>
   <path d="M470,213 C 505,213 505,138 538,138" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
   <path d="M470,213 C 505,213 505,288 538,288" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
 
@@ -58,14 +59,16 @@
   <!-- Parameters -->
   <rect x="540" y="380" width="240" height="104" rx="10" fill="#e0e7ff" stroke="#4f46e5" stroke-width="2"/>
   <text x="660" y="406" text-anchor="middle" font-size="14" font-weight="700" fill="#3730a3">setParams</text>
-  <text x="660" y="430" text-anchor="middle" font-size="12.5" fill="#3730a3">kDelay → Dnew_ch</text>
-  <text x="660" y="449" text-anchor="middle" font-size="12.5" fill="#3730a3">kSmoothingTime → time constant (ms)</text>
+  <text x="660" y="430" text-anchor="middle" font-size="12.5" fill="#3730a3">kBypass → 1 copies input to output</text>
+  <text x="660" y="449" text-anchor="middle" font-size="12.5" fill="#3730a3">kDelay → Dnew_ch, in delayUnit</text>
+  <text x="660" y="468" text-anchor="middle" font-size="12.5" fill="#3730a3">kSmoothingTime → time constant (ms)</text>
   <line x1="660" y1="380" x2="660" y2="342" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
   <path d="M780,432 C 840,432 840,382 898,382" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
   <rect x="250" y="380" width="220" height="104" rx="10" fill="#e0e7ff" stroke="#4f46e5" stroke-width="2"/>
   <text x="360" y="406" text-anchor="middle" font-size="14" font-weight="700" fill="#3730a3">Config</text>
-  <text x="360" y="430" text-anchor="middle" font-size="12.5" fill="#3730a3">maxDelay, mode</text>
-  <text x="360" y="449" text-anchor="middle" font-size="12.5" fill="#3730a3">fs = samplingRate (Hz)</text>
+  <text x="360" y="430" text-anchor="middle" font-size="12.5" fill="#3730a3">mode, delayUnit (0: samples, 1: ms)</text>
+  <text x="360" y="449" text-anchor="middle" font-size="12.5" fill="#3730a3">maxDelaySamples or maxDelayMs</text>
+  <text x="360" y="468" text-anchor="middle" font-size="12.5" fill="#3730a3">fs = samplingRate (Hz)</text>
   <line x1="360" y1="380" x2="360" y2="267" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
 
   <text x="780" y="510" text-anchor="middle" font-size="12" fill="#64748b">smoothingTime = 0 switches to the new delays at the next frame · a change set during a fade starts after that fade ends</text>
