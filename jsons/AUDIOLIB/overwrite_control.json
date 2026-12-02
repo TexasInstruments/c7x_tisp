@@ -1,0 +1,194 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "overwrite_control",
+  "master_id": 7100,
+  "display_name": "Overwrite Control",
+  "doc_path": "",
+  "library": "audiolib",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input",
+      "supported_dtypes": [
+        "float32",
+        "int32"
+      ],
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ],
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output",
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ],
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [],
+    "config_params": [
+      {
+        "name": "Interleaved Layout",
+        "parameter_name": "is_interleaved",
+        "dtype": "int32",
+        "default": 1,
+        "enum": {
+          "0": "Planar",
+          "1": "Interleaved"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "0 = planar [channels, samples], 1 = interleaved [samples, channels]."
+        }
+      }
+    ],
+    "embedded_params": [
+      {
+        "relay_input_index": 1,
+        "name": "Overwrite Flags",
+        "parameter_name": "pOverwrite",
+        "dtype": "int32",
+        "shape_spec": "[num_channels]",
+        "default": 0,
+        "tunable": {
+          "enabled": true,
+          "param_id": 0
+        },
+        "gui": {
+          "widget": "table",
+          "tooltip": "Per-channel overwrite flag [num_channels] (int32). Non-zero replaces the channel with its constant, 0 copies the input channel."
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      },
+      {
+        "relay_input_index": 2,
+        "name": "Overwrite Values",
+        "parameter_name": "pValue",
+        "dtype": "float32",
+        "shape_spec": "[num_channels]",
+        "default": 0.0,
+        "tunable": {
+          "enabled": true,
+          "param_id": 1
+        },
+        "gui": {
+          "widget": "table",
+          "tooltip": "Per-channel constant [num_channels] (float32) written to the overwritten channels. For int32 data it is rounded to nearest (ties to even) and saturated; NaN and Inf give 0."
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      }
+    ],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "interleaved",
+    "input": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "in_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "output": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "scratch": null,
+    "persistent": null
+  },
+  "tvm": {
+    "op_name": "tisp_overwrite_control",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "AUDIOLIB.TISP_overwriteControl.overwriteControl.OverwriteControl",
+      "args": {
+        "dType": "in_dtype",
+        "numChannels": "num_channels",
+        "isInterleaved": "is_interleaved",
+        "overwrite": "pOverwrite",
+        "value": "pValue"
+      }
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::AUDIOLIB::OverwriteControl",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "tunable_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Signal Routing",
+    "shapeWidget": "square",
+    "iconWidget": "",
+    "tooltip": "Replaces selected channels with per-channel constants and copies the rest. Flags and constants are changeable at run time. float32 and int32."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_overwriteControl/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dType)",
+        "num_channels": "numChannels",
+        "num_samples": "numSamples",
+        "is_interleaved": "isInterleave",
+        "num_blocks": "numBlocks",
+        "pOverwrite": "(np.zeros(numChannels) if initFlags == 'ZERO' else np.ones(numChannels) if initFlags == 'ONE' else np.arange(numChannels) % 2 if initFlags == 'ALT' else np.where(np.arange(numChannels) % 3 == 0, -5, 0) if initFlags == 'THIRD' else rng.choice([0, 1, -7], numChannels)).astype('int32')",
+        "pValue": "(np.zeros(numChannels) if initValues == 'ZERO' else np.array([0.5, 1.5, 2.5, -0.5, -1.5, -2.5, 3.5])[np.arange(numChannels) % 7] if initValues == 'TIES' else np.array([3.0e9, -3.0e9, 1.0e10, -1.0e10, 2147483520.0, -2147483648.0])[np.arange(numChannels) % 6] if initValues == 'LARGE' else np.array([np.nan, np.inf, -np.inf, 1.5, -0.5])[np.arange(numChannels) % 5] if initValues == 'SPECIAL' else rng.uniform(-1000.0, 1000.0, numChannels)).astype('float32')"
+      }
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {},
+      "stateful": false
+    }
+  }
+}

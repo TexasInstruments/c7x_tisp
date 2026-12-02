@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="300" viewBox="0 0 900 300" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="900" height="300" fill="#ffffff"/>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#475569"/>
+    </marker>
+  </defs>
+
+  <text x="450" y="34" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">OverwriteControl: block diagram</text>
+
+  <!-- input -->
+  <rect x="30" y="152" width="150" height="56" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="105" y="177" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Input x</text>
+  <text x="105" y="196" text-anchor="middle" font-size="12" fill="#92400e">channels &#215; samples</text>
+
+  <line x1="180" y1="180" x2="404" y2="180" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="290" y="170" text-anchor="middle" font-size="13" font-style="italic" fill="#64748b">x<tspan dy="4" font-size="10">c</tspan><tspan dy="-4">[n]</tspan></text>
+
+  <!-- runtime parameters -->
+  <rect x="40" y="62" width="250" height="52" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+  <text x="165" y="84" text-anchor="middle" font-size="14" font-weight="700" fill="#14532d">setParams</text>
+  <text x="165" y="103" text-anchor="middle" font-size="12" fill="#14532d">kOverwrite &#183; kValue &#183; kAll</text>
+  <line x1="290" y1="88" x2="326" y2="88" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- per-channel switch -->
+  <rect x="330" y="58" width="240" height="60" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+  <text x="450" y="82" text-anchor="middle" font-size="14" font-weight="700" fill="#1e3a8a">per-channel flag o<tspan dy="4" font-size="10">c</tspan><tspan dy="-4"> and value v</tspan><tspan dy="4" font-size="10">c</tspan></text>
+  <text x="450" y="101" text-anchor="middle" font-size="12" fill="#1e3a8a">stored as keep / add words in the handle</text>
+  <line x1="450" y1="118" x2="450" y2="146" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- switch: out = (x AND keep) OR add -->
+  <rect x="410" y="152" width="80" height="56" rx="10" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+  <text x="450" y="176" text-anchor="middle" font-size="14" font-weight="700" fill="#4c1d95">switch</text>
+  <text x="450" y="195" text-anchor="middle" font-size="11" fill="#4c1d95">(x &amp; keep) | add</text>
+
+  <line x1="490" y1="180" x2="688" y2="180" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="590" y="170" text-anchor="middle" font-size="13" font-style="italic" fill="#64748b">same layout and size</text>
+
+  <!-- output -->
+  <rect x="690" y="152" width="180" height="56" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="780" y="177" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Output y</text>
+  <text x="780" y="196" text-anchor="middle" font-size="12" fill="#92400e">y<tspan dy="4" font-size="10">c</tspan><tspan dy="-4">[n] = v</tspan><tspan dy="4" font-size="10">c</tspan><tspan dy="-4"> if o</tspan><tspan dy="4" font-size="10">c</tspan><tspan dy="-4"> else x</tspan><tspan dy="4" font-size="10">c</tspan><tspan dy="-4">[n]</tspan></text>
+
+  <text x="450" y="250" text-anchor="middle" font-size="12" fill="#64748b">No state and no smoothing: a change made with setParams is heard from the next exec() call</text>
+  <text x="450" y="280" text-anchor="middle" font-size="13" fill="#64748b">Any channel can be replaced by its own constant; with every flag 0 the node is a plain copy</text>
+</svg>
