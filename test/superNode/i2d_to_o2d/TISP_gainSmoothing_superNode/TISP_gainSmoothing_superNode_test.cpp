@@ -76,6 +76,8 @@ TISP::SuperNode::superNodeVec *TISP_gainSmoothing_createSuperNode(void          
                                                                   uint32_t         fadeType,
                                                                   float            currentGain,
                                                                   float            targetGain,
+                                                                  uint32_t         gainUnit,
+                                                                  uint32_t         bypassMode,
                                                                   TISP::ErrorCtxt &errorCtx)
 {
    if (dataType == AUDIOLIB_FLOAT32) {
@@ -98,8 +100,9 @@ TISP::SuperNode::superNodeVec *TISP_gainSmoothing_createSuperNode(void          
 
       TISP::AUDIOLIB::GainSmoothingConfig config;
       config.samplingRate = samplingRate;
+      config.gainUnit     = gainUnit;
 
-      // The node fades to its default target gain
+      // currentGain is the node's default targetGain, in gainUnit; the target gain set below retargets it
       TISP::AUDIOLIB::GainSmoothingTunableParams<float> defaultParams;
       defaultParams.targetGain = currentGain;
       defaultParams.fadeTime   = fadeTime;
@@ -113,12 +116,20 @@ TISP::SuperNode::superNodeVec *TISP_gainSmoothing_createSuperNode(void          
          return nullptr;
       }
 
-      // The new target gain retargets the startup ramp
+      // The target gain retargets the startup fade
       k0->setParams(static_cast<uint16_t>(TISP::AUDIOLIB::GainSmoothingParamId::kTargetGain), &targetGain,
                     sizeof(targetGain), errorCtx);
 
       if (!errorCtx.isSuccess()) {
          printf("\nError setting target gain: %s\n", errorCtx.getMessage());
+         return nullptr;
+      }
+
+      k0->setParams(static_cast<uint16_t>(TISP::AUDIOLIB::GainSmoothingParamId::kBypass), &bypassMode,
+                    sizeof(bypassMode), errorCtx);
+
+      if (!errorCtx.isSuccess()) {
+         printf("\nError setting bypass mode: %s\n", errorCtx.getMessage());
          return nullptr;
       }
 
@@ -229,7 +240,7 @@ int TISP_gainSmoothing_superNode_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
          TISP::SuperNode::superNodeVec *mySuperNodeVec = TISP_gainSmoothing_createSuperNode(
              currPrm.staticIn0, pOut, pInputBlock0.get(), pOutputBlock.get(), widthIn, heightIn, inPitch, outPitch,
              blockWidth, blockHeight, currPrm.dataType, isInterleave, currPrm.samplingRate, currPrm.fadeTime,
-             currPrm.fadeType, currPrm.currentGain, currPrm.targetGain, errorCtx);
+             currPrm.fadeType, currPrm.currentGain, currPrm.targetGain, currPrm.gainUnit, currPrm.bypassMode, errorCtx);
 
          if (!errorCtx.isSuccess()) {
             printf("\nError creating supernode: %s\n", errorCtx.getMessage());
@@ -258,7 +269,8 @@ int TISP_gainSmoothing_superNode_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
             mySuperNodeVec = TISP_gainSmoothing_createSuperNode(
                 currPrm.staticIn0, pOut, pInputBlock0.get(), pOutputBlock.get(), widthIn, heightIn, inPitch, outPitch,
                 blockWidth, blockHeight, currPrm.dataType, isInterleave, currPrm.samplingRate, currPrm.fadeTime,
-                currPrm.fadeType, currPrm.currentGain, currPrm.targetGain, errorCtx);
+                currPrm.fadeType, currPrm.currentGain, currPrm.targetGain, currPrm.gainUnit, currPrm.bypassMode,
+                errorCtx);
 
             if (!errorCtx.isSuccess()) {
                printf("\nError creating supernode: %s\n", errorCtx.getMessage());
@@ -293,7 +305,7 @@ int TISP_gainSmoothing_superNode_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
          mySuperNodeVec = TISP_gainSmoothing_createSuperNode(
              currPrm.staticIn0, pOut, pInputBlock0.get(), pOutputBlock.get(), widthIn, heightIn, inPitch, outPitch,
              blockWidth, blockHeight, currPrm.dataType, isInterleave, currPrm.samplingRate, currPrm.fadeTime,
-             currPrm.fadeType, currPrm.currentGain, currPrm.targetGain, errorCtx);
+             currPrm.fadeType, currPrm.currentGain, currPrm.targetGain, currPrm.gainUnit, currPrm.bypassMode, errorCtx);
 
          if (!errorCtx.isSuccess()) {
             printf("\nError creating supernode: %s\n", errorCtx.getMessage());
@@ -314,7 +326,7 @@ int TISP_gainSmoothing_superNode_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
             if (currPrm.dataType == AUDIOLIB_FLOAT32 || currPrm.dataType == AUDIOLIB_FLOAT64) {
 
                status_ref_vs_opt = TI_compare_mem_2DDualStride_float(
-                   (void *) pOut, (void *) currPrm.staticOut, 0.001, (double) powf(2, -10), widthIn, heightIn, inPitch,
+                   (void *) pOut, (void *) currPrm.staticOut, 0.001, (double) powf(2, -10), widthIn, heightIn, outPitch,
                    widthIn * datasize, AUDIOLIB_sizeof(currPrm.dataType));
             }
          }

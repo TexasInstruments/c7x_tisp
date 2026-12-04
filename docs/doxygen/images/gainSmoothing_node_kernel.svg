@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="310" viewBox="0 0 900 310" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="900" height="310" fill="#ffffff"/>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#475569"/>
+    </marker>
+  </defs>
+
+  <text x="450" y="34" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">GainSmoothing: block diagram</text>
+
+  <!-- gain parameters: constructor defaults, then setParams -->
+  <rect x="20" y="54" width="220" height="76" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+  <text x="130" y="73" text-anchor="middle" font-size="13" font-weight="700" fill="#14532d">constructor defaults</text>
+  <text x="130" y="89" text-anchor="middle" font-size="13" font-weight="700" fill="#14532d">/ setParams</text>
+  <text x="130" y="106" text-anchor="middle" font-size="11" fill="#14532d">kTargetGain &#183; kFadeTime</text>
+  <text x="130" y="121" text-anchor="middle" font-size="11" fill="#14532d">kFadeType &#183; kAll</text>
+  <line x1="240" y1="92" x2="266" y2="92" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- unit conversion and kernel gain floor -->
+  <rect x="270" y="54" width="190" height="76" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+  <text x="365" y="74" text-anchor="middle" font-size="14" font-weight="700" fill="#4c1d95">gainUnit &#8594; linear gain</text>
+  <text x="365" y="92" text-anchor="middle" font-size="11" fill="#4c1d95">gainUnit 0 (linear): as is</text>
+  <text x="365" y="107" text-anchor="middle" font-size="11" fill="#4c1d95">gainUnit 1 (dB): 10<tspan dy="-4" font-size="9">dB/20</tspan></text>
+  <text x="365" y="122" text-anchor="middle" font-size="11" fill="#4c1d95">&#8805; 1e-6 (-120 dB floor)</text>
+  <line x1="460" y1="92" x2="486" y2="92" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- fade, one gain for every channel -->
+  <rect x="490" y="54" width="240" height="76" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+  <text x="610" y="80" text-anchor="middle" font-size="14" font-weight="700" fill="#1e3a8a">fade G[n], all channels</text>
+  <text x="610" y="99" text-anchor="middle" font-size="11" fill="#1e3a8a">symmetric (dB ramp)</text>
+  <text x="610" y="114" text-anchor="middle" font-size="11" fill="#1e3a8a">or smooth (1-pole)</text>
+  <line x1="610" y1="130" x2="610" y2="166" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- fade state carried across frames -->
+  <path d="M730,76 C786,76 786,110 736,110" fill="none" stroke="#475569" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+  <text x="830" y="88" text-anchor="middle" font-size="12" fill="#64748b">fade state carried</text>
+  <text x="830" y="104" text-anchor="middle" font-size="12" fill="#64748b">across exec() calls</text>
+
+  <!-- input -->
+  <rect x="30" y="162" width="150" height="56" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="105" y="187" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Input x</text>
+  <text x="105" y="206" text-anchor="middle" font-size="12" fill="#92400e">channels &#215; samples</text>
+
+  <line x1="180" y1="190" x2="586" y2="190" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="380" y="180" text-anchor="middle" font-size="13" font-style="italic" fill="#64748b">x<tspan dy="4" font-size="10">c</tspan><tspan dy="-4">[n]</tspan></text>
+
+  <circle cx="610" cy="190" r="22" fill="#ffffff" stroke="#475569" stroke-width="2"/>
+  <text x="610" y="198" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">&#215;</text>
+  <line x1="632" y1="190" x2="688" y2="190" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- output -->
+  <rect x="690" y="162" width="180" height="56" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="780" y="187" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Output y</text>
+  <text x="780" y="206" text-anchor="middle" font-size="12" fill="#92400e">y<tspan dy="4" font-size="10">c</tspan><tspan dy="-4">[n]</tspan> = G[n] &#183; x<tspan dy="4" font-size="10">c</tspan><tspan dy="-4">[n]</tspan></text>
+
+  <!-- bypass: node-local flag, never sent to the kernel -->
+  <path d="M105,218 L105,250 L780,250 L780,222" fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+  <text x="450" y="244" text-anchor="middle" font-size="12" fill="#64748b"><tspan font-weight="700">kBypass = 1</tspan>, selected in exec(): copy input to output directly (no smoothing)</text>
+
+  <text x="450" y="290" text-anchor="middle" font-size="13" fill="#64748b"><tspan font-weight="700" fill="#4c1d95">gainUnit support:</tspan> targetGain in linear [0, 1000] or dB [-120, 60]; the kernel always receives a linear gain</text>
+</svg>

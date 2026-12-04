@@ -73,6 +73,8 @@ def gen_testCaseParams(testParamsFile, currPrm):
     idatFile.write("%d, // fadeType (0=SYMMETRIC, 1=SMOOTH) \n" % (fadeType_map[currPrm["fadeType"]]))
     idatFile.write("%sf, // currentGain \n" % ((currPrm["currentGain"])))
     idatFile.write("%sf, // targetGain \n" % ((currPrm["targetGain"])))
+    idatFile.write("%d, // gainUnit (0=LINEAR, 1=DB) \n" % (currPrm["gainUnit"]))
+    idatFile.write("%d, // bypassMode \n" % (currPrm["bypassMode"]))
     if alignStride == "FALSE":
         # idatFile.write("%s, // strideIn0 \n" % ((strideIn0)))
         idatFile.write("%s * sizeof(%s), // strideIn0 \n" % ((inPitch, dType)))
@@ -157,6 +159,8 @@ def process_test_case(testCase):
     testCase["fadeType"] = testCase["fadeType"].upper()
     testCase["currentGain"] = float(testCase["currentGain"])
     testCase["targetGain"] = float(testCase["targetGain"])
+    testCase["gainUnit"] = int(testCase["gainUnit"])
+    testCase["bypassMode"] = int(testCase["bypassMode"])
 
     return testCase
 
@@ -186,12 +190,13 @@ def gen_test_case_header_file(testCase):
     # [minVal, maxVal] = AUDIOLIB_utils.minMaxVal(dType)
     [minVal, maxVal] = [-10, 10]
 
-    # The node fades to currentGain; the target gain set after construction retargets that ramp
+    # The node fades to currentGain; the target gain set after construction retargets that fade
     # before the first frame, so the output ramps from the kernel's starting gain to targetGain
     model = GainSmoothing(in_dtype=dType, num_samples=widthIn, num_channels=heightIn,
                           currentGain=1.0, targetGain=testCase["targetGain"],
                           samplingRate=testCase["samplingRate"], fadeTime=testCase["fadeTime"],
-                          is_interleaved=isInterleave, fadeType=testCase["fadeType"])
+                          is_interleaved=isInterleave, fadeType=testCase["fadeType"],
+                          gainUnit=testCase["gainUnit"], bypassMode=testCase["bypassMode"])
     in0 = model.generate_inputs(num_samples=widthIn, num_channels=heightIn, min_val=minVal, max_val=maxVal)
 
     if isInterleave:

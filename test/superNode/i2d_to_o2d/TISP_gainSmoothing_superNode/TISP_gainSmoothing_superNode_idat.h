@@ -30,6 +30,8 @@ typedef struct {
    uint32_t fadeType;
    float    currentGain;
    float    targetGain;
+   uint32_t gainUnit; /* 0: linear, 1: dB; applies to currentGain and targetGain */
+   uint32_t bypassMode; /* 0: apply the gain, 1: copy input to output */
    int32_t  inPitch;
    int32_t  outPitch;
    uint32_t testID;

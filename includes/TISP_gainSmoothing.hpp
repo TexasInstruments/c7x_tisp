@@ -26,7 +26,11 @@ namespace AUDIOLIB {
  *          ramps from the running gain to @c targetGain: a symmetric ramp (constant dB per sample) that reaches
  *          the target after @c fadeTime ms, or a one-pole smoother with time constant @c fadeTime ms. The
  *          running gain carries across frames and starts with a fade to the default @c targetGain.
+ *          @c bypassMode `1` copies input to output directly, without smoothing.
+ *          @c targetGain is given in @c gainUnit (linear or dB); the node converts it to linear for the kernel.
  *          Input and output share one layout (interleaved or non-interleaved).
+ *
+ * @image html gainSmoothing_node_kernel.svg "GainSmoothing node block diagram" width=900px
  **/
 
 /**
@@ -37,7 +41,7 @@ namespace AUDIOLIB {
  */
 enum class GainSmoothingParamId : uint16_t {
    kBypass     = 0, /**< kBypass: uint32_t bypass mode; `0` applies the gain, `1` copies input to output */
-   kTargetGain = 2, /**< kTargetGain: float gain the ramp moves to */
+   kTargetGain = 2, /**< kTargetGain: float gain the ramp moves to, in @ref GainSmoothingConfig::gainUnit */
    kFadeTime   = 3, /**< kFadeTime: float fade time in ms */
    kFadeType   = 4, /**< kFadeType: uint32_t fade type; `0` symmetric, `1` smooth */
    kAll        = 5  /**< kAll: all tunable params as one @ref GainSmoothingTunableParams payload */
@@ -49,7 +53,9 @@ enum class GainSmoothingParamId : uint16_t {
  * @details Fixed for the node's lifetime; required.
  */
 struct GainSmoothingConfig {
-   float samplingRate = 48000.0f; /*!< Sampling rate in Hz, used to convert fadeTime to samples. */
+   float    samplingRate = 48000.0f; /*!< Sampling rate in Hz, used to convert fadeTime to samples. */
+   uint32_t gainUnit     = 0U;       /*!< Unit of every targetGain: `0` linear, `1` dB; set at construction, cannot
+                                          change at runtime. */
 };
 
 /**
@@ -62,10 +68,12 @@ struct GainSmoothingConfig {
  */
 template <typename T> struct GainSmoothingTunableParams {
    uint32_t bypassMode = 0U;   /*!< `0`: apply the gain, `1`: copy input to output. */
-   float    targetGain = 1.0f; /*!< Linear gain the ramp moves to; must be greater than 0 for the symmetric
-                                    fade. */
+   float    targetGain = 1.0f; /*!< Gain the ramp moves to, in the config's @c gainUnit: linear [0, 1000] or
+                                    dB [-120, 60].
+                                    For both fade types, a linear gain below 1e-6 (including 0) is applied as
+                                    the -120 dB floor, so the output is attenuated by 120 dB, not muted. */
    float fadeTime = 10.0f;     /*!< Fade time in ms: the ramp duration (symmetric) or the time constant
-                                    (smooth); `0` applies the target at once. */
+                                    (smooth), range [0, 10000] ms; `0` applies the target at once. */
    uint32_t fadeType = 0U;     /*!< `0`: symmetric ramp (constant dB per sample), `1`: one-pole smoother. */
 };
 
@@ -83,7 +91,6 @@ template <typename T> class GainSmoothing final : public VirtualOp {
     * @brief Copies the input buffer described by @ref _in to the output buffer described by @ref _out,
     *        row by row, honouring both row pitches.
     *
-    * @retval None
     * @throw None
     */
    void bypassCopy() noexcept;
@@ -184,9 +191,10 @@ template <typename T> class GainSmoothing final : public VirtualOp {
     * This API fetches the current live state from the node for the specified parameter ID
     * and writes it into the provided buffer.
     *
-    * If the user provides a buffer, it populates the requested data. If the buffer is too small
-    * (or `value` is `nullptr`), it safely fails (returns `false`) but injects the exact required
-    * byte capacity into `*size`, allowing the application to re-allocate precisely.
+    * If the user provides a buffer, it populates the requested data. If the buffer is too small, it fails
+    * (returns `false`) but writes the required byte count into `*size`, so the application can re-allocate.
+    * A `nullptr` `value` also fails but writes the required byte count, so the size can be queried first.
+    * A `nullptr` `size` fails without writing anything.
     *
     * @param [in] paramId  : Parameter ID to query
     * @param [out] value    : Pointer to a buffer where parameters will be stored

@@ -17,6 +17,7 @@
 #include "TISP_gainSmoothing_cn.h"
 #include "TISP_gainSmoothing_idat.h"
 #include "common/AUDIOLIB_bufParams.h"
+#include <cmath>
 
 #if SOC == j722s
 #define L2SRAM_HEAP_SIZE (1024 * 1024) // 1 MB
@@ -73,6 +74,7 @@ std::unique_ptr<TISP::VirtualOp> TISP_gainSmoothing_createNode(void            *
                                                                float            fadeTime,
                                                                uint32_t         fadeType,
                                                                float            currentGain,
+                                                               uint32_t         gainUnit,
                                                                TISP::ErrorCtxt &errorCtx)
 {
    const TISP::TISP_BufDesc2D inDesc  = {pIn, TISP::ElementDType<T>::value, widthIn, heightIn, strideIn, isInterleave};
@@ -84,8 +86,9 @@ std::unique_ptr<TISP::VirtualOp> TISP_gainSmoothing_createNode(void            *
 
    TISP::AUDIOLIB::GainSmoothingConfig config;
    config.samplingRate = samplingRate;
+   config.gainUnit     = gainUnit;
 
-   // The node fades to its default target gain
+   // currentGain is the node's default targetGain, in gainUnit; the target gain set after construction retargets it
    TISP::AUDIOLIB::GainSmoothingTunableParams<T> defaultParams;
    defaultParams.targetGain = currentGain;
    defaultParams.fadeTime   = fadeTime;
@@ -106,12 +109,13 @@ std::unique_ptr<TISP::VirtualOp> TISP_gainSmoothing_createKernelObject(void     
                                                                        float            fadeTime,
                                                                        uint32_t         fadeType,
                                                                        float            currentGain,
+                                                                       uint32_t         gainUnit,
                                                                        uint32_t         dataType,
                                                                        TISP::ErrorCtxt &errorCtx)
 {
    if (dataType == AUDIOLIB_FLOAT32) {
       return TISP_gainSmoothing_createNode<float>(pIn, pOut, widthIn, heightIn, strideIn, strideOut, isInterleave,
-                                                  samplingRate, fadeTime, fadeType, currentGain, errorCtx);
+                                                  samplingRate, fadeTime, fadeType, currentGain, gainUnit, errorCtx);
    }
    else {
       errorCtx.setInvalidParameterError("TISP_gainSmoothing_createKernelObject",
@@ -176,6 +180,7 @@ int TISP_gainSmoothing_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
          uint32_t fadeType     = currPrm.fadeType;
          float    currentGain  = currPrm.currentGain;
          float    targetGain   = currPrm.targetGain;
+         uint32_t gainUnit     = currPrm.gainUnit;
          if (isInterleave == 1) {
             widthIn  = currPrm.heightIn;
             heightIn = currPrm.widthIn;
@@ -210,15 +215,15 @@ int TISP_gainSmoothing_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
 
             TISP::ErrorCtxt errorCtx;
             auto            k0 = TISP_gainSmoothing_createKernelObject(
-                           pIn.get(), pOut.get(), widthIn, heightIn, strideIn, strideOut, static_cast<uint8_t>(isInterleave),
-                           samplingRate, fadeTime, fadeType, currentGain, currPrm.dataType, errorCtx);
+                pIn.get(), pOut.get(), widthIn, heightIn, strideIn, strideOut, static_cast<uint8_t>(isInterleave),
+                samplingRate, fadeTime, fadeType, currentGain, gainUnit, currPrm.dataType, errorCtx);
 
             if (!errorCtx.isSuccess()) {
                printf("\nError creating kernel: %s\n", errorCtx.getMessage());
                return -1;
             }
 
-            // The new target gain retargets the startup ramp
+            // The target gain retargets the startup fade
             k0->setParams(static_cast<uint16_t>(TISP::AUDIOLIB::GainSmoothingParamId::kTargetGain), &targetGain,
                           sizeof(targetGain), errorCtx);
 
@@ -308,8 +313,14 @@ int TISP_gainSmoothing_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
 
             // Same starting gain as the kernel's init
             *getCurrentGain() = 1.0f;
-            AUDIOLIB_gainSmoothing_cn_set(currentGain, fadeTime, fadeType, samplingRate);
-            AUDIOLIB_gainSmoothing_cn_set(targetGain, fadeTime, fadeType, samplingRate);
+            // The natural C reference takes linear gain only (currentGain and targetGain are in gainUnit),
+            // floored at -120 dB like the node
+            const float currentGainLin =
+                fmaxf((gainUnit != 0U) ? powf(10.0f, currentGain / 20.0f) : currentGain, 1.0e-6f);
+            AUDIOLIB_gainSmoothing_cn_set(currentGainLin, fadeTime, fadeType, samplingRate);
+
+            const float targetGainLin = fmaxf((gainUnit != 0U) ? powf(10.0f, targetGain / 20.0f) : targetGain, 1.0e-6f);
+            AUDIOLIB_gainSmoothing_cn_set(targetGainLin, fadeTime, fadeType, samplingRate);
             for (size_t n = 0; n < numBlocks; n++) {
                if (bypassMode != 0U) {
                   // bypass copies the input to the output, leaving the gain unapplied
@@ -387,7 +398,7 @@ int TISP_gainSmoothing_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
          } // end of memory allocation successful?
 
       } // end repetitions
-   }    // end idat test cases
+   } // end idat test cases
 
    /* Close results CSV */
    fclose(fpOutputCSV);

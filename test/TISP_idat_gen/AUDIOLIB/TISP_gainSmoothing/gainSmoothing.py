@@ -7,6 +7,16 @@ import numpy as np
 # CSV / C type names -> numpy dtype names
 _NP_DTYPE = {"float": "float32", "double": "float64"}
 _FADE_TYPES = {0: "SYMMETRIC", 1: "SMOOTH"}
+# The node sends at least -120 dB to the kernel: a symmetric ramp cannot reach or start from 0
+GAIN_FLOOR = np.float32(1.0e-6)
+
+
+def gain_to_linear(gain, gain_unit=0):
+    """Node gain in its unit (0 linear, 1 dB) -> linear float32, as the node's powf(10, dB / 20)."""
+    f32 = np.float32
+    if int(gain_unit) == 1:
+        return f32(np.power(f32(10.0), f32(gain) / f32(20.0)))
+    return f32(gain)
 
 
 def _fade_type(value):
@@ -38,6 +48,7 @@ class GainSmoothing:
         fadeType="SYMMETRIC",
         currentGain=1.0,
         bypassMode=0,
+        gainUnit=0,
         **_,
     ):
         self.dtype = np.dtype(_NP_DTYPE.get(str(in_dtype), str(in_dtype))).type
@@ -48,9 +59,12 @@ class GainSmoothing:
         self.fade_type = _fade_type(fadeType)
         self.fade_time = float(fadeTime)
         self.sampling_rate = float(samplingRate)
-        self.target = self.dtype(float(targetGain))
+        self.target = self.dtype(max(gain_to_linear(targetGain, gainUnit), GAIN_FLOOR))
 
         dtype = self.dtype
+        # currentGain here is the kernel's starting running gain, linear (the kernel init value 1.0). It is not the
+        # CSV currentGain: that is the node's default targetGain in gainUnit, replaced before the first frame
+        # by targetGain, so it never reaches the output
         self.gain = dtype(float(currentGain))   # running gain: the last gain applied
         self.last = self.gain                    # last sample of the previous frame (SMOOTH)
         self.frame = 0
