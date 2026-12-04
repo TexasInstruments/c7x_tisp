@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="440" viewBox="0 0 1240 440" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="1240" height="440" fill="#ffffff"/>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#475569"/>
+    </marker>
+  </defs>
+
+  <text x="620" y="34" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">Delay: block diagram</text>
+
+  <!-- ===== Audio path ===== -->
+  <rect x="30" y="66" width="140" height="56" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="100" y="91" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Input x</text>
+  <text x="100" y="110" text-anchor="middle" font-size="12" fill="#92400e">M &#215; N</text>
+
+  <line x1="170" y1="94" x2="418" y2="94" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <rect x="420" y="66" width="400" height="56" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+  <text x="620" y="91" text-anchor="middle" font-size="15" font-weight="700" fill="#115e59">Per-channel delay: y[n] = x[n &#8722; D]</text>
+  <text x="620" y="110" text-anchor="middle" font-size="12.5" fill="#134e4a">samples older than the block come from the delay line, the first D are zeros</text>
+
+  <line x1="820" y1="94" x2="1068" y2="94" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="1070" y="66" width="140" height="56" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="1140" y="91" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Output y</text>
+  <text x="1140" y="110" text-anchor="middle" font-size="12" fill="#92400e">M &#215; N</text>
+
+  <!-- ===== Delay line ===== -->
+  <text x="296" y="196" font-size="13" font-weight="700" fill="#64748b">state, carried between blocks</text>
+  <line x1="190" y1="203" x2="1050" y2="203" stroke="#cbd5e1" stroke-width="1"/>
+
+  <!-- delay line -->
+  <rect x="420" y="220" width="400" height="96" rx="10" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+  <text x="620" y="248" text-anchor="middle" font-size="15" font-weight="700" fill="#075985">Delay line</text>
+  <text x="620" y="272" text-anchor="middle" font-size="12.5" fill="#0c4a6e">one row of history per channel</text>
+  <text x="620" y="290" text-anchor="middle" font-size="12.5" fill="#0c4a6e">updated with the newest input every block</text>
+  <text x="620" y="340" text-anchor="middle" font-size="12" fill="#64748b">delaySize</text>
+
+  <!-- input into delay line -->
+  <circle cx="300" cy="94" r="4" fill="#475569"/>
+  <line x1="300" y1="94" x2="300" y2="268" stroke="#475569" stroke-width="2"/>
+  <line x1="300" y1="268" x2="418" y2="268" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="308" y="250" font-size="12" fill="#64748b">write x</text>
+
+  <!-- delay line into delay stage -->
+  <line x1="620" y1="220" x2="620" y2="124" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="628" y="176" font-size="12" fill="#64748b">read history</text>
+
+  <!-- ===== Modes ===== -->
+  <rect x="860" y="220" width="350" height="96" rx="10" fill="#f3e8ff" stroke="#9333ea" stroke-width="2"/>
+  <text x="1035" y="248" text-anchor="middle" font-size="15" font-weight="700" fill="#6b21a8">Configuration</text>
+  <text x="1035" y="272" text-anchor="middle" font-size="12.5" fill="#3b0764">mode 0: linear delay, mode 1: circular delay</text>
+  <text x="1035" y="290" text-anchor="middle" font-size="12.5" fill="#3b0764">delayMode 0: delaySize in samples</text>
+  <text x="1035" y="307" text-anchor="middle" font-size="12.5" fill="#3b0764">delayMode 1: in frames (D = delaySize &#215; N)</text>
+
+  <line x1="860" y1="268" x2="822" y2="268" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- note -->
+  <text x="620" y="398" text-anchor="middle" font-size="12" fill="#64748b">Interleaved or non-interleaved data (input and output must match). The delay line carries over between blocks;</text>
+  <text x="620" y="416" text-anchor="middle" font-size="12" fill="#64748b">the node has no runtime tunable parameters.</text>
+</svg>

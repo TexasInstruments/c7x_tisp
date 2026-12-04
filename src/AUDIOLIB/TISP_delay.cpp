@@ -15,136 +15,112 @@ namespace AUDIOLIB {
 //! [TISP::Delay constructor]
 
 template <typename T>
-Delay<T>::Delay(T         *pX,
-                T         *pD,
-                T         *pS,
-                T         *pY,
-                size_t     width,
-                size_t     height,
-                size_t     widthD,
-                size_t     heightD,
-                size_t     inPitchBytes,
-                size_t     delayPitchBytes,
-                size_t     outPitchBytes,
-                size_t     interleave,
-                size_t     mode,
-                size_t     delaySize,
-                ErrorCtxt &errorCtx)
-    : _pX(pX), _pD(pD), _pS(pS), _pY(pY), _widthD(0), _heightD(0), _delayPitchBytes(0), _mode(0)
+Delay<T>::Delay(const TISP_BufDescList      *pInputs,
+                const TISP_BufDescList      *pOutputs,
+                const TISP_BufDescList      *pStates,
+                void                        *pScratch,
+                size_t                       scratchBytes,
+                const DelayConfig           *pConfig,
+                const char                  *nodeName,
+                uint32_t                     nodeId,
+                ErrorCtxt                   &errorCtx)
+    : _in{}, _out{}, _state{}, _scratch(static_cast<T *>(pScratch)), _mode(0U), _delayMode(0U)
 {
+   _nodeInfo.setName(nodeName);
+   _nodeInfo.nodeId = nodeId;
 
-   // Initialize _params with the node parameters
-   (void) snprintf(_nodeInfo.params.data(), _nodeInfo.params.size(), "width=%zu,height=%zu", width, height);
-
-   // Input validation checks
-   if (pX == nullptr) {
-      errorCtx.setNullPointerError("Delay constructor", "input pointer pX is null");
+   if (pConfig == nullptr) {
+      errorCtx.setNullPointerError("Delay constructor", "config pointer pConfig is null");
    }
-   if (pD == nullptr) {
-      errorCtx.setNullPointerError("Delay constructor", "delay pointer pD is null");
+   else if (pScratch == nullptr) {
+      errorCtx.setNullPointerError("Delay constructor", "scratch memory pointer pScratch is null");
    }
-   if (pS == nullptr) {
-      errorCtx.setNullPointerError("Delay constructor", "scratch memory pointer pS is null");
-   }
-   if (pY == nullptr) {
-      errorCtx.setNullPointerError("Delay constructor", "output pointer pY is null");
-   }
-   if (width == 0) {
-      errorCtx.setInvalidParameterError("Delay constructor", "width must be greater than zero");
-   }
-   if (height == 0) {
-      errorCtx.setInvalidParameterError("Delay constructor", "height must be greater than zero");
-   }
-   if (widthD == 0) {
-      errorCtx.setInvalidParameterError("Delay constructor", "widthD must be greater than zero");
-   }
-   if (heightD == 0) {
-      errorCtx.setInvalidParameterError("Delay constructor", "heightD must be greater than zero");
-   }
-   if (interleave > 1) {
-      errorCtx.setInvalidParameterError("Delay constructor", "interleave must be either zero or one");
-   }
-   if (mode > 1) {
+   else if (pConfig->mode > 1U) {
       errorCtx.setInvalidParameterError("Delay constructor", "mode must be either zero or one");
    }
+   else if (pConfig->delayMode > 1U) {
+      errorCtx.setInvalidParameterError("Delay constructor", "delayMode must be either zero or one");
+   }
+   else {
+      /* Nothing to do here */
+   }
 
-   // Only proceed with initialization if all validation checks passed
+   size_t frameSamples  = 0U;
+   size_t delaySamples = 0U; // delay in samples, whatever the delayMode
+
+   // Buffer checks (skipped once an error is set): one input, one output, and one delay line
+   if (TISP_checkBufDescList<T>(pInputs, 1U, 1U, "Delay constructor (inputs)", errorCtx) &&
+       TISP_checkBufDescList<T>(pOutputs, 1U, 1U, "Delay constructor (outputs)", errorCtx) &&
+       TISP_checkBufDescList<T>(pStates, 1U, 1U, "Delay constructor (states)", errorCtx)) {
+      _in    = pInputs->pDesc[0];
+      _out   = pOutputs->pDesc[0];
+      _state = pStates->pDesc[0];
+
+      // Samples per channel in one frame; channels are columns when interleaved, rows otherwise
+      frameSamples = (_in.isInterleave == 1U) ? _in.height : _in.width;
+
+      // Delay line must hold the delay (linear, mode 0) or the delay + one frame (circular, mode 1), in samples
+      delaySamples = (pConfig->delayMode == 1U) ? (pConfig->delaySize * frameSamples) : pConfig->delaySize;
+      const size_t minWidthD =
+          (pConfig->mode == 1U) ? (delaySamples + frameSamples) : delaySamples;
+
+      if (_in.isInterleave != _out.isInterleave) {
+         errorCtx.setInvalidParameterError("Delay constructor", "input and output interleave must match");
+      }
+      else if ((_in.width != _out.width) || (_in.height != _out.height)) {
+         errorCtx.setInvalidParameterError("Delay constructor", "input and output dimensions must match");
+      }
+      else if (scratchBytes < (_in.width * _in.height * sizeof(T))) {
+         errorCtx.setInvalidParameterError("Delay constructor", "scratchBytes is smaller than channels x samples");
+      }
+      else if (_state.width < minWidthD) {
+         errorCtx.setInvalidParameterError("Delay constructor", "delay state width is smaller than the delay requires");
+      }
+      else {
+         /* Nothing to do here */
+      }
+   }
+
    if (errorCtx.isSuccess()) {
-      _width           = width;
-      _height          = height;
-      _widthD          = widthD;
-      _heightD         = heightD;
-      _inPitchBytes    = inPitchBytes;
-      _outPitchBytes   = outPitchBytes;
-      _delayPitchBytes = delayPitchBytes;
-      _interleave      = interleave;
-      _mode            = mode;
+      _mode      = pConfig->mode;
+      _delayMode = pConfig->delayMode;
 
-      // Initialize bufParams with node input and output buffer parameters. The delay (pD)
-      // and scratch (pS) buffers are internal/owned state, not exposed via getInputAddr(),
-      // so only the primary data buffer pX/pY is represented here.
-      _nodeInfo.bufParams.inputDataType     = ElementDType<T>::value;
-      _nodeInfo.bufParams.isInputInterleave = interleave;
-      _nodeInfo.bufParams.widthIn[0]        = width;
-      _nodeInfo.bufParams.heightIn[0]       = height;
-      _nodeInfo.bufParams.inPitchBytes[0]   = inPitchBytes;
-
-      _nodeInfo.bufParams.outputDataType     = ElementDType<T>::value;
-      _nodeInfo.bufParams.isOutputInterleave = interleave;
-      _nodeInfo.bufParams.widthOut[0]        = width;
-      _nodeInfo.bufParams.heightOut[0]       = height;
-      _nodeInfo.bufParams.outPitchBytes[0]   = outPitchBytes;
-      /***********************************************************************/
-      /* Initialize data structures required by AUDIOLIB_Delay from AUDIOLIB */
-      /***********************************************************************/
+      // Initialize _params and bufParams with the node parameters. The delay line and scratch are owned state,
+      // not exposed via getInputAddr(), so only the primary data buffers are represented here.
+      (void) snprintf(_nodeInfo.params.data(), _nodeInfo.params.size(), "width=%zu,height=%zu,delaySize=%zu", _in.width,
+                      _in.height, pConfig->delaySize);
+      TISP_setNodeBufParams(&_nodeInfo.bufParams, pInputs, pOutputs);
 
       AUDIOLIB_delay_InitArgs kerInitArgs;
       kerInitArgs.funcStyle  = AUDIOLIB_FUNCTION_OPTIMIZED;
-      kerInitArgs.interleave = interleave;
-      kerInitArgs.mode       = mode;
-      kerInitArgs.delaySize  = delaySize;
+      kerInitArgs.interleave = _in.isInterleave;
+      kerInitArgs.mode       = _mode;
+      kerInitArgs.delaySize  = delaySamples;
 
       _handle = make_unique_handle<char>(AUDIOLIB_delay_getHandleSize(&kerInitArgs));
 
       if (!_handle) {
          errorCtx.setMemoryError("Delay constructor", "failed to allocate delay handle");
       }
+      else {
+         AUDIOLIB_bufParams2D_t bufParamsIn    = TISP_toAudiolibBufParams2D<T>(_in);
+         AUDIOLIB_bufParams2D_t bufParamsDelay = TISP_toAudiolibBufParams2D<T>(_state);
+         AUDIOLIB_bufParams2D_t bufParamsOut   = TISP_toAudiolibBufParams2D<T>(_out);
 
-      if (errorCtx.isSuccess()) {
-         AUDIOLIB_bufParams2D_t bufParamsIn;
-         AUDIOLIB_bufParams2D_t bufParamsOut;
-         AUDIOLIB_bufParams2D_t bufParamsDelay;
-
-         bufParamsIn.data_type = AUDIOLIB_element_dType<T>::value;
-         bufParamsIn.dim_x     = static_cast<uint32_t>(width);
-         bufParamsIn.dim_y     = static_cast<uint32_t>(height);
-         bufParamsIn.stride_y  = static_cast<int32_t>(inPitchBytes);
-
-         bufParamsDelay.data_type = AUDIOLIB_element_dType<T>::value;
-         bufParamsDelay.dim_x     = static_cast<uint32_t>(widthD);
-         bufParamsDelay.dim_y     = static_cast<uint32_t>(heightD);
-         bufParamsDelay.stride_y  = static_cast<int32_t>(delayPitchBytes);
-
-         bufParamsOut.data_type = AUDIOLIB_element_dType<T>::value;
-         bufParamsOut.dim_x     = static_cast<uint32_t>(width);
-         bufParamsOut.dim_y     = static_cast<uint32_t>(height);
-         bufParamsOut.stride_y  = static_cast<int32_t>(outPitchBytes);
          /******************************************************************************/
          /* Validate parameters before init                                            */
          /******************************************************************************/
 
-         AUDIOLIB_STATUS checkRet =
+         AUDIOLIB_STATUS status =
              AUDIOLIB_delay_init_checkParams(_handle.get(), &bufParamsIn, &bufParamsDelay, &bufParamsOut, &kerInitArgs);
-         errorCtx.remapXLIBError(checkRet, "AUDIOLIB_delay_init_checkParams");
+
          /******************************************************************************/
          /* Call init function from AUDIOLIB to for delay to set SE/SA params             */
          /******************************************************************************/
 
-         if (errorCtx.isSuccess()) {
-            AUDIOLIB_STATUS initRet =
-                AUDIOLIB_delay_init(_handle.get(), &bufParamsIn, &bufParamsDelay, &bufParamsOut, &kerInitArgs);
-            errorCtx.remapXLIBError(initRet, "AUDIOLIB_delay_init");
-            if (errorCtx.isSuccess()) {
+         if (errorCtx.remapXLIBError(status, "AUDIOLIB_delay_init_checkParams")) {
+            status = AUDIOLIB_delay_init(_handle.get(), &bufParamsIn, &bufParamsDelay, &bufParamsOut, &kerInitArgs);
+            if (errorCtx.remapXLIBError(status, "AUDIOLIB_delay_init")) {
                cleanInternalBuffers();
             }
          }
@@ -154,12 +130,12 @@ Delay<T>::Delay(T         *pX,
 
 template <typename T> void *Delay<T>::getInputAddr(size_t index) const noexcept
 {
-   return (index == 0) ? static_cast<void *>(_pX) : nullptr;
+   return (index == 0) ? _in.pBuf : nullptr;
 }
 
 template <typename T> void *Delay<T>::getOutputAddr(size_t index) const noexcept
 {
-   return (index == 0) ? static_cast<void *>(_pY) : nullptr;
+   return (index == 0) ? _out.pBuf : nullptr;
 }
 
 template <typename T> size_t Delay<T>::getNumInputs() const noexcept { return 1; }
@@ -170,77 +146,41 @@ template <typename T> size_t Delay<T>::getNumOutputs() const noexcept { return 1
 template <typename T> void Delay<T>::setAddr(SetAddr_t &addr, SetAddrMode_t mode) noexcept
 {
    if (mode == kAddrModeIn) {
-      _pX = static_cast<T *>(addr.src[0]);
+      _in.pBuf = addr.src[0];
    }
    if (mode == kAddrModeOut) {
-      _pY = static_cast<T *>(addr.dst[0]);
+      _out.pBuf = addr.dst[0];
    }
 
    if (mode == kAddrModeInOut) {
-      _pX = static_cast<T *>(addr.src[0]);
-      _pY = static_cast<T *>(addr.dst[0]);
+      _in.pBuf  = addr.src[0];
+      _out.pBuf = addr.dst[0];
    }
 }
 
-template <typename T> void Delay<T>::exec() noexcept { AUDIOLIB_delay_exec(_handle.get(), _pX, _pD, _pY, _pS); }
+template <typename T> void Delay<T>::exec() noexcept
+{
+   AUDIOLIB_delay_exec(_handle.get(), _in.pBuf, _state.pBuf, _out.pBuf, _scratch);
+}
 
 template <typename T> void Delay<T>::cleanInternalBuffers() noexcept
 {
-   if (_pD != nullptr && _heightD > 0) {
-      if (_mode == 0) {
-         /* Linear delay: the kernel only ever indexes the first _widthD (== delaySize) elements of a
-          * row, so the remainder of the row up to _delayPitchBytes is padding it never touches.
-          * Clear row by row and leave the padding alone. */
-         for (size_t row = 0; row < _heightD; row++) {
-            uint8_t *pRow = reinterpret_cast<uint8_t *>(_pD) + (row * _delayPitchBytes); // NOLINT(MISRA.PTR.ARITH)
-            std::memset(pRow, 0, _widthD * sizeof(T));
+   if (_state.pBuf != nullptr && _state.height > 0) {
+      if (_mode == 0U) {
+         /* Linear delay: the kernel only ever indexes the first _state.width elements of a
+          * row, so the remainder of the row up to the state pitch is padding it never touches. */
+         for (size_t row = 0; row < _state.height; row++) {
+            uint8_t *pRow = static_cast<uint8_t *>(_state.pBuf) + (row * _state.pitchBytes); // NOLINT(MISRA.PTR.ARITH)
+            std::memset(pRow, 0, _state.width * sizeof(T));
          }
       }
       else {
          /* Circular delay: AUDIOLIB_delay_init derives delayBuffSize from stride_y, so readIdx and
-          * writeIdx wrap over the whole _delayPitchBytes-wide row. The entire row is live circular
-          * buffer - clearing only _widthD would leave stale samples that readIdx walks into. */
-         std::memset(_pD, 0, _heightD * _delayPitchBytes);
+          * writeIdx wrap over the whole state pitch. The entire row is live circular buffer - clearing
+          * only the state width would leave stale samples that readIdx walks into. */
+         std::memset(_state.pBuf, 0, _state.height * _state.pitchBytes);
       }
    }
-}
-
-template <typename T>
-Delay<T>::Delay(T          *pX,
-                T          *pD,
-                T          *pS,
-                T          *pY,
-                size_t      width,
-                size_t      height,
-                size_t      widthD,
-                size_t      heightD,
-                size_t      inPitchBytes,
-                size_t      delayPitchBytes,
-                size_t      outPitchBytes,
-                size_t      interleave,
-                size_t      mode,
-                size_t      delaySize,
-                const char *nodeName,
-                uint32_t    nodeId,
-                ErrorCtxt  &errorCtx)
-    : Delay(pX,
-            pD,
-            pS,
-            pY,
-            width,
-            height,
-            widthD,
-            heightD,
-            inPitchBytes,
-            delayPitchBytes,
-            outPitchBytes,
-            interleave,
-            mode,
-            delaySize,
-            errorCtx)
-{
-   _nodeInfo.setName(nodeName);
-   _nodeInfo.nodeId = nodeId;
 }
 
 template class Delay<float>;

@@ -53,6 +53,59 @@ __attribute__((section(".ddrData"), aligned(64))) int8_t  ddrBuffer[2048 * 1024]
 
 int16_t volatile volatileSum = 0; // use volatile to keep compiler from removing this operation
 
+template <typename T>
+static std::unique_ptr<TISP::VirtualOp> TISP_delay_createNode(void            *pIn,
+                                                              void            *pDelay,
+                                                              void            *pScratch,
+                                                              void            *pOut,
+                                                              int32_t          widthIn,
+                                                              int32_t          heightIn,
+                                                              int32_t          widthD,
+                                                              int32_t          heightD,
+                                                              int32_t          strideIn,
+                                                              int32_t          strideDelay,
+                                                              int32_t          strideOut,
+                                                              int32_t          interleave,
+                                                              int32_t          mode,
+                                                              int32_t          delayMode,
+                                                              int32_t          delaySize,
+                                                              TISP::ErrorCtxt &errorCtx)
+{
+   const TISP::TISP_BufDesc2D inDesc  = {pIn,
+                                         TISP::ElementDType<T>::value,
+                                         static_cast<size_t>(widthIn),
+                                         static_cast<size_t>(heightIn),
+                                         static_cast<size_t>(strideIn),
+                                         static_cast<uint8_t>(interleave)};
+   const TISP::TISP_BufDesc2D outDesc = {pOut,
+                                         TISP::ElementDType<T>::value,
+                                         static_cast<size_t>(widthIn),
+                                         static_cast<size_t>(heightIn),
+                                         static_cast<size_t>(strideOut),
+                                         static_cast<uint8_t>(interleave)};
+   // The delay line always holds one row per channel, whatever the data layout
+   const TISP::TISP_BufDesc2D stateDesc = {pDelay,
+                                           TISP::ElementDType<T>::value,
+                                           static_cast<size_t>(widthD),
+                                           static_cast<size_t>(heightD),
+                                           static_cast<size_t>(strideDelay),
+                                           0U};
+
+   const TISP::TISP_BufDescList inputs  = {&inDesc, 1U};
+   const TISP::TISP_BufDescList outputs = {&outDesc, 1U};
+   const TISP::TISP_BufDescList states  = {&stateDesc, 1U};
+
+   TISP::AUDIOLIB::DelayConfig config;
+   config.mode      = static_cast<uint32_t>(mode);
+   config.delayMode = static_cast<uint32_t>(delayMode);
+   config.delaySize = static_cast<size_t>(delaySize);
+
+   const size_t scratchBytes = static_cast<size_t>(widthIn) * static_cast<size_t>(heightIn) * sizeof(T);
+
+   return std::make_unique<TISP::AUDIOLIB::Delay<T>>(&inputs, &outputs, &states, pScratch, scratchBytes, &config,
+                                                     "Delay", 0, errorCtx);
+}
+
 std::unique_ptr<TISP::VirtualOp> TISP_delay_createKernelObject(void            *pIn,
                                                                void            *pDelay,
                                                                void            *pScratch,
@@ -66,19 +119,20 @@ std::unique_ptr<TISP::VirtualOp> TISP_delay_createKernelObject(void            *
                                                                int32_t          strideOut,
                                                                int32_t          interleave,
                                                                int32_t          mode,
+                                                               int32_t          delayMode,
                                                                int32_t          delaySize,
-                                                               uint32_t         dataType,
+                                                                uint32_t         dataType,
                                                                TISP::ErrorCtxt &errorCtx)
 {
    if (dataType == AUDIOLIB_FLOAT32) {
-      return std::make_unique<TISP::AUDIOLIB::Delay<float>>(
-          (float *) pIn, (float *) pDelay, (float *) pScratch, (float *) pOut, widthIn, heightIn, widthD, heightD,
-          strideIn, strideDelay, strideOut, interleave, mode, delaySize, errorCtx);
+      return TISP_delay_createNode<float>(pIn, pDelay, pScratch, pOut, widthIn, heightIn, widthD, heightD, strideIn,
+                                          strideDelay, strideOut, interleave, mode, delayMode, delaySize,
+                                          errorCtx);
    }
    else if (dataType == AUDIOLIB_FLOAT64) {
-      return std::make_unique<TISP::AUDIOLIB::Delay<double>>(
-          (double *) pIn, (double *) pDelay, (double *) pScratch, (double *) pOut, widthIn, heightIn, widthD, heightD,
-          strideIn, strideDelay, strideOut, interleave, mode, delaySize, errorCtx);
+      return TISP_delay_createNode<double>(pIn, pDelay, pScratch, pOut, widthIn, heightIn, widthD, heightD, strideIn,
+                                           strideDelay, strideOut, interleave, mode, delayMode, delaySize,
+                                           errorCtx);
    }
    else {
       errorCtx.setInvalidParameterError("TISP_delay_createKernelObject", "unsupported data type for Delay kernel");
@@ -132,18 +186,24 @@ int TISP_delay_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
           * if a comparison was done or not                                   */
          int32_t comparisonDone = 0;
 
-         currentTestFail   = 0;
-         size_t dataSize   = AUDIOLIB_sizeof(currPrm.dataType);
-         size_t strideIn   = currPrm.strideInElements;
-         size_t strideOut  = currPrm.strideOutElements;
-         size_t interleave = currPrm.interleave;
-         size_t mode       = currPrm.mode;
-         size_t delaySize  = currPrm.delaySize;
-         size_t numBlocks  = currPrm.numBlocks;
-         size_t widthIn    = currPrm.widthIn;
-         size_t heightIn   = currPrm.heightIn;
-         size_t widthCn    = currPrm.widthIn;
-         size_t heightCn   = currPrm.heightIn;
+         currentTestFail            = 0;
+         size_t       dataSize      = AUDIOLIB_sizeof(currPrm.dataType);
+         size_t       strideIn      = currPrm.strideInElements;
+         size_t       strideOut     = currPrm.strideOutElements;
+         size_t       interleave    = currPrm.interleave;
+         size_t       mode          = currPrm.mode;
+         size_t       delayMode     = currPrm.delayMode;
+         size_t       delaySize     = currPrm.delaySize; // frames when delayMode == 1
+         const size_t nodeDelaySize = delaySize;
+         if (delayMode == 1) {
+            // blockDelay: delay of delaySize * numSamples, linear or circular per mode
+            delaySize = delaySize * currPrm.widthIn;
+         }
+         size_t numBlocks = currPrm.numBlocks;
+         size_t widthIn   = currPrm.widthIn;
+         size_t heightIn  = currPrm.heightIn;
+         size_t widthCn   = currPrm.widthIn;
+         size_t heightCn  = currPrm.heightIn;
          size_t strideDelay, widthD, heightD;
          if (interleave == 0) {
             widthIn  = currPrm.widthIn;
@@ -225,11 +285,11 @@ int TISP_delay_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
 
             TISP::ErrorCtxt errorCtx;
             auto            k0 = TISP_delay_createKernelObject(
-                           pIn.get(), pDelay.get(), pScratch.get(), pOut.get(), static_cast<int32_t>(widthIn),
-                           static_cast<int32_t>(heightIn), static_cast<int32_t>(widthD), static_cast<int32_t>(heightD),
-                           static_cast<int32_t>(strideIn), static_cast<int32_t>(strideDelay), static_cast<int32_t>(strideOut),
-                           static_cast<int32_t>(interleave), static_cast<int32_t>(mode), static_cast<int32_t>(delaySize),
-                           currPrm.dataType, errorCtx);
+                pIn.get(), pDelay.get(), pScratch.get(), pOut.get(), static_cast<int32_t>(widthIn),
+                static_cast<int32_t>(heightIn), static_cast<int32_t>(widthD), static_cast<int32_t>(heightD),
+                static_cast<int32_t>(strideIn), static_cast<int32_t>(strideDelay), static_cast<int32_t>(strideOut),
+                static_cast<int32_t>(interleave), static_cast<int32_t>(currPrm.mode), static_cast<int32_t>(delayMode),
+                static_cast<int32_t>(nodeDelaySize), currPrm.dataType, errorCtx);
 
             if (!errorCtx.isSuccess()) {
                printf("\nError creating kernel: %s\n", errorCtx.getMessage());
@@ -310,8 +370,8 @@ int TISP_delay_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
             for (size_t k = 0; k < numBlocks; k++) {
                AUDIOLIB_delay_cn((uint8_t *) pIn.get() + k * heightcn * strideIn, pDelayCn, pScratch.get(),
                                  (uint8_t *) pOutCn + k * heightcn * strideOut, currPrm.dataType, widthCn, heightCn,
-                                 interleave, mode, delaySize, delayBuffSize, strideInElements, strideOutElements,
-                                 strideDelayElements);
+                                 interleave, currPrm.mode, delayMode, nodeDelaySize, delayBuffSize, strideInElements,
+                                 strideOutElements, strideDelayElements);
             }
 
             status_nat_vs_opt =
@@ -355,8 +415,8 @@ int TISP_delay_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
                     ((float) cycles[TI_PROFILE_KERNEL_OPT]) / ((float) archCycles), !currentTestFail);
 
             TI_profile_add_test(testNum++, currPrm.widthIn * currPrm.heightIn, 0, 0, currentTestFail, desc);
-         TISP::handleAllocator().reset();
-         TISP::nodeAllocator().reset();
+            TISP::handleAllocator().reset();
+            TISP::nodeAllocator().reset();
          }
          else {
             sprintf(desc, "Data size=%d, widthIn size=%d, heightIn size=%d", AUDIOLIB_sizeof(currPrm.dataType),
@@ -366,8 +426,8 @@ int TISP_delay_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
             // TI_profile_add_test
             TI_profile_clear_run_stats();
          } // end of memory allocation successful?
-      }    // end repetitions
-   }       // end idat test cases
+      } // end repetitions
+   } // end idat test cases
 
    /* Close results CSV */
    fclose(fpOutputCSV);

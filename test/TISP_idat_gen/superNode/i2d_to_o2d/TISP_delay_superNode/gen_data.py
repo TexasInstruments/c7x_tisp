@@ -8,9 +8,16 @@ import pandas as pd
 import csv
 
 sys.path.append("../../../common")
+sys.path.append("../../../AUDIOLIB/TISP_delay")  # the delay node model
 # from AUDIOLIB_idat_gen.common import TISP_utils
 import TISP_utils
 import file_io
+from delay import Delay
+
+
+def np_dtype(dType):
+    """SDK C type name from the CSV -> numpy dtype name"""
+    return {"float": "float32", "double": "float64"}[dType]
 
 
 def get_soc_guard(am275_soc_value):
@@ -41,6 +48,7 @@ def gen_testCaseParams(testParamsFile, currPrm):
     testId = currPrm["ID"]
     dType = currPrm["dType"]
     mode = currPrm["mode"]
+    delayMode = currPrm["delayMode"]
     delaySize = currPrm["delaySize"]
     interleave = currPrm["interleave"]
     numChannels = currPrm["numChannels"]
@@ -70,6 +78,7 @@ def gen_testCaseParams(testParamsFile, currPrm):
     idatFile.write("%s, // delaySize \n" % ((delaySize)))
     idatFile.write("%s, // precision \n" % ((TISP_utils.resolve_AUDIOLIB_dType(dType))))
     idatFile.write("%s, // mode \n" % ((mode)))
+    idatFile.write("%s, // delayMode \n" % ((delayMode)))
     idatFile.write("%s, // Input buffer\n" % ((inputBuff)))
     idatFile.write("%s, // Output buffer \n" % ((outputBuff)))
     idatFile.write("%s, // updatedDelay buffer \n" % ((delayBuff)))
@@ -143,6 +152,7 @@ def process_test_case(testCase):
     # print(testCase.keys())
     testCase["testId"] = int(testCase["ID"])
     testCase["mode"] = int(testCase["mode"])
+    testCase["delayMode"] = int(testCase["delayMode"])
     testCase["interleave"] = int(testCase["interleave"])
     testCase["numChannels"] = int(testCase["numChannels"])
     testCase["numSamples"] = int(testCase["numSamples"])
@@ -179,120 +189,23 @@ def gen_test_case_header_file(testCase):
     delaySize = testCase["delaySize"]
     blockWidth = testCase["blockWidth"]
     blockHeight = testCase["blockHeight"]
+    if testCase["delayMode"] == 1:
+        # blockDelay: a frame is the node block (samples per exec); delay of delaySize * samples
+        delaySize = delaySize * (blockHeight if interleave == 1 else blockWidth)
 
-    if dType == "int8_t" or dType == "uint8_t":
-        bits = 8
-    elif dType == "int16_t" or dType == "uint16_t":
-        bits = 16
-    elif dType == "int32_t" or dType == "uint32_t":
-        bits = 32
-    else:
-        bits = 32
-
-    # unsigned integer
-    if dType[0] == "u":
-        minVal = 0
-        maxVal = (2**bits) - 1
-    else:
-        minVal = -(2 ** (bits - 1))
-        maxVal = 2 ** (bits - 1)
-    if interleave == 1:
-        if dType == "float":
-            inputBuff = np.random.uniform(
-                low=minVal, high=maxVal, size=(numSamples, numChannels)
-            ).astype("float32")
-
-        elif dType == "double":
-            inputBuff = np.random.uniform(
-                low=minVal, high=maxVal, size=(numSamples, numChannels)
-            ).astype("double")
-
-        else:
-            raise ValueError(f"Unsupported data type: {dType}")
-
-    else:
-        if dType == "float":
-            inputBuff = np.random.randint(
-                low=minVal, high=maxVal, size=(numChannels, numSamples)
-            ).astype("float32")
-
-        elif dType == "double":
-            inputBuff = np.random.randint(
-                low=minVal, high=maxVal, size=(numChannels, numSamples)
-            ).astype("double")
-
-        else:
-            raise ValueError(f"Unsupported data type: {dType}")
-
-    if mode == 0:
-        delayBuffSize = numSamples + delaySize
-        delayBuff = np.zeros((numChannels, delayBuffSize), dtype=int)
-    if mode == 1:
-        if (numSamples + delaySize) < 512:
-            delayBuffSize = 512
-        else:
-            delayBuffSize = 2 ** int(np.ceil(np.log2(numSamples + delaySize)))
-        delayBuff = np.zeros((numChannels, delayBuffSize), dtype=int)
-
-    outBuff = np.zeros((numChannels, numSamples), dtype=inputBuff.dtype)
-
-    inputBuffTemp = inputBuff
-
-    if interleave == 1:
-        inputBuff = inputBuff.T
-
-    if mode == 0:
-        if delaySize < numSamples:
-            for ch in range(numChannels):
-                for i in range(delaySize):
-                    outBuff[ch, i] = delayBuff[ch, i]
-                for i in range(numSamples - delaySize):
-                    outBuff[ch, delaySize + i] = inputBuff[ch, i]
-                if delaySize > 0:
-                    for i in range(delaySize):
-                        delayBuff[ch, i] = inputBuff[ch, (numSamples - delaySize) + i]
-        else:
-            for ch in range(numChannels):
-                for i in range(numSamples):
-                    outBuff[ch, i] = delayBuff[ch, i]
-                for i in range(delaySize - numSamples):
-                    delayBuff[ch, i] = delayBuff[ch, i]
-                for i in range(numSamples):
-                    delayBuff[ch, (delaySize - numSamples) + i] = inputBuff[ch, i]
-    elif mode == 1:
-        readIdx = 0
-        writeIdx = delaySize
-
-        # Write Delay Buffer
-        writeSampleCnt1 = min((delayBuffSize - writeIdx), numSamples)
-        writeSampleCnt2 = numSamples - writeSampleCnt1
-        for i in range(writeSampleCnt1):
-            delayBuff[:, writeIdx + i] = inputBuff[:, i]
-        if (writeIdx + numSamples) >= delayBuffSize:
-            writeIdx = 0
-        else:
-            writeIdx = writeIdx + numSamples
-        if writeSampleCnt2 > 0:
-            for i in range(writeSampleCnt2):
-                delayBuff[:, i] = inputBuff[:, (writeSampleCnt1 - writeIdx) + i]
-            writeIdx = writeSampleCnt2
-
-        # Read Delay Buffer
-        readSampleCnt1 = min((delayBuffSize - readIdx), numSamples)
-        readSampleCnt2 = numSamples - readSampleCnt1
-        for i in range(readSampleCnt1):
-            outBuff[:, i] = delayBuff[:, readIdx + i]
-        if (readIdx + numSamples) >= delayBuffSize:
-            readIdx = 0
-        else:
-            readIdx = readIdx + numSamples
-        if readSampleCnt2 > 0:
-            for i in range(readSampleCnt2):
-                outBuff[:, (readSampleCnt1 - readIdx) + i] = delayBuff[:, i]
-            readIdx = readSampleCnt2
-
-    if interleave == 1:
-        outBuff = outBuff.T
+    # SDK test signal (one frame, kernel layout), then the delay model
+    inputBuffTemp = Delay.generate_inputs(dType, interleave, numChannels, numSamples, 1)
+    kernel = Delay(
+        num_channels=numChannels,
+        num_samples=numSamples,
+        in_dtype=np_dtype(dType),
+        is_interleaved=interleave,
+        mode=mode,
+        delaySize=delaySize,
+    )
+    delayBuff = kernel.delayBuff
+    delayBuffSize = kernel.delayBuffSize
+    outBuff = kernel.exec(inputBuffTemp)
 
     headerFileName = "staticRefCase" + str(testId) + ".h"
     file_io.write_header_file(

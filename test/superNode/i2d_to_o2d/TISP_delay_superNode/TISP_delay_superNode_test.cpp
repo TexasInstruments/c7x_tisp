@@ -73,6 +73,7 @@ TISP::SuperNode::superNodeVec *TISP_delay_createSuperNode(void            *pIn,
                                                           int32_t          strideDelay,
                                                           uint32_t         delaySize,
                                                           int32_t          mode,
+                                                          int32_t          delayMode,
                                                           int32_t          interleave,
                                                           int32_t          blockWidth,
                                                           int32_t          blockHeight,
@@ -81,10 +82,29 @@ TISP::SuperNode::superNodeVec *TISP_delay_createSuperNode(void            *pIn,
 {
 
    if (dataType == AUDIOLIB_FLOAT32) {
-      auto k0 = std::make_unique<TISP::AUDIOLIB::Delay<float>>(
-          (float *) pInputBlock0, (float *) pDelay, (float *) pScratch, (float *) pOutputBlock, blockWidth, blockHeight,
-          widthD, heightD, blockWidth * AUDIOLIB_sizeof(dataType), strideDelay, blockWidth * AUDIOLIB_sizeof(dataType),
-          interleave, mode, delaySize, errorCtx);
+      const TISP::TISP_BufDesc2D inDesc = {
+          pInputBlock0,         TISP::ElementDType<float>::value, (size_t) blockWidth,
+          (size_t) blockHeight, blockWidth * sizeof(float),       (uint8_t) interleave};
+      const TISP::TISP_BufDesc2D outDesc = {
+          pOutputBlock,         TISP::ElementDType<float>::value, (size_t) blockWidth,
+          (size_t) blockHeight, blockWidth * sizeof(float),       (uint8_t) interleave};
+      // The delay line always holds one row per channel, whatever the data layout
+      const TISP::TISP_BufDesc2D stateDesc = {
+          pDelay, TISP::ElementDType<float>::value, (size_t) widthD, (size_t) heightD, (size_t) strideDelay, 0U};
+
+      const TISP::TISP_BufDescList inputs  = {&inDesc, 1U};
+      const TISP::TISP_BufDescList outputs = {&outDesc, 1U};
+      const TISP::TISP_BufDescList states  = {&stateDesc, 1U};
+
+      TISP::AUDIOLIB::DelayConfig config;
+      config.mode      = static_cast<uint32_t>(mode);
+      config.delayMode = static_cast<uint32_t>(delayMode);
+      config.delaySize = delaySize;
+
+      const size_t scratchBytes = (size_t) blockWidth * (size_t) blockHeight * sizeof(float);
+
+      auto k0 = std::make_unique<TISP::AUDIOLIB::Delay<float>>(&inputs, &outputs, &states, pScratch, scratchBytes,
+                                                               &config, "Delay", 0, errorCtx);
 
       if (!errorCtx.isSuccess()) {
          printf("\nError creating Delay<float> node: %s\n", errorCtx.getMessage());
@@ -107,10 +127,29 @@ TISP::SuperNode::superNodeVec *TISP_delay_createSuperNode(void            *pIn,
    }
    else if (dataType == AUDIOLIB_FLOAT64) {
 
-      auto k0 = std::make_unique<TISP::AUDIOLIB::Delay<double>>(
-          (double *) pInputBlock0, (double *) pDelay, (double *) pScratch, (double *) pOutputBlock, blockWidth,
-          blockHeight, widthD, heightD, blockWidth * AUDIOLIB_sizeof(dataType), strideDelay,
-          blockWidth * AUDIOLIB_sizeof(dataType), interleave, mode, delaySize, errorCtx);
+      const TISP::TISP_BufDesc2D inDesc = {
+          pInputBlock0,         TISP::ElementDType<double>::value, (size_t) blockWidth,
+          (size_t) blockHeight, blockWidth * sizeof(double),       (uint8_t) interleave};
+      const TISP::TISP_BufDesc2D outDesc = {
+          pOutputBlock,         TISP::ElementDType<double>::value, (size_t) blockWidth,
+          (size_t) blockHeight, blockWidth * sizeof(double),       (uint8_t) interleave};
+      // The delay line always holds one row per channel, whatever the data layout
+      const TISP::TISP_BufDesc2D stateDesc = {
+          pDelay, TISP::ElementDType<double>::value, (size_t) widthD, (size_t) heightD, (size_t) strideDelay, 0U};
+
+      const TISP::TISP_BufDescList inputs  = {&inDesc, 1U};
+      const TISP::TISP_BufDescList outputs = {&outDesc, 1U};
+      const TISP::TISP_BufDescList states  = {&stateDesc, 1U};
+
+      TISP::AUDIOLIB::DelayConfig config;
+      config.mode      = static_cast<uint32_t>(mode);
+      config.delayMode = static_cast<uint32_t>(delayMode);
+      config.delaySize = delaySize;
+
+      const size_t scratchBytes = (size_t) blockWidth * (size_t) blockHeight * sizeof(double);
+
+      auto k0 = std::make_unique<TISP::AUDIOLIB::Delay<double>>(&inputs, &outputs, &states, pScratch, scratchBytes,
+                                                                &config, "Delay", 0, errorCtx);
 
       if (!errorCtx.isSuccess()) {
          printf("\nError creating Delay<double> node: %s\n", errorCtx.getMessage());
@@ -193,16 +232,22 @@ int TISP_delay_superNode_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
 
       currentTestFail = 0;
 
-      size_t widthIn     = currPrm.widthIn;
-      size_t heightIn    = currPrm.heightIn;
-      size_t blockWidth  = currPrm.blockWidth;
-      size_t blockHeight = currPrm.blockHeight;
-      size_t inPitch     = currPrm.inPitch;
-      size_t outPitch    = currPrm.outPitch;
-      size_t interleave  = currPrm.interleave;
-      size_t mode        = currPrm.mode;
-      size_t delaySize   = currPrm.delaySize;
-      size_t datasize    = AUDIOLIB_sizeof(currPrm.dataType);
+      size_t widthIn        = currPrm.widthIn;
+      size_t heightIn       = currPrm.heightIn;
+      size_t blockWidth     = currPrm.blockWidth;
+      size_t blockHeight    = currPrm.blockHeight;
+      size_t inPitch        = currPrm.inPitch;
+      size_t outPitch       = currPrm.outPitch;
+      size_t interleave     = currPrm.interleave;
+      size_t mode           = currPrm.mode;
+      size_t delayMode      = currPrm.delayMode;
+      size_t delaySize      = currPrm.delaySize; // frames when delayMode == 1
+      size_t delayFrames    = delaySize;
+      if (delayMode == 1) {
+         // blockDelay: a frame is the node's block (samples per exec); delay of delaySize * samples
+         delaySize = delayFrames * ((interleave == 1) ? currPrm.blockHeight : currPrm.blockWidth);
+      }
+      size_t datasize = AUDIOLIB_sizeof(currPrm.dataType);
 
       size_t strideDelay, widthD, heightD;
       if (interleave == 0) {
@@ -259,8 +304,8 @@ int TISP_delay_superNode_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
          TISP::ErrorCtxt                errorCtx;
          TISP::SuperNode::superNodeVec *mySuperNodeVec = TISP_delay_createSuperNode(
              currPrm.staticIn0, pOut, pInputBlock0.get(), pOutputBlock.get(), pDelay.get(), pScratch.get(), widthIn,
-             heightIn, widthD, heightD, inPitch, outPitch, strideDelay, delaySize, mode, interleave, blockWidth,
-             blockHeight, currPrm.dataType, errorCtx);
+             heightIn, widthD, heightD, inPitch, outPitch, strideDelay, delayFrames, currPrm.mode,
+             delayMode, interleave, blockWidth, blockHeight, currPrm.dataType, errorCtx);
 
          if (!errorCtx.isSuccess()) {
             printf("\nError creating supernode: %s\n", errorCtx.getMessage());
@@ -284,8 +329,8 @@ int TISP_delay_superNode_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
          for (k = 0; k < NUM_REPS; k++) {
             TISP::SuperNode::superNodeVec *mySuperNodeVec = TISP_delay_createSuperNode(
                 currPrm.staticIn0, pOut, pInputBlock0.get(), pOutputBlock.get(), pDelay.get(), pScratch.get(), widthIn,
-                heightIn, widthD, heightD, inPitch, outPitch, strideDelay, delaySize, mode, interleave, blockWidth,
-                blockHeight, currPrm.dataType, errorCtx);
+                heightIn, widthD, heightD, inPitch, outPitch, strideDelay, delayFrames, currPrm.mode,
+                delayMode, interleave, blockWidth, blockHeight, currPrm.dataType, errorCtx);
 
             if (!errorCtx.isSuccess()) {
                printf("\nError creating supernode: %s\n", errorCtx.getMessage());
@@ -301,8 +346,8 @@ int TISP_delay_superNode_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
             // Execute the SuperNode
             TISP::execute::graph(mySuperNodeVec);
             TISP_delay_deleteSuperNode(mySuperNodeVec);
-         TISP::handleAllocator().reset();
-         TISP::nodeAllocator().reset();
+            TISP::handleAllocator().reset();
+            TISP::nodeAllocator().reset();
             TI_profile_stop();
          }
 
@@ -320,8 +365,8 @@ int TISP_delay_superNode_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
          for (uint32_t i = 0; i < 1; i++) {
             TISP::SuperNode::superNodeVec *mySuperNodeVec = TISP_delay_createSuperNode(
                 currPrm.staticIn0, pOut, pInputBlock0.get(), pOutputBlock.get(), pDelay.get(), pScratch.get(), widthIn,
-                heightIn, widthD, heightD, inPitch, outPitch, strideDelay, delaySize, mode, interleave, blockWidth,
-                blockHeight, currPrm.dataType, errorCtx);
+                heightIn, widthD, heightD, inPitch, outPitch, strideDelay, delayFrames, currPrm.mode,
+                delayMode, interleave, blockWidth, blockHeight, currPrm.dataType, errorCtx);
 
             if (!errorCtx.isSuccess()) {
                printf("\nError creating supernode: %s\n", errorCtx.getMessage());
