@@ -28,6 +28,7 @@ typedef struct {
    uint32_t fadeType;
    float    currentGain;
    float    targetGain;
+   uint32_t gainUnit; /* 0: linear, 1: dB; applies to currentGain and targetGain */
    int32_t  strideInElements;
    int32_t  strideOutElements;
    uint32_t dataType;

@@ -40,6 +40,7 @@ def gen_testCaseParams(testParamsFile, currPrm):
     fadeType = currPrm["fadeType"]
     currentGain = currPrm["currentGain"]
     targetGain = currPrm["targetGain"]
+    gainUnit = currPrm["gainUnit"]
 
     # Map fadeType string to integer
     fadeType_map = {"SYMMETRIC": 0, "SMOOTH": 1}
@@ -86,6 +87,7 @@ def gen_testCaseParams(testParamsFile, currPrm):
     idatFile.write("%d, // fadeType (0=SYMMETRIC, 1=SMOOTH) \n" % (fadeType_map[fadeType]))
     idatFile.write("%sf, // currentGain \n" % ((currentGain)))
     idatFile.write("%sf, // targetGain \n" % ((targetGain)))
+    idatFile.write("%d, // gainUnit (0=LINEAR, 1=DB) \n" % (gainUnit))
     if alignStride == "FALSE":
         # idatFile.write("%s, // strideIn0 \n" % ((strideIn0)))
         idatFile.write("%s * sizeof(%s), // strideIn0 \n" % ((strideIn0, dType)))
@@ -174,6 +176,7 @@ def process_test_case(testCase):
     testCase["fadeType"] = testCase["fadeType"].upper()
     testCase["currentGain"] = float(testCase["currentGain"])
     testCase["targetGain"] = float(testCase["targetGain"])
+    testCase["gainUnit"] = int(testCase["gainUnit"])
     testCase["strideIn0"] = int(testCase["strideInElements"])
     testCase["strideOut"] = int(testCase["strideOutElements"])
     testCase["numBlocks"] = int(testCase["numBlocks"])
@@ -208,27 +211,30 @@ def gen_test_case_header_file(testCase):
     fadeTime = testCase["fadeTime"]
     fadeType = testCase["fadeType"]
     targetGain = testCase["targetGain"]
+    gainUnit = testCase["gainUnit"]
     numBlocks = testCase["numBlocks"]
 
     # [minVal, maxVal] = TISP_utils.minMaxVal(dType)
     [minVal, maxVal] = [-10, 10]
 
-    # The node fades to currentGain; the target gain set after construction retargets that ramp
-    # before the first frame, so the output ramps from the kernel's starting gain to targetGain
     in0 = GainSmoothing.generate_inputs(num_samples=inSamples, num_channels=inChannels,
                                         num_blocks=numBlocks, min_val=minVal, max_val=maxVal)
+    # The node fades to currentGain; the target gain set after construction retargets that fade
+    # before the first frame, so the output ramps from the kernel's starting gain to targetGain
     model = GainSmoothing(num_samples=inSamples, num_channels=inChannels, in_dtype=NP_DTYPE[dType],
-                          is_interleaved=isInterleave, samplingRate=samplingRate,
-                          currentGain=1.0, targetGain=targetGain, fadeTime=fadeTime,
-                          fadeType=fadeType, bypassMode=bypassMode)
+                          is_interleaved=isInterleave, samplingRate=samplingRate, currentGain=1.0,
+                          targetGain=targetGain, gainUnit=gainUnit, fadeTime=fadeTime, fadeType=fadeType,
+                          bypassMode=bypassMode)
 
     # [numBlocks, inSamples, inChannels] when interleaved, [numBlocks, inChannels, inSamples] otherwise
     blocks = in0.reshape(numBlocks, inChannels, inSamples)
     if isInterleave:
         blocks = blocks.transpose(0, 2, 1)
 
-    # one exec() per frame; the model carries the ramp across frames
-    outBlocks = np.stack([model.exec(blocks[n]) for n in range(numBlocks)])
+    # one exec() per frame
+    outBlocks = np.empty_like(blocks)
+    for n in range(numBlocks):
+        outBlocks[n] = model.exec(blocks[n])
 
     in0 = blocks.reshape(numBlocks * blocks.shape[1], blocks.shape[2])
     out = outBlocks.reshape(numBlocks * blocks.shape[1], blocks.shape[2]).astype("float32")

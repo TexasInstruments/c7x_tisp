@@ -53,6 +53,86 @@
 #include "test_data/staticRefCase12.h"
 #endif
 
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 13))
+#include "test_data/staticRefCase13.h"
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 14))
+#include "test_data/staticRefCase14.h"
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 15))
+#include "test_data/staticRefCase15.h"
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 16))
+#include "test_data/staticRefCase16.h"
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 17))
+#include "test_data/staticRefCase17.h"
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 18))
+#include "test_data/staticRefCase18.h"
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 19))
+#include "test_data/staticRefCase19.h"
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 20))
+#include "test_data/staticRefCase20.h"
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 21))
+#include "test_data/staticRefCase21.h"
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 22))
+#include "test_data/staticRefCase22.h"
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 23))
+#include "test_data/staticRefCase23.h"
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 24))
+#include "test_data/staticRefCase24.h"
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 25))
+#include "test_data/staticRefCase25.h"
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 26))
+#include "test_data/staticRefCase26.h"
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 27))
+#include "test_data/staticRefCase27.h"
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 28))
+#include "test_data/staticRefCase28.h"
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 29))
+#include "test_data/staticRefCase29.h"
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 30))
+#include "test_data/staticRefCase30.h"
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 31))
+#include "test_data/staticRefCase31.h"
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 32))
+#include "test_data/staticRefCase32.h"
+#endif
+
 static TISP_gainSmoothing_testParams_t testParams[] = {
 #if (defined(ALL_TEST_CASES) || (TEST_CASE == 1))
    {
@@ -68,6 +148,7 @@ static TISP_gainSmoothing_testParams_t testParams[] = {
     0,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
     0.5f,                                             // currentGain
     2.0f,                                             // targetGain
+    0,                                                // gainUnit (0=LINEAR, 1=DB)
     2 * sizeof (float),                               // strideIn0
     2 * sizeof (float),                               // strideOut
     AUDIOLIB_FLOAT32,                                 // precision
@@ -92,6 +173,7 @@ static TISP_gainSmoothing_testParams_t testParams[] = {
     1,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
     1.0f,                                             // currentGain
     0.25f,                                            // targetGain
+    0,                                                // gainUnit (0=LINEAR, 1=DB)
     2 * sizeof (float),                               // strideIn0
     2 * sizeof (float),                               // strideOut
     AUDIOLIB_FLOAT32,                                 // precision
@@ -116,6 +198,7 @@ static TISP_gainSmoothing_testParams_t testParams[] = {
     0,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
     0.5f,                                             // currentGain
     2.0f,                                             // targetGain
+    0,                                                // gainUnit (0=LINEAR, 1=DB)
     1024 * sizeof (float),                            // strideIn0
     1024 * sizeof (float),                            // strideOut
     AUDIOLIB_FLOAT32,                                 // precision
@@ -140,6 +223,7 @@ static TISP_gainSmoothing_testParams_t testParams[] = {
     0,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
     4.0f,                                             // currentGain
     0.25f,                                            // targetGain
+    0,                                                // gainUnit (0=LINEAR, 1=DB)
     129 * sizeof (float),                             // strideIn0
     129 * sizeof (float),                             // strideOut
     AUDIOLIB_FLOAT32,                                 // precision
@@ -164,6 +248,7 @@ static TISP_gainSmoothing_testParams_t testParams[] = {
     1,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
     0.0f,                                             // currentGain
     1.0f,                                             // targetGain
+    0,                                                // gainUnit (0=LINEAR, 1=DB)
     7 * sizeof (float),                               // strideIn0
     7 * sizeof (float),                               // strideOut
     AUDIOLIB_FLOAT32,                                 // precision
@@ -188,6 +273,7 @@ static TISP_gainSmoothing_testParams_t testParams[] = {
     1,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
     3.0f,                                             // currentGain
     1.5f,                                             // targetGain
+    0,                                                // gainUnit (0=LINEAR, 1=DB)
     64 * sizeof (float),                              // strideIn0
     64 * sizeof (float),                              // strideOut
     AUDIOLIB_FLOAT32,                                 // precision
@@ -212,6 +298,7 @@ static TISP_gainSmoothing_testParams_t testParams[] = {
     0,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
     1.0f,                                             // currentGain
     0.5f,                                             // targetGain
+    0,                                                // gainUnit (0=LINEAR, 1=DB)
     17 * sizeof (float),                              // strideIn0
     17 * sizeof (float),                              // strideOut
     AUDIOLIB_FLOAT32,                                 // precision
@@ -236,6 +323,7 @@ static TISP_gainSmoothing_testParams_t testParams[] = {
     1,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
     0.25f,                                            // currentGain
     4.0f,                                             // targetGain
+    0,                                                // gainUnit (0=LINEAR, 1=DB)
     100 * sizeof (float),                             // strideIn0
     100 * sizeof (float),                             // strideOut
     AUDIOLIB_FLOAT32,                                 // precision
@@ -260,6 +348,7 @@ static TISP_gainSmoothing_testParams_t testParams[] = {
     0,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
     2.0f,                                             // currentGain
     0.1f,                                             // targetGain
+    0,                                                // gainUnit (0=LINEAR, 1=DB)
     5 * sizeof (float),                               // strideIn0
     5 * sizeof (float),                               // strideOut
     AUDIOLIB_FLOAT32,                                 // precision
@@ -284,6 +373,7 @@ static TISP_gainSmoothing_testParams_t testParams[] = {
     1,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
     1.0f,                                             // currentGain
     2.0f,                                             // targetGain
+    0,                                                // gainUnit (0=LINEAR, 1=DB)
     513 * sizeof (float),                             // strideIn0
     513 * sizeof (float),                             // strideOut
     AUDIOLIB_FLOAT32,                                 // precision
@@ -308,6 +398,7 @@ static TISP_gainSmoothing_testParams_t testParams[] = {
     0,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
     0.1f,                                             // currentGain
     1.0f,                                             // targetGain
+    0,                                                // gainUnit (0=LINEAR, 1=DB)
     16 * sizeof (float),                              // strideIn0
     16 * sizeof (float),                              // strideOut
     AUDIOLIB_FLOAT32,                                 // precision
@@ -332,6 +423,7 @@ static TISP_gainSmoothing_testParams_t testParams[] = {
     1,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
     1.0f,                                             // currentGain
     3.0f,                                             // targetGain
+    0,                                                // gainUnit (0=LINEAR, 1=DB)
     1000 * sizeof (float),                            // strideIn0
     1000 * sizeof (float),                            // strideOut
     AUDIOLIB_FLOAT32,                                 // precision
@@ -342,6 +434,506 @@ static TISP_gainSmoothing_testParams_t testParams[] = {
     },
 #endif
 
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 13))
+   {
+    STATIC,                                           // Test pattern
+    staticRefIn0Case13,                               // Input buffer
+    staticRefOutCase13,                               // Output buffer
+    256,                                              // inSamples
+    2,                                                // inChannels
+    1,                                                // isInterleave
+    0,                                                // bypassMode
+    48000.0f,                                         // samplingRate
+    2.0f,                                             // fadeTime
+    0,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
+    0.0f,                                             // currentGain
+    6.0f,                                             // targetGain
+    1,                                                // gainUnit (0=LINEAR, 1=DB)
+    2 * sizeof (float),                               // strideIn0
+    2 * sizeof (float),                               // strideOut
+    AUDIOLIB_FLOAT32,                                 // precision
+    AUDIOLIB_TEST_OUTPUT_MSMC,                        // Output data location
+    1,                                                // number of reps.
+    3,                                                // numBlocks
+    13,                                               // test ID
+    },
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 14))
+   {
+    STATIC,                                           // Test pattern
+    staticRefIn0Case14,                               // Input buffer
+    staticRefOutCase14,                               // Output buffer
+    128,                                              // inSamples
+    4,                                                // inChannels
+    0,                                                // isInterleave
+    0,                                                // bypassMode
+    48000.0f,                                         // samplingRate
+    1.0f,                                             // fadeTime
+    1,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
+    0.0f,                                             // currentGain
+    -12.0f,                                           // targetGain
+    1,                                                // gainUnit (0=LINEAR, 1=DB)
+    128 * sizeof (float),                             // strideIn0
+    128 * sizeof (float),                             // strideOut
+    AUDIOLIB_FLOAT32,                                 // precision
+    AUDIOLIB_TEST_OUTPUT_MSMC,                        // Output data location
+    1,                                                // number of reps.
+    3,                                                // numBlocks
+    14,                                               // test ID
+    },
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 15))
+   {
+    STATIC,                                           // Test pattern
+    staticRefIn0Case15,                               // Input buffer
+    staticRefOutCase15,                               // Output buffer
+    64,                                               // inSamples
+    3,                                                // inChannels
+    1,                                                // isInterleave
+    0,                                                // bypassMode
+    16000.0f,                                         // samplingRate
+    0.0f,                                             // fadeTime
+    0,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
+    -6.0f,                                            // currentGain
+    0.0f,                                             // targetGain
+    1,                                                // gainUnit (0=LINEAR, 1=DB)
+    3 * sizeof (float),                               // strideIn0
+    3 * sizeof (float),                               // strideOut
+    AUDIOLIB_FLOAT32,                                 // precision
+    AUDIOLIB_TEST_OUTPUT_MSMC,                        // Output data location
+    1,                                                // number of reps.
+    2,                                                // numBlocks
+    15,                                               // test ID
+    },
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 16))
+   {
+    STATIC,                                           // Test pattern
+    staticRefIn0Case16,                               // Input buffer
+    staticRefOutCase16,                               // Output buffer
+    512,                                              // inSamples
+    2,                                                // inChannels
+    0,                                                // isInterleave
+    0,                                                // bypassMode
+    44100.0f,                                         // samplingRate
+    5.0f,                                             // fadeTime
+    0,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
+    -20.0f,                                           // currentGain
+    -40.0f,                                           // targetGain
+    1,                                                // gainUnit (0=LINEAR, 1=DB)
+    512 * sizeof (float),                             // strideIn0
+    512 * sizeof (float),                             // strideOut
+    AUDIOLIB_FLOAT32,                                 // precision
+    AUDIOLIB_TEST_OUTPUT_MSMC,                        // Output data location
+    1,                                                // number of reps.
+    3,                                                // numBlocks
+    16,                                               // test ID
+    },
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 17))
+   {
+    STATIC,                                           // Test pattern
+    staticRefIn0Case17,                               // Input buffer
+    staticRefOutCase17,                               // Output buffer
+    256,                                              // inSamples
+    2,                                                // inChannels
+    1,                                                // isInterleave
+    0,                                                // bypassMode
+    48000.0f,                                         // samplingRate
+    2.0f,                                             // fadeTime
+    0,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
+    1.0f,                                             // currentGain
+    0.0f,                                             // targetGain
+    0,                                                // gainUnit (0=LINEAR, 1=DB)
+    2 * sizeof (float),                               // strideIn0
+    2 * sizeof (float),                               // strideOut
+    AUDIOLIB_FLOAT32,                                 // precision
+    AUDIOLIB_TEST_OUTPUT_MSMC,                        // Output data location
+    1,                                                // number of reps.
+    3,                                                // numBlocks
+    17,                                               // test ID
+    },
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 18))
+   {
+    STATIC,                                           // Test pattern
+    staticRefIn0Case18,                               // Input buffer
+    staticRefOutCase18,                               // Output buffer
+    128,                                              // inSamples
+    3,                                                // inChannels
+    0,                                                // isInterleave
+    0,                                                // bypassMode
+    48000.0f,                                         // samplingRate
+    1.0f,                                             // fadeTime
+    0,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
+    1.0f,                                             // currentGain
+    1e-08f,                                           // targetGain
+    0,                                                // gainUnit (0=LINEAR, 1=DB)
+    128 * sizeof (float),                             // strideIn0
+    128 * sizeof (float),                             // strideOut
+    AUDIOLIB_FLOAT32,                                 // precision
+    AUDIOLIB_TEST_OUTPUT_MSMC,                        // Output data location
+    1,                                                // number of reps.
+    3,                                                // numBlocks
+    18,                                               // test ID
+    },
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 19))
+   {
+    STATIC,                                           // Test pattern
+    staticRefIn0Case19,                               // Input buffer
+    staticRefOutCase19,                               // Output buffer
+    256,                                              // inSamples
+    2,                                                // inChannels
+    0,                                                // isInterleave
+    0,                                                // bypassMode
+    48000.0f,                                         // samplingRate
+    1.0f,                                             // fadeTime
+    1,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
+    1.0f,                                             // currentGain
+    0.0f,                                             // targetGain
+    0,                                                // gainUnit (0=LINEAR, 1=DB)
+    256 * sizeof (float),                             // strideIn0
+    256 * sizeof (float),                             // strideOut
+    AUDIOLIB_FLOAT32,                                 // precision
+    AUDIOLIB_TEST_OUTPUT_MSMC,                        // Output data location
+    1,                                                // number of reps.
+    3,                                                // numBlocks
+    19,                                               // test ID
+    },
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 20))
+   {
+    STATIC,                                           // Test pattern
+    staticRefIn0Case20,                               // Input buffer
+    staticRefOutCase20,                               // Output buffer
+    64,                                               // inSamples
+    4,                                                // inChannels
+    1,                                                // isInterleave
+    0,                                                // bypassMode
+    16000.0f,                                         // samplingRate
+    2.0f,                                             // fadeTime
+    0,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
+    0.0f,                                             // currentGain
+    1.0f,                                             // targetGain
+    0,                                                // gainUnit (0=LINEAR, 1=DB)
+    4 * sizeof (float),                               // strideIn0
+    4 * sizeof (float),                               // strideOut
+    AUDIOLIB_FLOAT32,                                 // precision
+    AUDIOLIB_TEST_OUTPUT_MSMC,                        // Output data location
+    1,                                                // number of reps.
+    3,                                                // numBlocks
+    20,                                               // test ID
+    },
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 21))
+   {
+    STATIC,                                           // Test pattern
+    staticRefIn0Case21,                               // Input buffer
+    staticRefOutCase21,                               // Output buffer
+    128,                                              // inSamples
+    2,                                                // inChannels
+    1,                                                // isInterleave
+    0,                                                // bypassMode
+    48000.0f,                                         // samplingRate
+    0.0f,                                             // fadeTime
+    0,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
+    0.0f,                                             // currentGain
+    1.0f,                                             // targetGain
+    0,                                                // gainUnit (0=LINEAR, 1=DB)
+    2 * sizeof (float),                               // strideIn0
+    2 * sizeof (float),                               // strideOut
+    AUDIOLIB_FLOAT32,                                 // precision
+    AUDIOLIB_TEST_OUTPUT_MSMC,                        // Output data location
+    1,                                                // number of reps.
+    3,                                                // numBlocks
+    21,                                               // test ID
+    },
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 22))
+   {
+    STATIC,                                           // Test pattern
+    staticRefIn0Case22,                               // Input buffer
+    staticRefOutCase22,                               // Output buffer
+    96,                                               // inSamples
+    3,                                                // inChannels
+    0,                                                // isInterleave
+    1,                                                // bypassMode
+    48000.0f,                                         // samplingRate
+    2.0f,                                             // fadeTime
+    0,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
+    0.0f,                                             // currentGain
+    1.0f,                                             // targetGain
+    0,                                                // gainUnit (0=LINEAR, 1=DB)
+    96 * sizeof (float),                              // strideIn0
+    96 * sizeof (float),                              // strideOut
+    AUDIOLIB_FLOAT32,                                 // precision
+    AUDIOLIB_TEST_OUTPUT_MSMC,                        // Output data location
+    1,                                                // number of reps.
+    3,                                                // numBlocks
+    22,                                               // test ID
+    },
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 23))
+   {
+    STATIC,                                           // Test pattern
+    staticRefIn0Case23,                               // Input buffer
+    staticRefOutCase23,                               // Output buffer
+    256,                                              // inSamples
+    2,                                                // inChannels
+    1,                                                // isInterleave
+    0,                                                // bypassMode
+    48000.0f,                                         // samplingRate
+    2.0f,                                             // fadeTime
+    0,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
+    0.0f,                                             // currentGain
+    -120.0f,                                          // targetGain
+    1,                                                // gainUnit (0=LINEAR, 1=DB)
+    2 * sizeof (float),                               // strideIn0
+    2 * sizeof (float),                               // strideOut
+    AUDIOLIB_FLOAT32,                                 // precision
+    AUDIOLIB_TEST_OUTPUT_MSMC,                        // Output data location
+    1,                                                // number of reps.
+    3,                                                // numBlocks
+    23,                                               // test ID
+    },
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 24))
+   {
+    STATIC,                                           // Test pattern
+    staticRefIn0Case24,                               // Input buffer
+    staticRefOutCase24,                               // Output buffer
+    128,                                              // inSamples
+    3,                                                // inChannels
+    0,                                                // isInterleave
+    0,                                                // bypassMode
+    48000.0f,                                         // samplingRate
+    2.0f,                                             // fadeTime
+    0,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
+    -120.0f,                                          // currentGain
+    0.0f,                                             // targetGain
+    1,                                                // gainUnit (0=LINEAR, 1=DB)
+    128 * sizeof (float),                             // strideIn0
+    128 * sizeof (float),                             // strideOut
+    AUDIOLIB_FLOAT32,                                 // precision
+    AUDIOLIB_TEST_OUTPUT_MSMC,                        // Output data location
+    1,                                                // number of reps.
+    3,                                                // numBlocks
+    24,                                               // test ID
+    },
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 25))
+   {
+    STATIC,                                           // Test pattern
+    staticRefIn0Case25,                               // Input buffer
+    staticRefOutCase25,                               // Output buffer
+    256,                                              // inSamples
+    2,                                                // inChannels
+    0,                                                // isInterleave
+    0,                                                // bypassMode
+    48000.0f,                                         // samplingRate
+    1.0f,                                             // fadeTime
+    1,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
+    0.0f,                                             // currentGain
+    -120.0f,                                          // targetGain
+    1,                                                // gainUnit (0=LINEAR, 1=DB)
+    256 * sizeof (float),                             // strideIn0
+    256 * sizeof (float),                             // strideOut
+    AUDIOLIB_FLOAT32,                                 // precision
+    AUDIOLIB_TEST_OUTPUT_MSMC,                        // Output data location
+    1,                                                // number of reps.
+    3,                                                // numBlocks
+    25,                                               // test ID
+    },
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 26))
+   {
+    STATIC,                                           // Test pattern
+    staticRefIn0Case26,                               // Input buffer
+    staticRefOutCase26,                               // Output buffer
+    128,                                              // inSamples
+    2,                                                // inChannels
+    1,                                                // isInterleave
+    0,                                                // bypassMode
+    48000.0f,                                         // samplingRate
+    2.0f,                                             // fadeTime
+    0,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
+    0.0f,                                             // currentGain
+    60.0f,                                            // targetGain
+    1,                                                // gainUnit (0=LINEAR, 1=DB)
+    2 * sizeof (float),                               // strideIn0
+    2 * sizeof (float),                               // strideOut
+    AUDIOLIB_FLOAT32,                                 // precision
+    AUDIOLIB_TEST_OUTPUT_MSMC,                        // Output data location
+    1,                                                // number of reps.
+    3,                                                // numBlocks
+    26,                                               // test ID
+    },
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 27))
+   {
+    STATIC,                                           // Test pattern
+    staticRefIn0Case27,                               // Input buffer
+    staticRefOutCase27,                               // Output buffer
+    128,                                              // inSamples
+    2,                                                // inChannels
+    0,                                                // isInterleave
+    0,                                                // bypassMode
+    48000.0f,                                         // samplingRate
+    1.0f,                                             // fadeTime
+    1,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
+    1.0f,                                             // currentGain
+    1000.0f,                                          // targetGain
+    0,                                                // gainUnit (0=LINEAR, 1=DB)
+    128 * sizeof (float),                             // strideIn0
+    128 * sizeof (float),                             // strideOut
+    AUDIOLIB_FLOAT32,                                 // precision
+    AUDIOLIB_TEST_OUTPUT_MSMC,                        // Output data location
+    1,                                                // number of reps.
+    3,                                                // numBlocks
+    27,                                               // test ID
+    },
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 28))
+   {
+    STATIC,                                           // Test pattern
+    staticRefIn0Case28,                               // Input buffer
+    staticRefOutCase28,                               // Output buffer
+    64,                                               // inSamples
+    2,                                                // inChannels
+    1,                                                // isInterleave
+    0,                                                // bypassMode
+    48000.0f,                                         // samplingRate
+    0.01f,                                            // fadeTime
+    0,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
+    0.5f,                                             // currentGain
+    2.0f,                                             // targetGain
+    0,                                                // gainUnit (0=LINEAR, 1=DB)
+    2 * sizeof (float),                               // strideIn0
+    2 * sizeof (float),                               // strideOut
+    AUDIOLIB_FLOAT32,                                 // precision
+    AUDIOLIB_TEST_OUTPUT_MSMC,                        // Output data location
+    1,                                                // number of reps.
+    3,                                                // numBlocks
+    28,                                               // test ID
+    },
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 29))
+   {
+    STATIC,                                           // Test pattern
+    staticRefIn0Case29,                               // Input buffer
+    staticRefOutCase29,                               // Output buffer
+    128,                                              // inSamples
+    2,                                                // inChannels
+    0,                                                // isInterleave
+    0,                                                // bypassMode
+    48000.0f,                                         // samplingRate
+    10000.0f,                                         // fadeTime
+    0,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
+    1.0f,                                             // currentGain
+    0.5f,                                             // targetGain
+    0,                                                // gainUnit (0=LINEAR, 1=DB)
+    128 * sizeof (float),                             // strideIn0
+    128 * sizeof (float),                             // strideOut
+    AUDIOLIB_FLOAT32,                                 // precision
+    AUDIOLIB_TEST_OUTPUT_MSMC,                        // Output data location
+    1,                                                // number of reps.
+    3,                                                // numBlocks
+    29,                                               // test ID
+    },
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 30))
+   {
+    STATIC,                                           // Test pattern
+    staticRefIn0Case30,                               // Input buffer
+    staticRefOutCase30,                               // Output buffer
+    128,                                              // inSamples
+    2,                                                // inChannels
+    1,                                                // isInterleave
+    0,                                                // bypassMode
+    48000.0f,                                         // samplingRate
+    10000.0f,                                         // fadeTime
+    1,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
+    1.0f,                                             // currentGain
+    0.5f,                                             // targetGain
+    0,                                                // gainUnit (0=LINEAR, 1=DB)
+    2 * sizeof (float),                               // strideIn0
+    2 * sizeof (float),                               // strideOut
+    AUDIOLIB_FLOAT32,                                 // precision
+    AUDIOLIB_TEST_OUTPUT_MSMC,                        // Output data location
+    1,                                                // number of reps.
+    3,                                                // numBlocks
+    30,                                               // test ID
+    },
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 31))
+   {
+    STATIC,                                           // Test pattern
+    staticRefIn0Case31,                               // Input buffer
+    staticRefOutCase31,                               // Output buffer
+    32,                                               // inSamples
+    2,                                                // inChannels
+    0,                                                // isInterleave
+    0,                                                // bypassMode
+    1.0f,                                             // samplingRate
+    2.0f,                                             // fadeTime
+    0,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
+    0.5f,                                             // currentGain
+    2.0f,                                             // targetGain
+    0,                                                // gainUnit (0=LINEAR, 1=DB)
+    32 * sizeof (float),                              // strideIn0
+    32 * sizeof (float),                              // strideOut
+    AUDIOLIB_FLOAT32,                                 // precision
+    AUDIOLIB_TEST_OUTPUT_MSMC,                        // Output data location
+    1,                                                // number of reps.
+    3,                                                // numBlocks
+    31,                                               // test ID
+    },
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 32))
+   {
+    STATIC,                                           // Test pattern
+    staticRefIn0Case32,                               // Input buffer
+    staticRefOutCase32,                               // Output buffer
+    128,                                              // inSamples
+    2,                                                // inChannels
+    1,                                                // isInterleave
+    0,                                                // bypassMode
+    192000.0f,                                        // samplingRate
+    2.0f,                                             // fadeTime
+    0,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
+    0.5f,                                             // currentGain
+    2.0f,                                             // targetGain
+    0,                                                // gainUnit (0=LINEAR, 1=DB)
+    2 * sizeof (float),                               // strideIn0
+    2 * sizeof (float),                               // strideOut
+    AUDIOLIB_FLOAT32,                                 // precision
+    AUDIOLIB_TEST_OUTPUT_MSMC,                        // Output data location
+    1,                                                // number of reps.
+    4,                                                // numBlocks
+    32,                                               // test ID
+    },
+#endif
+
 };
 
 /*
@@ -349,7 +941,7 @@ static TISP_gainSmoothing_testParams_t testParams[] = {
  */
 
 void
-TISP_gainSmoothing_getTestParams (TISP_gainSmoothing_testParams_t ** params, int32_t * numTests)
+TISP_gainSmoothing_getTestParams (TISP_gainSmoothing_testParams_t **params, int32_t *numTests)
 {
    *params = testParams;
    *numTests = sizeof (testParams) / sizeof (TISP_gainSmoothing_testParams_t);
