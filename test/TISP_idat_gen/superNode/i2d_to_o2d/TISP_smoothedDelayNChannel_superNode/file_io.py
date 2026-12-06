@@ -39,13 +39,15 @@ def write_header_file(inBuff, initialDelay, targetDelay, outBuff, testCase, head
             print(", ".join(repr(float(v)) for v in inBuff[y, :]), end=",\n", file=f)
         f.write("\n};\n\n")
 
-        write_attributes(f, attributes, "uint32_t staticInitialDelayCase" + testId + "[]=\n")
-        f.write(", ".join(str(int(v)) for v in initialDelay))
-        f.write("\n};\n\n")
-
-        write_attributes(f, attributes, "uint32_t staticTargetDelayCase" + testId + "[]=\n")
-        f.write(", ".join(str(int(v)) for v in targetDelay))
-        f.write("\n};\n\n")
+        # float32 delays are ms, uint32 delays are samples: the node reads the type delayUnit names
+        for name, delays in (("staticInitialDelayCase", initialDelay), ("staticTargetDelayCase", targetDelay)):
+            if delays.dtype == "float32":
+                write_attributes(f, attributes, "float " + name + testId + "[]=\n")
+                f.write(", ".join(repr(float(v)) + "f" for v in delays))
+            else:
+                write_attributes(f, attributes, "uint32_t " + name + testId + "[]=\n")
+                f.write(", ".join(str(int(v)) for v in delays))
+            f.write("\n};\n\n")
 
         write_attributes(f, attributes, dType + " staticRefOutCase" + testId + "[]=\n")
         print("\t// Frame: ", 0, file=f)

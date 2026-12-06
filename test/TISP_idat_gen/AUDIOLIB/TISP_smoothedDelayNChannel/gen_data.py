@@ -7,6 +7,7 @@ from subprocess import call
 from sys import platform
 
 import csv
+import math
 import os
 import sys
 
@@ -22,15 +23,31 @@ from smoothedDelayNChannel import SmoothedDelayNChannel
 KERNEL = "TISP_smoothedDelayNChannel"
 
 
-def parse_delays(text, numChannels):
-    delays = np.array([int(v) for v in str(text).split(",")], dtype="uint32")
+def parse_delays(text, numChannels, delayUnit):
+    """Delays in delayUnit: uint32 samples (0) or float32 ms (1), the types the node reads."""
+    if delayUnit == 1:
+        delays = np.array([float(v) for v in str(text).split(",")], dtype="float32")
+    else:
+        delays = np.array([int(v) for v in str(text).split(",")], dtype="uint32")
     if delays.size != numChannels:
         raise ValueError("expected %d delays, got %d" % (numChannels, delays.size))
     return delays
 
 
+def to_samples(value, delayUnit, samplingRate):
+    """Mirrors the node: ms is read as float32, then floor(ms * fs / 1000) in double."""
+    if delayUnit == 1:
+        return int(math.floor((float(np.float32(value)) * float(samplingRate)) / 1000.0))
+    return int(value)
+
+
 def gen_testCaseParams(idatFile, currPrm):
     testId = currPrm["ID"]
+    delayUnit = currPrm["delayUnit"]
+    maxDelay = currPrm["maxDelay"]
+    # The node reads maxDelaySamples in samples mode and maxDelayMs in ms mode; the unused field is 0
+    maxDelaySamples = maxDelay if delayUnit == 0 else 0
+    maxDelayMs = maxDelay if delayUnit == 1 else 0.0
     dType = currPrm["dType"]
 
     if currPrm["testType"] == "STATIC":
@@ -63,9 +80,12 @@ def gen_testCaseParams(idatFile, currPrm):
     idatFile.write("%d, // numSamples \n" % currPrm["numSamples"])
     idatFile.write("%d * sizeof(%s), // stride of input buffer \n" % (currPrm["strideIn"], dType))
     idatFile.write("%d * sizeof(%s), // stride of output buffer \n" % (currPrm["strideOut"], dType))
-    idatFile.write("%d, // maxDelay \n" % currPrm["maxDelay"])
+    idatFile.write("%d, // maxDelaySamples (delayUnit 0) \n" % maxDelaySamples)
+    idatFile.write("%d, // delayUnit (0: samples, 1: ms) \n" % delayUnit)
+    idatFile.write("%sf, // maxDelayMs (delayUnit 1) \n" % repr(float(np.float32(maxDelayMs))))
     idatFile.write("%d, // samplingRate \n" % int(currPrm["samplingRate"]))
     idatFile.write("%.6ff, // smoothingTime \n" % float(currPrm["smoothingTime"]))
+    idatFile.write("%d, // bypassMode \n" % currPrm["bypassMode"])
     idatFile.write("%s, // Output data location \n" % currPrm["outputDataLocation"])
     idatFile.write("%d, // number of reps. \n" % int(currPrm["numReps"]))
     idatFile.write("%d, // numBlocks \n" % currPrm["numBlocks"])
@@ -96,12 +116,13 @@ def gen_idat_file(idatFile, testCases):
 
 
 def process_test_case(testCase):
-    for key in ("mode", "interleave", "numChannels", "numSamples", "maxDelay", "numBlocks"):
+    for key in ("mode", "interleave", "numChannels", "numSamples", "numBlocks", "bypassMode"):
         testCase[key] = int(testCase[key])
     testCase["strideIn"] = int(testCase["strideInElements"])
     testCase["strideOut"] = int(testCase["strideOutElements"])
-    testCase["initialDelayArr"] = parse_delays(testCase["initialDelay"], testCase["numChannels"])
-    testCase["delayArr"] = parse_delays(testCase["delay"], testCase["numChannels"])
+    # maxDelay, initialDelay and delay columns are in delayUnit
+    testCase["delayUnit"] = int(testCase["delayUnit"])
+    testCase["maxDelay"] = float(testCase["maxDelay"]) if testCase["delayUnit"] == 1 else int(testCase["maxDelay"])
     return testCase
 
 
@@ -110,6 +131,15 @@ def gen_test_case_header_file(testCase, rng):
     numSamples = testCase["numSamples"]
     numBlocks = testCase["numBlocks"]
     interleave = testCase["interleave"]
+
+    # Delays stay in delayUnit for the header; the reference model gets them in samples, converted like the node
+    delayUnit = testCase["delayUnit"]
+    samplingRate = int(testCase["samplingRate"])
+    initialDelay = parse_delays(testCase["initialDelay"], numChannels, delayUnit)
+    targetDelay = parse_delays(testCase["delay"], numChannels, delayUnit)
+    maxDelay = to_samples(testCase["maxDelay"], delayUnit, samplingRate)
+    initialDelaySamples = np.array([to_samples(v, delayUnit, samplingRate) for v in initialDelay], dtype="uint32")
+    targetDelaySamples = np.array([to_samples(v, delayUnit, samplingRate) for v in targetDelay], dtype="uint32")
 
     inputBuff = SmoothedDelayNChannel.generate_inputs(
         rng, testCase["dType"], interleave, numChannels, numSamples, numBlocks
@@ -122,12 +152,13 @@ def gen_test_case_header_file(testCase, rng):
         in_dtype=testCase["dType"],
         is_interleaved=interleave,
         mode=testCase["mode"],
-        maxDelay=testCase["maxDelay"],
-        pDelay=testCase["initialDelayArr"],
+        maxDelay=maxDelay,
+        pDelay=initialDelaySamples,
         smoothingTime=float(testCase["smoothingTime"]),
-        samplingRate=int(testCase["samplingRate"]),
+        samplingRate=samplingRate,
+        bypassMode=testCase["bypassMode"],
     )
-    kernel.set_delay(testCase["delayArr"])
+    kernel.set_delay(targetDelaySamples)
     outBuff = np.zeros_like(inputBuff)
     for frame in range(numBlocks):
         if interleave == 1:
@@ -138,8 +169,8 @@ def gen_test_case_header_file(testCase, rng):
 
     file_io.write_header_file(
         inputBuff,
-        testCase["initialDelayArr"],
-        testCase["delayArr"],
+        initialDelay,
+        targetDelay,
         outBuff,
         testCase,
         "staticRefCase" + str(testCase["ID"]) + ".h",

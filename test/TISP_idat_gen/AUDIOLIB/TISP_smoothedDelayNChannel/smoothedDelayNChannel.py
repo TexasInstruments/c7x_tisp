@@ -32,11 +32,13 @@ class SmoothedDelayNChannel:
         pDelay,
         smoothingTime=0.0,
         samplingRate=48000,
+        bypassMode=0,
         **_,
     ):
         if mode not in (0, 1):
             raise ValueError(f"Unsupported mode: {mode}")
         self.mode = int(mode)
+        self.bypassMode = bool(bypassMode)
         self.dType = np.dtype(_C_TO_NP_DTYPE.get(str(in_dtype), in_dtype))
         self.interleave = int(bool(is_interleaved))
         self.numChannels = int(num_channels)
@@ -124,6 +126,9 @@ class SmoothedDelayNChannel:
         Returns:
             out frame in the same layout as in_frame.
         """
+        # bypass copies the input to the output and leaves the delay line and fade untouched
+        if self.bypassMode:
+            return np.array(in_frame, copy=True)
         if self.interleave:
             return self._exec_planar(np.asarray(in_frame).T).T
         return self._exec_planar(np.asarray(in_frame))

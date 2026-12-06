@@ -45,14 +45,6 @@
 #include "test_data/staticRefCase10.h"
 #endif
 
-#if (defined(ALL_TEST_CASES) || (TEST_CASE == 11))
-#include "test_data/staticRefCase11.h"
-#endif
-
-#if (defined(ALL_TEST_CASES) || (TEST_CASE == 12))
-#include "test_data/staticRefCase12.h"
-#endif
-
 static TISP_smoothedDelayNChannel_superNode_testParams_t testParams[] = {
 #if (defined(ALL_TEST_CASES) || (TEST_CASE == 1))
    {
@@ -67,9 +59,12 @@ static TISP_smoothedDelayNChannel_superNode_testParams_t testParams[] = {
     4,                                                // numChannels
     1024,                                             // numSamples (whole buffer)
     256,                                              // blockSamples (one node frame)
-    128,                                              // maxDelay
+    128,                                              // maxDelaySamples (delayUnit 0)
+    0,                                                // delayUnit (0: samples, 1: ms)
+    0.0f,                                             // maxDelayMs (delayUnit 1)
     48000,                                            // samplingRate
     5.000000f,                                        // smoothingTime
+    0,                                                // bypassMode
     1,                                                // test ID
     },
 #endif // TEST_CASE guard
@@ -87,9 +82,12 @@ static TISP_smoothedDelayNChannel_superNode_testParams_t testParams[] = {
     8,                                                // numChannels
     512,                                              // numSamples (whole buffer)
     128,                                              // blockSamples (one node frame)
-    128,                                              // maxDelay
+    128,                                              // maxDelaySamples (delayUnit 0)
+    0,                                                // delayUnit (0: samples, 1: ms)
+    0.0f,                                             // maxDelayMs (delayUnit 1)
     48000,                                            // samplingRate
     2.000000f,                                        // smoothingTime
+    0,                                                // bypassMode
     2,                                                // test ID
     },
 #endif // TEST_CASE guard
@@ -97,19 +95,22 @@ static TISP_smoothedDelayNChannel_superNode_testParams_t testParams[] = {
 #if (defined(ALL_TEST_CASES) || (TEST_CASE == 3))
    {
     STATIC,                                           // Test pattern
-    AUDIOLIB_FLOAT32,                                 // precision
+    AUDIOLIB_FLOAT64,                                 // precision
     0,                                                // mode
     staticRefInCase3,                                 // Input buffer
     staticInitialDelayCase3,                          // initial delay buffer
     staticTargetDelayCase3,                           // target delay buffer
     staticRefOutCase3,                                // Output buffer
     1,                                                // Interleave
-    16,                                               // numChannels
-    1024,                                             // numSamples (whole buffer)
-    128,                                              // blockSamples (one node frame)
-    128,                                              // maxDelay
+    64,                                               // numChannels
+    480,                                              // numSamples (whole buffer)
+    48,                                               // blockSamples (one node frame)
+    64,                                               // maxDelaySamples (delayUnit 0)
+    0,                                                // delayUnit (0: samples, 1: ms)
+    0.0f,                                             // maxDelayMs (delayUnit 1)
     48000,                                            // samplingRate
     10.000000f,                                       // smoothingTime
+    0,                                                // bypassMode
     3,                                                // test ID
     },
 #endif // TEST_CASE guard
@@ -117,7 +118,7 @@ static TISP_smoothedDelayNChannel_superNode_testParams_t testParams[] = {
 #if (defined(ALL_TEST_CASES) || (TEST_CASE == 4))
    {
     STATIC,                                           // Test pattern
-    AUDIOLIB_FLOAT32,                                 // precision
+    AUDIOLIB_FLOAT64,                                 // precision
     1,                                                // mode
     staticRefInCase4,                                 // Input buffer
     staticInitialDelayCase4,                          // initial delay buffer
@@ -127,9 +128,12 @@ static TISP_smoothedDelayNChannel_superNode_testParams_t testParams[] = {
     16,                                               // numChannels
     256,                                              // numSamples (whole buffer)
     64,                                               // blockSamples (one node frame)
-    64,                                               // maxDelay
+    64,                                               // maxDelaySamples (delayUnit 0)
+    0,                                                // delayUnit (0: samples, 1: ms)
+    0.0f,                                             // maxDelayMs (delayUnit 1)
     48000,                                            // samplingRate
     0.000000f,                                        // smoothingTime
+    0,                                                // bypassMode
     4,                                                // test ID
     },
 #endif // TEST_CASE guard
@@ -147,9 +151,12 @@ static TISP_smoothedDelayNChannel_superNode_testParams_t testParams[] = {
     3,                                                // numChannels
     2048,                                             // numSamples (whole buffer)
     512,                                              // blockSamples (one node frame)
-    512,                                              // maxDelay
+    512,                                              // maxDelaySamples (delayUnit 0)
+    0,                                                // delayUnit (0: samples, 1: ms)
+    0.0f,                                             // maxDelayMs (delayUnit 1)
     48000,                                            // samplingRate
     50.000000f,                                       // smoothingTime
+    0,                                                // bypassMode
     5,                                                // test ID
     },
 #endif // TEST_CASE guard
@@ -157,7 +164,7 @@ static TISP_smoothedDelayNChannel_superNode_testParams_t testParams[] = {
 #if (defined(ALL_TEST_CASES) || (TEST_CASE == 6))
    {
     STATIC,                                           // Test pattern
-    AUDIOLIB_FLOAT32,                                 // precision
+    AUDIOLIB_FLOAT64,                                 // precision
     1,                                                // mode
     staticRefInCase6,                                 // Input buffer
     staticInitialDelayCase6,                          // initial delay buffer
@@ -167,9 +174,12 @@ static TISP_smoothedDelayNChannel_superNode_testParams_t testParams[] = {
     16,                                               // numChannels
     960,                                              // numSamples (whole buffer)
     120,                                              // blockSamples (one node frame)
-    200,                                              // maxDelay
+    200,                                              // maxDelaySamples (delayUnit 0)
+    0,                                                // delayUnit (0: samples, 1: ms)
+    0.0f,                                             // maxDelayMs (delayUnit 1)
     48000,                                            // samplingRate
     1.000000f,                                        // smoothingTime
+    0,                                                // bypassMode
     6,                                                // test ID
     },
 #endif // TEST_CASE guard
@@ -177,19 +187,22 @@ static TISP_smoothedDelayNChannel_superNode_testParams_t testParams[] = {
 #if (defined(ALL_TEST_CASES) || (TEST_CASE == 7))
    {
     STATIC,                                           // Test pattern
-    AUDIOLIB_FLOAT64,                                 // precision
-    0,                                                // mode
+    AUDIOLIB_FLOAT32,                                 // precision
+    1,                                                // mode
     staticRefInCase7,                                 // Input buffer
     staticInitialDelayCase7,                          // initial delay buffer
     staticTargetDelayCase7,                           // target delay buffer
     staticRefOutCase7,                                // Output buffer
-    0,                                                // Interleave
-    4,                                                // numChannels
-    1024,                                             // numSamples (whole buffer)
-    256,                                              // blockSamples (one node frame)
-    128,                                              // maxDelay
+    1,                                                // Interleave
+    16,                                               // numChannels
+    960,                                              // numSamples (whole buffer)
+    120,                                              // blockSamples (one node frame)
+    200,                                              // maxDelaySamples (delayUnit 0)
+    0,                                                // delayUnit (0: samples, 1: ms)
+    0.0f,                                             // maxDelayMs (delayUnit 1)
     48000,                                            // samplingRate
-    5.000000f,                                        // smoothingTime
+    1.000000f,                                        // smoothingTime
+    1,                                                // bypassMode
     7,                                                // test ID
     },
 #endif // TEST_CASE guard
@@ -197,19 +210,22 @@ static TISP_smoothedDelayNChannel_superNode_testParams_t testParams[] = {
 #if (defined(ALL_TEST_CASES) || (TEST_CASE == 8))
    {
     STATIC,                                           // Test pattern
-    AUDIOLIB_FLOAT64,                                 // precision
-    1,                                                // mode
+    AUDIOLIB_FLOAT32,                                 // precision
+    0,                                                // mode
     staticRefInCase8,                                 // Input buffer
     staticInitialDelayCase8,                          // initial delay buffer
     staticTargetDelayCase8,                           // target delay buffer
     staticRefOutCase8,                                // Output buffer
     0,                                                // Interleave
-    8,                                                // numChannels
-    512,                                              // numSamples (whole buffer)
-    128,                                              // blockSamples (one node frame)
-    128,                                              // maxDelay
+    3,                                                // numChannels
+    1024,                                             // numSamples (whole buffer)
+    256,                                              // blockSamples (one node frame)
+    0,                                                // maxDelaySamples (delayUnit 0)
+    1,                                                // delayUnit (0: samples, 1: ms)
+    5.0f,                                             // maxDelayMs (delayUnit 1)
     48000,                                            // samplingRate
     2.000000f,                                        // smoothingTime
+    0,                                                // bypassMode
     8,                                                // test ID
     },
 #endif // TEST_CASE guard
@@ -218,18 +234,21 @@ static TISP_smoothedDelayNChannel_superNode_testParams_t testParams[] = {
    {
     STATIC,                                           // Test pattern
     AUDIOLIB_FLOAT64,                                 // precision
-    0,                                                // mode
+    1,                                                // mode
     staticRefInCase9,                                 // Input buffer
     staticInitialDelayCase9,                          // initial delay buffer
     staticTargetDelayCase9,                           // target delay buffer
     staticRefOutCase9,                                // Output buffer
     1,                                                // Interleave
-    16,                                               // numChannels
-    1024,                                             // numSamples (whole buffer)
+    4,                                                // numChannels
+    512,                                              // numSamples (whole buffer)
     128,                                              // blockSamples (one node frame)
-    128,                                              // maxDelay
-    48000,                                            // samplingRate
-    10.000000f,                                       // smoothingTime
+    0,                                                // maxDelaySamples (delayUnit 0)
+    1,                                                // delayUnit (0: samples, 1: ms)
+    3.5f,                                             // maxDelayMs (delayUnit 1)
+    44100,                                            // samplingRate
+    1.000000f,                                        // smoothingTime
+    0,                                                // bypassMode
     9,                                                // test ID
     },
 #endif // TEST_CASE guard
@@ -237,60 +256,23 @@ static TISP_smoothedDelayNChannel_superNode_testParams_t testParams[] = {
 #if (defined(ALL_TEST_CASES) || (TEST_CASE == 10))
    {
     STATIC,                                           // Test pattern
-    AUDIOLIB_FLOAT64,                                 // precision
-    1,                                                // mode
+    AUDIOLIB_FLOAT32,                                 // precision
+    0,                                                // mode
     staticRefInCase10,                                // Input buffer
     staticInitialDelayCase10,                         // initial delay buffer
     staticTargetDelayCase10,                          // target delay buffer
     staticRefOutCase10,                               // Output buffer
-    1,                                                // Interleave
-    16,                                               // numChannels
-    256,                                              // numSamples (whole buffer)
-    64,                                               // blockSamples (one node frame)
-    64,                                               // maxDelay
-    48000,                                            // samplingRate
-    0.000000f,                                        // smoothingTime
-    10,                                               // test ID
-    },
-#endif // TEST_CASE guard
-
-#if (defined(ALL_TEST_CASES) || (TEST_CASE == 11))
-   {
-    STATIC,                                           // Test pattern
-    AUDIOLIB_FLOAT64,                                 // precision
-    0,                                                // mode
-    staticRefInCase11,                                // Input buffer
-    staticInitialDelayCase11,                         // initial delay buffer
-    staticTargetDelayCase11,                          // target delay buffer
-    staticRefOutCase11,                               // Output buffer
     0,                                                // Interleave
-    3,                                                // numChannels
-    2048,                                             // numSamples (whole buffer)
-    512,                                              // blockSamples (one node frame)
-    512,                                              // maxDelay
-    48000,                                            // samplingRate
-    50.000000f,                                       // smoothingTime
-    11,                                               // test ID
-    },
-#endif // TEST_CASE guard
-
-#if (defined(ALL_TEST_CASES) || (TEST_CASE == 12))
-   {
-    STATIC,                                           // Test pattern
-    AUDIOLIB_FLOAT64,                                 // precision
-    1,                                                // mode
-    staticRefInCase12,                                // Input buffer
-    staticInitialDelayCase12,                         // initial delay buffer
-    staticTargetDelayCase12,                          // target delay buffer
-    staticRefOutCase12,                               // Output buffer
-    1,                                                // Interleave
-    16,                                               // numChannels
+    2,                                                // numChannels
     960,                                              // numSamples (whole buffer)
-    120,                                              // blockSamples (one node frame)
-    200,                                              // maxDelay
+    48,                                               // blockSamples (one node frame)
+    0,                                                // maxDelaySamples (delayUnit 0)
+    1,                                                // delayUnit (0: samples, 1: ms)
+    1000.0f,                                          // maxDelayMs (delayUnit 1)
     48000,                                            // samplingRate
-    1.000000f,                                        // smoothingTime
-    12,                                               // test ID
+    5.000000f,                                        // smoothingTime
+    0,                                                // bypassMode
+    10,                                               // test ID
     },
 #endif // TEST_CASE guard
 

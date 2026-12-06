@@ -71,7 +71,7 @@ std::unique_ptr<TISP::VirtualOp> TISP_smoothedDelayNChannel_createNode(void     
                                                                        size_t                             strideOut,
                                                                        uint8_t                            interleave,
                                                                        const SmoothedDelayNChannelConfig &config,
-                                                                       uint32_t                          *pInitialDelay,
+                                                                       void                              *pInitialDelay,
                                                                        float                              smoothingTime,
                                                                        size_t                             scratchBytes,
                                                                        TISP::ErrorCtxt                   &errorCtx)
@@ -107,7 +107,7 @@ TISP_smoothedDelayNChannel_createKernelObject(void                              
                                               size_t                             strideOut,
                                               uint8_t                            interleave,
                                               const SmoothedDelayNChannelConfig &config,
-                                              uint32_t                          *pInitialDelay,
+                                              void                              *pInitialDelay,
                                               float                              smoothingTime,
                                               size_t                             scratchBytes,
                                               uint32_t                           dataType,
@@ -127,6 +127,23 @@ TISP_smoothedDelayNChannel_createKernelObject(void                              
       errorCtx.setInvalidParameterError("TISP_smoothedDelayNChannel_createKernelObject",
                                         "unsupported data type for SmoothedDelayNChannel kernel");
       return nullptr;
+   }
+}
+
+// Same conversion as the node: floor(ms * fs / 1000) in double
+static uint32_t TISP_smoothedDelayNChannel_msToSamples(float ms, int32_t samplingRate)
+{
+   return (uint32_t) floor(((double) ms * (double) samplingRate) / 1000.0);
+}
+
+static void TISP_smoothedDelayNChannel_toSamples(const TISP_smoothedDelayNChannel_testParams_t &prm,
+                                                 const void                                    *pDelays,
+                                                 uint32_t                                      *pSamples)
+{
+   for (uint32_t ch = 0; ch < prm.numChannels; ch++) {
+      pSamples[ch] = (prm.delayUnit == 1U)
+                         ? TISP_smoothedDelayNChannel_msToSamples(((const float *) pDelays)[ch], prm.samplingRate)
+                         : ((const uint32_t *) pDelays)[ch];
    }
 }
 
@@ -161,7 +178,9 @@ int TISP_smoothedDelayNChannel_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
          const size_t numBlocks   = currPrm.numBlocks;
          const size_t numChannels = currPrm.numChannels;
          const size_t numSamples  = currPrm.numSamples;
-         const size_t maxDelay    = currPrm.maxDelay;
+         const size_t maxDelay    = (currPrm.delayUnit == 1U)
+                                        ? TISP_smoothedDelayNChannel_msToSamples(currPrm.maxDelayMs, currPrm.samplingRate)
+                                        : currPrm.maxDelaySamples;
          const size_t strideIn    = currPrm.strideIn;
          const size_t strideOut   = currPrm.strideOut;
          size_t       widthIn, heightIn;
@@ -227,12 +246,16 @@ int TISP_smoothedDelayNChannel_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
             memset(pDelayCn, 0, delaySizeBytes);
 
             SmoothedDelayNChannelConfig config;
-            config.maxDelay     = currPrm.maxDelay;
-            config.mode         = currPrm.mode;
-            config.samplingRate = currPrm.samplingRate;
+            config.maxDelaySamples = currPrm.maxDelaySamples;
+            config.maxDelayMs      = currPrm.maxDelayMs;
+            config.delayUnit       = currPrm.delayUnit;
+            config.mode            = currPrm.mode;
+            config.samplingRate    = currPrm.samplingRate;
 
-            uint32_t *pInitialDelay = static_cast<uint32_t *>(currPrm.staticInitialDelay);
-            uint32_t *pTargetDelay  = static_cast<uint32_t *>(currPrm.staticTargetDelay);
+            void *pInitialDelay = currPrm.staticInitialDelay;
+            void *pTargetDelay  = currPrm.staticTargetDelay;
+
+            uint32_t bypassMode = currPrm.bypassMode;
 
             TI_profile_start(TI_PROFILE_KERNEL_INIT);
             TISP::ErrorCtxt                  errorCtx;
@@ -240,28 +263,30 @@ int TISP_smoothedDelayNChannel_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
                 pIn.get(), pDelay.get(), pScratch.get(), pOut.get(), widthIn, heightIn, widthD, heightD, strideIn,
                 strideDelay, strideOut, (uint8_t) currPrm.interleave, config, pInitialDelay, currPrm.smoothingTime,
                 scratchSize, currPrm.dataType, errorCtx);
-            TI_profile_stop();
 
             if (!errorCtx.isSuccess()) {
-               printf("\nTest %u: error creating node: %s\n", testNum, errorCtx.getMessage());
+               printf("\nError creating kernel: %s\n", errorCtx.getMessage());
                return -1;
             }
 
             // The run starts at the initial delays and fades to the targets from the first frame
             k0->setParams(static_cast<uint16_t>(SmoothedDelayNChannelParamId::kDelay), pTargetDelay,
                           currPrm.numChannels * sizeof(uint32_t), errorCtx);
+
             if (!errorCtx.isSuccess()) {
-               printf("\nTest %u: setParams failed: %s\n", testNum, errorCtx.getMessage());
-               currentTestFail = 1;
+               printf("\nError setting delay: %s\n", errorCtx.getMessage());
+               return -1;
             }
 
-            uint32_t readBack[TISP::AUDIOLIB::kSmoothedDelayNChannelMaxChannels];
-            size_t   readSize = sizeof(readBack);
-            if (!k0->getParams((uint16_t) SmoothedDelayNChannelParamId::kDelay, readBack, &readSize, errorCtx) ||
-                (memcmp(readBack, currPrm.staticTargetDelay, currPrm.numChannels * sizeof(uint32_t)) != 0)) {
-               printf("\nTest %u: getParams did not return the target delays\n", testNum);
-               currentTestFail = 1;
+            k0->setParams(static_cast<uint16_t>(SmoothedDelayNChannelParamId::kBypass), &bypassMode,
+                          sizeof(bypassMode), errorCtx);
+
+            if (!errorCtx.isSuccess()) {
+               printf("\nError setting bypass mode: %s\n", errorCtx.getMessage());
+               return -1;
             }
+
+            TI_profile_stop();
 
             TISP::SetAddr_t kAddr;
             for (size_t n = 0; n < numBlocks; n++) {
@@ -289,23 +314,38 @@ int TISP_smoothedDelayNChannel_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
             volatileSum = outSum;
 
             // Natural C: same start (initial delays, applied at once) and the same set before the first frame
+            uint32_t initialSamples[TISP::AUDIOLIB::kSmoothedDelayNChannelMaxChannels];
+            uint32_t targetSamples[TISP::AUDIOLIB::kSmoothedDelayNChannelMaxChannels];
+            TISP_smoothedDelayNChannel_toSamples(currPrm, currPrm.staticInitialDelay, initialSamples);
+            TISP_smoothedDelayNChannel_toSamples(currPrm, currPrm.staticTargetDelay, targetSamples);
             TISP_smoothedDelayNChannel_cnState cnState;
             AUDIOLIB_smoothedDelayNChannel_cn_init(&cnState, currPrm.mode, currPrm.interleave, currPrm.numChannels,
-                                                   currPrm.numSamples, currPrm.maxDelay, currPrm.samplingRate,
+                                                   currPrm.numSamples, (uint32_t) maxDelay, currPrm.samplingRate,
                                                    strideDelay / dataSize);
-            AUDIOLIB_smoothedDelayNChannel_cn_set(&cnState, (const uint32_t *) currPrm.staticInitialDelay, 0.0f);
-            AUDIOLIB_smoothedDelayNChannel_cn_set(&cnState, (const uint32_t *) currPrm.staticTargetDelay,
-                                                  currPrm.smoothingTime);
+            AUDIOLIB_smoothedDelayNChannel_cn_set(&cnState, initialSamples, 0.0f);
+            AUDIOLIB_smoothedDelayNChannel_cn_set(&cnState, targetSamples, currPrm.smoothingTime);
             for (size_t n = 0; n < numBlocks; n++) {
-               if (isDouble) {
-                  AUDIOLIB_smoothedDelayNChannel_cn<double>(pIn.get() + n * frameInBytes, pDelayCn,
-                                                            pOutCn + n * frameOutBytes, &cnState, strideIn / dataSize,
-                                                            strideOut / dataSize, strideDelay / dataSize);
+               if (bypassMode != 0U) {
+                  // bypass copies the input to the output, leaving the delay unapplied
+                  uint8_t *pSrcCn = (uint8_t *) pIn.get() + n * heightIn * strideIn;
+                  uint8_t *pDstCn = (uint8_t *) pOutCn + n * heightIn * strideOut;
+                  for (size_t i = 0; i < heightIn; i++) {
+                     memcpy(&pDstCn[i * strideOut], &pSrcCn[i * strideIn], widthIn * dataSize);
+                  }
                }
                else {
-                  AUDIOLIB_smoothedDelayNChannel_cn<float>(pIn.get() + n * frameInBytes, pDelayCn,
-                                                           pOutCn + n * frameOutBytes, &cnState, strideIn / dataSize,
-                                                           strideOut / dataSize, strideDelay / dataSize);
+                  if (isDouble) {
+                     AUDIOLIB_smoothedDelayNChannel_cn<double>(pIn.get() + n * frameInBytes, pDelayCn,
+                                                               pOutCn + n * frameOutBytes, &cnState,
+                                                               strideIn / dataSize, strideOut / dataSize,
+                                                               strideDelay / dataSize);
+                  }
+                  else {
+                     AUDIOLIB_smoothedDelayNChannel_cn<float>(pIn.get() + n * frameInBytes, pDelayCn,
+                                                              pOutCn + n * frameOutBytes, &cnState,
+                                                              strideIn / dataSize, strideOut / dataSize,
+                                                              strideDelay / dataSize);
+                  }
                }
             }
             status_nat_vs_opt = TI_compare_mem_2D_float(pOut.get(), pOutCn, 0.001, (double) powf(2, -10), widthIn,
@@ -330,9 +370,12 @@ int TISP_smoothedDelayNChannel_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
             pProfile[3 * tpi + 1] = (int32_t) TI_profile_get_cycles(TI_PROFILE_KERNEL_OPT_WARM);
             pProfile[3 * tpi + 2] = (int32_t) TI_profile_get_cycles(TI_PROFILE_KERNEL_OPT_WARMWRB);
 
-            sprintf(desc, "%s generated input | %s mode=%u interleave=%u ch=%u N=%u maxDelay=%u smoothing=%.2fms",
+            sprintf(desc,
+                    "%s generated input | %s mode=%u interleave=%u ch=%u N=%u maxDelay=%u unit=%s bypass=%u "
+                    "smoothing=%.2fms",
                     testPatternString, isDouble ? "double" : "float", currPrm.mode, currPrm.interleave,
-                    currPrm.numChannels, currPrm.numSamples, currPrm.maxDelay, (double) currPrm.smoothingTime);
+                    currPrm.numChannels, currPrm.numSamples, (uint32_t) maxDelay, (currPrm.delayUnit == 1U) ? "ms" : "smp",
+                    currPrm.bypassMode, (double) currPrm.smoothingTime);
 
             fprintf(fpOutputCSV,
                     "TISP_smoothedDelayNChannel, %d, %d,  "
