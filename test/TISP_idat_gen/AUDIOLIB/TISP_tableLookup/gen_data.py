@@ -174,8 +174,6 @@ def gen_test_case_header_file(testCase):
     testType = testCase["testType"]
     numBlocks = testCase["numBlocks"]
 
-    [minVal, maxVal] = [minVal, maxVal]
-
     kernel = TableLookup(table_samples=tableSamples, min_val=minVal, max_val=maxVal)
     src, table = kernel.generate_inputs(
         srcSamples,

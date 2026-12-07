@@ -78,7 +78,7 @@ std::unique_ptr<TISP::VirtualOp> TISP_tableLookup_createNode(void            *pI
    config.maxVal          = maxVal;
    config.tableLookupSize = tableLookupSize;
 
-   TISP::AUDIOLIB::TablelookupTunableParams<TOut> defaultParams;
+   TISP::AUDIOLIB::TablelookupTunableParams<TIn, TOut> defaultParams;
    defaultParams.pTable = static_cast<TOut *>(pTable);
 
    return std::make_unique<TISP::AUDIOLIB::Tablelookup<TIn, TOut>>(&inputs, &outputs, &config, &defaultParams,
