@@ -1,0 +1,13 @@
+ID,dType,widthIn,heightIn,inPitch,outPitch,blockWidth,blockHeight,isInterleave,testPattern,alignStride,AM275 SOC,samplingRate,levelDetector,rmsTime,lookaheadSamples,thresholdDb,ratio,kneeDb,attackTime,releaseTime,makeupDb,linkMode,signal
+1,float,6400,1,6400,6400,32,1,0,STATIC,FALSE,yes,48000,2,0.01,240,-20.0,4.0,0.0,0.005,0.05,0.0,0,steps
+2,float,6400,2,6400,6400,32,2,0,STATIC,FALSE,yes,48000,1,0.01,240,-20.0,4.0,6.0,0.005,0.05,3.0,1,steps
+3,float,6400,2,6400,6400,32,2,0,STATIC,FALSE,no,48000,0,0.01,240,-20.0,8.0,0.0,0.002,0.1,0.0,0,ramp
+4,float,12800,2,12800,12800,32,2,0,STATIC,FALSE,no,48000,2,0.01,240,-20.0,4.0,0.0,0.005,0.05,0.0,0,bursts
+5,float,5280,3,5280,5280,33,3,0,STATIC,FALSE,no,44100,1,0.01,100,-25.0,2.0,0.0,0.003,0.03,0.0,1,ramp
+6,float,3072,12,3072,3072,48,12,0,STATIC,FALSE,no,48000,2,0.005,48,-25.0,3.0,6.0,0.005,0.05,2.0,1,steps
+7,float,1600,9,1600,1600,16,9,0,STATIC,FALSE,no,96000,0,0.01,240,-30.0,4.0,0.0,0.002,0.05,0.0,0,steps
+8,float,1600,1,1600,1600,5,1,0,STATIC,FALSE,no,48000,2,0.002,7,-20.0,4.0,0.0,0.001,0.01,0.0,0,ramp
+9,float,2,6400,2,2,2,32,1,STATIC,FALSE,yes,48000,1,0.01,240,-20.0,4.0,6.0,0.005,0.05,3.0,1,steps
+10,float,3,5280,3,3,3,33,1,STATIC,FALSE,no,44100,1,0.01,100,-25.0,2.0,0.0,0.003,0.03,0.0,1,ramp
+11,float,12,3072,12,12,12,48,1,STATIC,FALSE,no,48000,2,0.005,48,-25.0,3.0,6.0,0.005,0.05,2.0,1,steps
+12,float,1,1600,1,1,1,5,1,STATIC,FALSE,no,48000,2,0.002,7,-20.0,4.0,0.0,0.001,0.01,0.0,0,ramp
