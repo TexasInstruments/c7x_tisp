@@ -50,6 +50,8 @@ def gen_testCaseParams(testParamsFile, currPrm):
     mode = currPrm["mode"]
     delayMode = currPrm["delayMode"]
     delaySize = currPrm["delaySize"]
+    delayMs = currPrm["delayMs"]
+    samplingRate = currPrm["samplingRate"]
     interleave = currPrm["interleave"]
     numChannels = currPrm["numChannels"]
     numSamples = currPrm["numSamples"]
@@ -79,6 +81,8 @@ def gen_testCaseParams(testParamsFile, currPrm):
     idatFile.write("%s, // precision \n" % ((TISP_utils.resolve_AUDIOLIB_dType(dType))))
     idatFile.write("%s, // mode \n" % ((mode)))
     idatFile.write("%s, // delayMode \n" % ((delayMode)))
+    idatFile.write("%sf, // delayMs \n" % ((delayMs)))
+    idatFile.write("%sf, // samplingRate \n" % ((samplingRate)))
     idatFile.write("%s, // Input buffer\n" % ((inputBuff)))
     idatFile.write("%s, // Output buffer \n" % ((outputBuff)))
     idatFile.write("%s, // updatedDelay buffer \n" % ((delayBuff)))
@@ -158,7 +162,15 @@ def process_test_case(testCase):
     testCase["numSamples"] = int(testCase["numSamples"])
     testCase["strideIn0"] = int(testCase["strideInElements"])
     testCase["strideOut"] = int(testCase["strideOutElements"])
-    testCase["delaySize"] = int(testCase["delaySize"])
+    # One delay column: samples (frames if delayMode is 1), or milliseconds when delayMode is 2.
+    # Split it here into the delaySize / delayMs pair the C test case takes.
+    if testCase["delayMode"] == 2:
+        testCase["delayMs"] = float(testCase["delaySize"])
+        testCase["delaySize"] = 0
+    else:
+        testCase["delayMs"] = 0.0
+        testCase["delaySize"] = int(testCase["delaySize"])
+    testCase["samplingRate"] = float(testCase["samplingRate"])
     testCase["blockWidth"] = int(testCase["blockWidth"])
     testCase["blockHeight"] = int(testCase["blockHeight"])
     return testCase
@@ -187,6 +199,8 @@ def gen_test_case_header_file(testCase):
     numChannels = testCase["numChannels"]
     numSamples = testCase["numSamples"]
     delaySize = testCase["delaySize"]
+    delayMs = testCase["delayMs"]
+    samplingRate = testCase["samplingRate"]
     blockWidth = testCase["blockWidth"]
     blockHeight = testCase["blockHeight"]
     if testCase["delayMode"] == 1:
@@ -202,6 +216,9 @@ def gen_test_case_header_file(testCase):
         is_interleaved=interleave,
         mode=mode,
         delaySize=delaySize,
+        delayMode=2 if testCase["delayMode"] == 2 else 0,
+        delayMs=delayMs,
+        samplingRate=samplingRate,
     )
     delayBuff = kernel.delayBuff
     delayBuffSize = kernel.delayBuffSize

@@ -9,6 +9,7 @@
 #include "TISP_test.h"
 
 #include <TISP_ErrorCtxt.hpp>
+#include <cmath>
 #include <tisp.hpp>
 
 // include test data for this kernel
@@ -69,6 +70,8 @@ static std::unique_ptr<TISP::VirtualOp> TISP_delay_createNode(void            *p
                                                               int32_t          mode,
                                                               int32_t          delayMode,
                                                               int32_t          delaySize,
+                                                              float            delayMs,
+                                                              float            samplingRate,
                                                               TISP::ErrorCtxt &errorCtx)
 {
    const TISP::TISP_BufDesc2D inDesc  = {pIn,
@@ -96,9 +99,11 @@ static std::unique_ptr<TISP::VirtualOp> TISP_delay_createNode(void            *p
    const TISP::TISP_BufDescList states  = {&stateDesc, 1U};
 
    TISP::AUDIOLIB::DelayConfig config;
-   config.mode      = static_cast<uint32_t>(mode);
-   config.delayMode = static_cast<uint32_t>(delayMode);
-   config.delaySize = static_cast<size_t>(delaySize);
+   config.mode         = static_cast<uint32_t>(mode);
+   config.delayMode    = static_cast<uint32_t>(delayMode);
+   config.delaySize    = static_cast<size_t>(delaySize);
+   config.delayMs      = delayMs;
+   config.samplingRate = samplingRate;
 
    const size_t scratchBytes = static_cast<size_t>(widthIn) * static_cast<size_t>(heightIn) * sizeof(T);
 
@@ -121,18 +126,20 @@ std::unique_ptr<TISP::VirtualOp> TISP_delay_createKernelObject(void            *
                                                                int32_t          mode,
                                                                int32_t          delayMode,
                                                                int32_t          delaySize,
-                                                                uint32_t         dataType,
+                                                               float            delayMs,
+                                                               float            samplingRate,
+                                                               uint32_t         dataType,
                                                                TISP::ErrorCtxt &errorCtx)
 {
    if (dataType == AUDIOLIB_FLOAT32) {
       return TISP_delay_createNode<float>(pIn, pDelay, pScratch, pOut, widthIn, heightIn, widthD, heightD, strideIn,
-                                          strideDelay, strideOut, interleave, mode, delayMode, delaySize,
-                                          errorCtx);
+                                          strideDelay, strideOut, interleave, mode, delayMode, delaySize, delayMs,
+                                          samplingRate, errorCtx);
    }
    else if (dataType == AUDIOLIB_FLOAT64) {
       return TISP_delay_createNode<double>(pIn, pDelay, pScratch, pOut, widthIn, heightIn, widthD, heightD, strideIn,
-                                           strideDelay, strideOut, interleave, mode, delayMode, delaySize,
-                                           errorCtx);
+                                           strideDelay, strideOut, interleave, mode, delayMode, delaySize, delayMs,
+                                           samplingRate, errorCtx);
    }
    else {
       errorCtx.setInvalidParameterError("TISP_delay_createKernelObject", "unsupported data type for Delay kernel");
@@ -186,25 +193,32 @@ int TISP_delay_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
           * if a comparison was done or not                                   */
          int32_t comparisonDone = 0;
 
-         currentTestFail            = 0;
-         size_t       dataSize      = AUDIOLIB_sizeof(currPrm.dataType);
-         size_t       strideIn      = currPrm.strideInElements;
-         size_t       strideOut     = currPrm.strideOutElements;
-         size_t       interleave    = currPrm.interleave;
-         size_t       mode          = currPrm.mode;
-         size_t       delayMode     = currPrm.delayMode;
-         size_t       delaySize     = currPrm.delaySize; // frames when delayMode == 1
-         const size_t nodeDelaySize = delaySize;
+         currentTestFail           = 0;
+         size_t       dataSize     = AUDIOLIB_sizeof(currPrm.dataType);
+         size_t       strideIn     = currPrm.strideInElements;
+         size_t       strideOut    = currPrm.strideOutElements;
+         size_t       interleave   = currPrm.interleave;
+         size_t       mode         = currPrm.mode;
+         size_t       delayMode    = currPrm.delayMode;
+         size_t       delaySize    = currPrm.delaySize; // frames when delayMode == 1
+         const size_t delaySizeCfg = delaySize;
          if (delayMode == 1) {
             // blockDelay: delay of delaySize * numSamples, linear or circular per mode
             delaySize = delaySize * currPrm.widthIn;
          }
-         size_t numBlocks = currPrm.numBlocks;
-         size_t widthIn   = currPrm.widthIn;
-         size_t heightIn  = currPrm.heightIn;
-         size_t widthCn   = currPrm.widthIn;
-         size_t heightCn  = currPrm.heightIn;
-         size_t strideDelay, widthD, heightD;
+         else if (delayMode == 2) {
+            // delay given in ms: float inputs, double math, floored to samples, as the node converts it
+            delaySize = static_cast<size_t>(std::floor(
+                (static_cast<double>(currPrm.delayMs) * static_cast<double>(currPrm.samplingRate)) / 1000.0));
+         }
+         // The reference takes frames for delayMode 1 and samples otherwise
+         const size_t nodeDelaySize = (delayMode == 2) ? delaySize : delaySizeCfg;
+         size_t       numBlocks     = currPrm.numBlocks;
+         size_t       widthIn       = currPrm.widthIn;
+         size_t       heightIn      = currPrm.heightIn;
+         size_t       widthCn       = currPrm.widthIn;
+         size_t       heightCn      = currPrm.heightIn;
+         size_t       strideDelay, widthD, heightD;
          if (interleave == 0) {
             widthIn  = currPrm.widthIn;
             heightIn = currPrm.heightIn;
@@ -289,7 +303,8 @@ int TISP_delay_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
                 static_cast<int32_t>(heightIn), static_cast<int32_t>(widthD), static_cast<int32_t>(heightD),
                 static_cast<int32_t>(strideIn), static_cast<int32_t>(strideDelay), static_cast<int32_t>(strideOut),
                 static_cast<int32_t>(interleave), static_cast<int32_t>(currPrm.mode), static_cast<int32_t>(delayMode),
-                static_cast<int32_t>(nodeDelaySize), currPrm.dataType, errorCtx);
+                static_cast<int32_t>(delaySizeCfg), currPrm.delayMs, currPrm.samplingRate,
+                currPrm.dataType, errorCtx);
 
             if (!errorCtx.isSuccess()) {
                printf("\nError creating kernel: %s\n", errorCtx.getMessage());

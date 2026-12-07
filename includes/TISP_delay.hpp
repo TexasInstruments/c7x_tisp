@@ -40,6 +40,7 @@ namespace AUDIOLIB {
  *  |      chM       | 980 |1050 | ... | 1024  |  240  | 156 |
  *
  * <b>mode</b> (mode): 0 <br>
+ * <b>delayMode</b> (delayMode): 0 <br>
  * <b>delaySize</b> (delaySize): 2 <br>
  *
  * <b>Output</b> (pY): No. of samples = N; No. of channels = M.
@@ -52,6 +53,28 @@ namespace AUDIOLIB {
  *  |      .         |  .  |  .  | ... |  .  | ... |  .  |
  *  |      chM       |  0  |  0  | 980 |1050 | ... |1024 |
  *
+ * <b>Delay mode:</b> delayMode selects how the delay applied to every channel is given; it is resolved once, at
+ * construction, to a number of samples that is handed to the kernel. A frame is the samples per channel in one
+ * call: the input height when interleaved, the input width otherwise.
+ *  | delayMode | Name         | Value read from @ref DelayConfig | Delay in samples                     |
+ *  |-----------|--------------|----------------------------------|--------------------------------------|
+ *  |    0      | delaySamples | delaySize (samples)              | delaySize                            |
+ *  |    1      | delayFrames  | delaySize (frames)               | delaySize * frame samples            |
+ *  |    2      | delayMs      | delayMs (ms), samplingRate (Hz)  | floor(delayMs * samplingRate / 1000) |
+ *
+ * The fields that delayMode does not select are ignored: delayMs and samplingRate when delayMode is 0 or 1,
+ * delaySize when delayMode = 2.
+ *
+ * <b>Example (delayMode = 1, non-interleaved):</b> frame = 4 samples per channel, delaySize = 2 frames, so the
+ * delay is 8 samples.
+ *  | Channel/Sample | s0  | s1  | s2  | s3  | s4  | s5  | s6  | s7  | s8  | s9  | s10 | s11 |
+ *  |--------------- |-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|
+ *  |  ch0 input     | a0  | a1  | a2  | a3  | b0  | b1  | b2  | b3  | c0  | c1  | c2  | c3  |
+ *  |  ch0 output    |  0  |  0  |  0  |  0  |  0  |  0  |  0  |  0  | a0  | a1  | a2  | a3  |
+ *
+ * The first two output frames are zeros and the third is the first input frame. With delayMode = 1 the delay is
+ * always a whole number of frames.
+ *
  * @image html delay_node_kernel.svg "Delay node block diagram" width=1000px
  *
  */
@@ -62,22 +85,31 @@ namespace AUDIOLIB {
  * @details Required; fixed for the node's lifetime (the node has no runtime tunable parameters).
  */
 struct DelayConfig {
-   uint32_t mode      = 0U; /*!< `0`: linear delay, `1`: circular delay. */
-   uint32_t delayMode = 0U; /*!< `0`: delaySamples, delay as given by mode and delaySize;
-                                 `1`: delayFrames, blockDelay (the delay is delaySize *
-                               numSamples, delaySize in frames). */
-   size_t delaySize = 0U;   /*!< Delay applied to every channel, in samples (in frames if delayMode = 1). */
+   uint32_t mode      = 0U;       /*!< `0`: linear delay, `1`: circular delay. */
+   uint32_t delayMode = 0U;       /*!< How the delay is given.
+                                       `0`: delaySamples, the delay is delaySize samples;
+                                       `1`: delayFrames, the delay is delaySize whole frames, where a frame is the
+                                       samples per channel in one call;
+                                       `2`: delayMs, the delay is delayMs milliseconds, converted to samples with
+                                       samplingRate. */
+   size_t delaySize = 0U;         /*!< Delay applied to every channel, in samples (in frames if delayMode = 1).
+                                       Ignored when delayMode = 2. */
+   float delayMs = 0.0f;          /*!< Delay applied to every channel, in milliseconds; read only when delayMode = 2.
+                                       Must be finite and non-negative; the delay is
+                                       `floor(delayMs * samplingRate / 1000)` samples. */
+   float samplingRate = 48000.0f; /*!< Sampling rate in Hz, used to convert delayMs to samples; read only when
+                                       delayMode = 2. Must be finite and in the range [1, 192000]. */
 };
 
 template <typename T> class Delay final : public VirtualOp {
 
-   NodeInfo       _nodeInfo; /*!< Node name, parameters, buffer params, and ID */
-   TISP_BufDesc2D _in;       /*!< Input buffer descriptor; @ref setAddr rebinds its pBuf */
-   TISP_BufDesc2D _out;      /*!< Output buffer descriptor; @ref setAddr rebinds its pBuf */
-   TISP_BufDesc2D _state;    /*!< Delay line descriptor, one row per channel */
-   T             *_scratch;  /*!< Scratch matrix, same shape as the input */
-   uint32_t       _mode;     /*!< `0`: linear delay, `1`: circular delay */
-   uint32_t _delayMode; /*!< `0`: delaySamples (plain delay), `1`: delayFrames (blockDelay, delay size in frames) */
+   NodeInfo       _nodeInfo;  /*!< Node name, parameters, buffer params, and ID */
+   TISP_BufDesc2D _in;        /*!< Input buffer descriptor; @ref setAddr rebinds its pBuf */
+   TISP_BufDesc2D _out;       /*!< Output buffer descriptor; @ref setAddr rebinds its pBuf */
+   TISP_BufDesc2D _state;     /*!< Delay line descriptor, one row per channel */
+   T             *_scratch;   /*!< Scratch matrix, same shape as the input */
+   uint32_t       _mode;      /*!< `0`: linear delay, `1`: circular delay */
+   uint32_t       _delayMode; /*!< `0`: delaySamples, `1`: delayFrames, `2`: delayMs */
 
    TISP::HandlePtr<char> _handle; /*!< Handle to low level AUDIOLIB_delay kernel. */
 
@@ -94,7 +126,7 @@ template <typename T> class Delay final : public VirtualOp {
     *                                    and height.
     * @param [in] pStates              : State buffer descriptors; exactly one delay line with one row per channel.
     *                                    Its @c width must hold the delay (linear) or the delay plus one frame
-    *                                    (circular, or delayMode = 1), in samples; the kernel takes the circular buffer
+    *                                    (circular, mode = 1), in samples; the kernel takes the circular buffer
     *                                    length from @c pitchBytes. Its @c isInterleave is not used.
     * @param [in] pScratch             : Scratch buffer; required.
     * @param [in] scratchBytes         : Size of @c pScratch in bytes; at least channels x samples elements.

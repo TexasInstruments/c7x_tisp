@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="440" viewBox="0 0 1240 440" font-family="Segoe UI, Arial, sans-serif">
-  <rect width="1240" height="440" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="530" viewBox="0 0 1240 530" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="1240" height="530" fill="#ffffff"/>
   <defs>
     <marker id="arrow" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
       <path d="M0,0 L8,3 L0,6 Z" fill="#475569"/>
@@ -9,52 +9,94 @@
   <text x="620" y="34" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">Delay: block diagram</text>
 
   <!-- ===== Audio path ===== -->
-  <rect x="30" y="66" width="140" height="56" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
-  <text x="100" y="91" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Input x</text>
-  <text x="100" y="110" text-anchor="middle" font-size="12" fill="#92400e">M &#215; N</text>
+  <rect x="30" y="66" width="150" height="64" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="105" y="94" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Input x</text>
+  <text x="105" y="114" text-anchor="middle" font-size="12.5" fill="#92400e">M channels &#215; N samples</text>
 
-  <line x1="170" y1="94" x2="418" y2="94" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="400" y="66" width="440" height="64" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+  <text x="620" y="94" text-anchor="middle" font-size="16" font-weight="700" fill="#115e59">Delay:  y[n] = x[n &#8722; D]</text>
+  <text x="620" y="114" text-anchor="middle" font-size="12.5" fill="#115e59">every channel is shifted later by D samples</text>
 
-  <rect x="420" y="66" width="400" height="56" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
-  <text x="620" y="91" text-anchor="middle" font-size="15" font-weight="700" fill="#115e59">Per-channel delay: y[n] = x[n &#8722; D]</text>
-  <text x="620" y="110" text-anchor="middle" font-size="12.5" fill="#134e4a">samples older than the block come from the delay line, the first D are zeros</text>
+  <rect x="1060" y="66" width="150" height="64" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="1135" y="94" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Output y</text>
+  <text x="1135" y="114" text-anchor="middle" font-size="12.5" fill="#92400e">M channels &#215; N samples</text>
 
-  <line x1="820" y1="94" x2="1068" y2="94" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
-  <rect x="1070" y="66" width="140" height="56" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
-  <text x="1140" y="91" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Output y</text>
-  <text x="1140" y="110" text-anchor="middle" font-size="12" fill="#92400e">M &#215; N</text>
+  <line x1="180" y1="98" x2="398" y2="98" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="840" y1="98" x2="1058" y2="98" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <circle cx="290" cy="98" r="4" fill="#475569"/>
 
-  <!-- ===== Delay line ===== -->
-  <text x="296" y="196" font-size="13" font-weight="700" fill="#64748b">state, carried between blocks</text>
-  <line x1="190" y1="203" x2="1050" y2="203" stroke="#cbd5e1" stroke-width="1"/>
+  <!-- ===== Delay line (state) ===== -->
+  <rect x="400" y="190" width="380" height="96" rx="10" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+  <text x="590" y="216" text-anchor="middle" font-size="15" font-weight="700" fill="#075985">Delay line (state, kept between calls)</text>
+  <text x="590" y="240" text-anchor="middle" font-size="12.5" fill="#075985">one row of history per channel</text>
+  <text x="590" y="260" text-anchor="middle" font-size="12.5" fill="#075985">mode 0 (linear): holds D samples</text>
+  <text x="590" y="276" text-anchor="middle" font-size="12.5" fill="#075985">mode 1 (circular): holds D + N samples</text>
 
-  <!-- delay line -->
-  <rect x="420" y="220" width="400" height="96" rx="10" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
-  <text x="620" y="248" text-anchor="middle" font-size="15" font-weight="700" fill="#075985">Delay line</text>
-  <text x="620" y="272" text-anchor="middle" font-size="12.5" fill="#0c4a6e">one row of history per channel</text>
-  <text x="620" y="290" text-anchor="middle" font-size="12.5" fill="#0c4a6e">updated with the newest input every block</text>
-  <text x="620" y="340" text-anchor="middle" font-size="12" fill="#64748b">delaySize</text>
+  <!-- write: input also goes into the delay line -->
+  <polyline points="290,102 290,235 398,235" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="298" y="180" font-size="12" fill="#64748b">write the</text>
+  <text x="298" y="195" font-size="12" fill="#64748b">new input</text>
 
-  <!-- input into delay line -->
-  <circle cx="300" cy="94" r="4" fill="#475569"/>
-  <line x1="300" y1="94" x2="300" y2="268" stroke="#475569" stroke-width="2"/>
-  <line x1="300" y1="268" x2="418" y2="268" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
-  <text x="308" y="250" font-size="12" fill="#64748b">write x</text>
+  <!-- read: delay line feeds the delay block -->
+  <line x1="620" y1="190" x2="620" y2="132" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="632" y="166" font-size="12" fill="#64748b">read the older samples</text>
 
-  <!-- delay line into delay stage -->
-  <line x1="620" y1="220" x2="620" y2="124" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
-  <text x="628" y="176" font-size="12" fill="#64748b">read history</text>
+  <!-- ===== Configuration (user-set DelayConfig fields) ===== -->
+  <rect x="830" y="150" width="380" height="156" rx="10" fill="#f3e8ff" stroke="#9333ea" stroke-width="2"/>
+  <text x="1020" y="174" text-anchor="middle" font-size="15" font-weight="700" fill="#6b21a8">Configuration (DelayConfig, set at construction)</text>
+  <g font-size="12" fill="#3b0764">
+    <text x="846" y="198">mode: 0 = linear delay, 1 = circular delay</text>
+    <text x="846" y="222">delayMode: 0 = delay in samples, 1 = in frames, 2 = in ms</text>
+    <text x="846" y="246">delaySize: delay in samples (in frames if delayMode = 1);</text>
+    <text x="846" y="262">   ignored when delayMode = 2</text>
+    <text x="846" y="282">delayMs: delay in ms (read only when delayMode = 2)</text>
+    <text x="846" y="299">samplingRate: Hz, converts delayMs to samples (default 48000)</text>
+  </g>
+  <line x1="1020" y1="306" x2="1020" y2="328" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
 
-  <!-- ===== Modes ===== -->
-  <rect x="860" y="220" width="350" height="96" rx="10" fill="#f3e8ff" stroke="#9333ea" stroke-width="2"/>
-  <text x="1035" y="248" text-anchor="middle" font-size="15" font-weight="700" fill="#6b21a8">Configuration</text>
-  <text x="1035" y="272" text-anchor="middle" font-size="12.5" fill="#3b0764">mode 0: linear delay, mode 1: circular delay</text>
-  <text x="1035" y="290" text-anchor="middle" font-size="12.5" fill="#3b0764">delayMode 0: delaySize in samples</text>
-  <text x="1035" y="307" text-anchor="middle" font-size="12.5" fill="#3b0764">delayMode 1: in frames (D = delaySize &#215; N)</text>
+  <!-- ===== How D is derived ===== -->
+  <rect x="830" y="330" width="380" height="128" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+  <text x="1020" y="356" text-anchor="middle" font-size="15" font-weight="700" fill="#166534">D = delay in samples</text>
+  <text x="846" y="386" font-size="12.5" fill="#14532d">delayMode 0 (samples):  D = delaySize</text>
+  <text x="846" y="408" font-size="12.5" fill="#14532d">delayMode 1 (frames):  D = delaySize &#215; N</text>
+  <text x="846" y="430" font-size="12.5" fill="#14532d">delayMode 2 (ms):  D = floor(delayMs &#183; fs / 1000)</text>
+  <polyline points="830,394 806,394 806,238 782,238" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="800" y="330" text-anchor="end" font-size="12" fill="#64748b">sets D</text>
 
-  <line x1="860" y1="268" x2="822" y2="268" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <!-- ===== Worked example ===== -->
+  <text x="30" y="330" font-size="15" font-weight="700" fill="#0f172a">Example: one channel, D = 2</text>
+  <g transform="translate(0,-22)">
+  <text x="30" y="396" font-size="13" fill="#334155">input x</text>
+  <g font-size="14" font-weight="600" text-anchor="middle" fill="#92400e" stroke="#d97706" stroke-width="1.5">
+    <rect x="110" y="376" width="46" height="30" fill="#fef3c7"/><rect x="160" y="376" width="46" height="30" fill="#fef3c7"/>
+    <rect x="210" y="376" width="46" height="30" fill="#fef3c7"/><rect x="260" y="376" width="46" height="30" fill="#fef3c7"/>
+    <rect x="310" y="376" width="46" height="30" fill="#fef3c7"/><rect x="360" y="376" width="46" height="30" fill="#fef3c7"/>
+  </g>
+  <g font-size="14" font-weight="600" text-anchor="middle" fill="#92400e">
+    <text x="133" y="396">a</text><text x="183" y="396">b</text><text x="233" y="396">c</text>
+    <text x="283" y="396">d</text><text x="333" y="396">e</text><text x="383" y="396">f</text>
+  </g>
+  <text x="30" y="446" font-size="13" fill="#334155">output y</text>
+  <g stroke-width="1.5">
+    <rect x="110" y="426" width="46" height="30" fill="#f1f5f9" stroke="#94a3b8"/><rect x="160" y="426" width="46" height="30" fill="#f1f5f9" stroke="#94a3b8"/>
+    <rect x="210" y="426" width="46" height="30" fill="#ccfbf1" stroke="#0d9488"/><rect x="260" y="426" width="46" height="30" fill="#ccfbf1" stroke="#0d9488"/>
+    <rect x="310" y="426" width="46" height="30" fill="#ccfbf1" stroke="#0d9488"/><rect x="360" y="426" width="46" height="30" fill="#ccfbf1" stroke="#0d9488"/>
+  </g>
+  <g font-size="14" font-weight="600" text-anchor="middle">
+    <g fill="#64748b"><text x="133" y="446">0</text><text x="183" y="446">0</text></g>
+    <g fill="#115e59"><text x="233" y="446">a</text><text x="283" y="446">b</text><text x="333" y="446">c</text><text x="383" y="446">d</text></g>
+  </g>
+  <line x1="140" y1="408" x2="224" y2="424" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  </g>
+  <g font-size="12" fill="#334155">
+    <text x="440" y="372">Each output sample is the input sample D positions earlier.</text>
+    <text x="440" y="392">First call: the delay line is empty, so the first</text>
+    <text x="440" y="408">D outputs are 0.</text>
+    <text x="440" y="428">Later calls: the first D outputs are the last D samples</text>
+    <text x="440" y="444">of the previous call, read from the delay line.</text>
+  </g>
 
-  <!-- note -->
-  <text x="620" y="398" text-anchor="middle" font-size="12" fill="#64748b">Interleaved or non-interleaved data (input and output must match). The delay line carries over between blocks;</text>
-  <text x="620" y="416" text-anchor="middle" font-size="12" fill="#64748b">the node has no runtime tunable parameters.</text>
+  <!-- ===== Notes ===== -->
+  <text x="30" y="490" font-size="12" fill="#64748b">N = samples per channel in one call (a frame). Input and output must have the same layout (interleaved or non-interleaved) and size.</text>
+  <text x="30" y="508" font-size="12" fill="#64748b">A scratch buffer the size of the input is required. The node has no runtime tunable parameters.</text>
 </svg>

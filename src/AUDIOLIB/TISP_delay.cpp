@@ -7,27 +7,41 @@
 #include "common/AUDIOLIB_bufParams.h"
 #include <AUDIOLIB/TISP_AUDIOLIB_types.hpp>
 #include <TISP_delay.hpp>
+#include <cmath>
 #include <cstring>
 
 namespace TISP {
 namespace AUDIOLIB {
 
+namespace {
+constexpr float kMinSamplingRateHz = 1.0f;
+constexpr float kMaxSamplingRateHz = 192000.0f;
+
+double msToSamples(float ms, float samplingRate) noexcept
+{
+   return std::floor((static_cast<double>(ms) * static_cast<double>(samplingRate)) / 1000.0);
+}
+} // namespace
+
 //! [TISP::Delay constructor]
 
 template <typename T>
-Delay<T>::Delay(const TISP_BufDescList      *pInputs,
-                const TISP_BufDescList      *pOutputs,
-                const TISP_BufDescList      *pStates,
-                void                        *pScratch,
-                size_t                       scratchBytes,
-                const DelayConfig           *pConfig,
-                const char                  *nodeName,
-                uint32_t                     nodeId,
-                ErrorCtxt                   &errorCtx)
+Delay<T>::Delay(const TISP_BufDescList *pInputs,
+                const TISP_BufDescList *pOutputs,
+                const TISP_BufDescList *pStates,
+                void                   *pScratch,
+                size_t                  scratchBytes,
+                const DelayConfig      *pConfig,
+                const char             *nodeName,
+                uint32_t                nodeId,
+                ErrorCtxt              &errorCtx)
     : _in{}, _out{}, _state{}, _scratch(static_cast<T *>(pScratch)), _mode(0U), _delayMode(0U)
 {
    _nodeInfo.setName(nodeName);
    _nodeInfo.nodeId = nodeId;
+
+   size_t frameSamples = 0U;
+   size_t delaySamples = 0U; // delay in samples, whatever the delayMode
 
    if (pConfig == nullptr) {
       errorCtx.setNullPointerError("Delay constructor", "config pointer pConfig is null");
@@ -38,15 +52,29 @@ Delay<T>::Delay(const TISP_BufDescList      *pInputs,
    else if (pConfig->mode > 1U) {
       errorCtx.setInvalidParameterError("Delay constructor", "mode must be either zero or one");
    }
-   else if (pConfig->delayMode > 1U) {
-      errorCtx.setInvalidParameterError("Delay constructor", "delayMode must be either zero or one");
+   else if (pConfig->delayMode > 2U) {
+      errorCtx.setInvalidParameterError("Delay constructor", "delayMode must be zero, one or two");
+   }
+   else if ((pConfig->delayMode == 2U) && (!(std::isfinite(pConfig->delayMs) && (pConfig->delayMs >= 0.0f)))) {
+      errorCtx.setInvalidParameterError("Delay constructor", "delayMs must be finite and non-negative");
+   }
+   else if ((pConfig->delayMode == 2U) &&
+            (!(std::isfinite(pConfig->samplingRate) && (pConfig->samplingRate >= kMinSamplingRateHz) &&
+               (pConfig->samplingRate <= kMaxSamplingRateHz)))) {
+      errorCtx.setInvalidParameterError("Delay constructor", "samplingRate is out of range");
+   }
+   else if (pConfig->delayMode == 2U) {
+      const double msSamples = msToSamples(pConfig->delayMs, pConfig->samplingRate);
+      if (msSamples > static_cast<double>(UINT32_MAX)) {
+         errorCtx.setInvalidParameterError("Delay constructor", "delayMs in samples is too large");
+      }
+      else {
+         delaySamples = static_cast<size_t>(msSamples);
+      }
    }
    else {
-      /* Nothing to do here */
+      delaySamples = pConfig->delaySize;
    }
-
-   size_t frameSamples  = 0U;
-   size_t delaySamples = 0U; // delay in samples, whatever the delayMode
 
    // Buffer checks (skipped once an error is set): one input, one output, and one delay line
    if (TISP_checkBufDescList<T>(pInputs, 1U, 1U, "Delay constructor (inputs)", errorCtx) &&
@@ -60,9 +88,10 @@ Delay<T>::Delay(const TISP_BufDescList      *pInputs,
       frameSamples = (_in.isInterleave == 1U) ? _in.height : _in.width;
 
       // Delay line must hold the delay (linear, mode 0) or the delay + one frame (circular, mode 1), in samples
-      delaySamples = (pConfig->delayMode == 1U) ? (pConfig->delaySize * frameSamples) : pConfig->delaySize;
-      const size_t minWidthD =
-          (pConfig->mode == 1U) ? (delaySamples + frameSamples) : delaySamples;
+      if (pConfig->delayMode == 1U) {
+         delaySamples = pConfig->delaySize * frameSamples;
+      }
+      const size_t minWidthD = (pConfig->mode == 1U) ? (delaySamples + frameSamples) : delaySamples;
 
       if (_in.isInterleave != _out.isInterleave) {
          errorCtx.setInvalidParameterError("Delay constructor", "input and output interleave must match");
@@ -87,8 +116,8 @@ Delay<T>::Delay(const TISP_BufDescList      *pInputs,
 
       // Initialize _params and bufParams with the node parameters. The delay line and scratch are owned state,
       // not exposed via getInputAddr(), so only the primary data buffers are represented here.
-      (void) snprintf(_nodeInfo.params.data(), _nodeInfo.params.size(), "width=%zu,height=%zu,delaySize=%zu", _in.width,
-                      _in.height, pConfig->delaySize);
+      (void) snprintf(_nodeInfo.params.data(), _nodeInfo.params.size(), "width=%zu,height=%zu,delaySamples=%zu",
+                      _in.width, _in.height, delaySamples);
       TISP_setNodeBufParams(&_nodeInfo.bufParams, pInputs, pOutputs);
 
       AUDIOLIB_delay_InitArgs kerInitArgs;
