@@ -12,6 +12,7 @@ sys.path.append("../../common")
 import TISP_utils
 import file_io
 import os
+from sinusoidGenerator import SinusoidGenerator
 
 
 # sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'common')))
@@ -196,69 +197,19 @@ def gen_test_case_header_file(testCase):
     plotSignals = testCase["plotSignals"]
     numBlocks = testCase["numBlocks"]
 
-    # --- Use numpy float32 consistently ---
-    target_dtype = np.float32 if dType == "AUDIOLIB_FLOAT32" else np.float64
-
-    # Calculate total samples across all numBlocks
+    # The reference model keeps its phase across frames, so numBlocks frames are one continuous signal
+    target_dtype = "float32" if dType == "AUDIOLIB_FLOAT32" else "float64"
+    model = SinusoidGenerator(
+        num_samples=numSamples,
+        in_dtype=target_dtype,
+        startPhase=startPhase,
+        smoothingTime=smoothingTime,
+        samplingRate=sampling_rate,
+        startFrequency=startFrequency,
+        targetFrequency=targetFrequency,
+    )
     totalSamples = numSamples * numBlocks
-
-    # Allocate output array with the target type directly
-    out = np.zeros((totalSamples), dtype=target_dtype)
-
-    # --- Define constants with target precision ---
-    TWO_PI = target_dtype(2.0 * np.pi)
-    PI = target_dtype(np.pi)
-    sampling_rate_f = target_dtype(sampling_rate)  # Use float version for calculations
-
-    # --- Calculate initial parameters with target precision ---
-    # Convert degrees to radians
-    phase = target_dtype(startPhase * PI / 180.0)
-    phaseIncTarget = target_dtype(TWO_PI * targetFrequency / sampling_rate_f)
-    phaseInc = target_dtype(TWO_PI * startFrequency / sampling_rate_f)
-
-    # Calculate smoothing coefficient carefully, handle smoothingTime == 0
-    if smoothingTime > 0:
-        # Normal smoothing path
-        phaseInc = target_dtype(TWO_PI * startFrequency / sampling_rate_f)
-        smoothingCoeff = target_dtype(
-            1.0 - np.exp(-1.0 / (sampling_rate_f * smoothingTime / 1000.0))
-        )
-        oneMinusRate = target_dtype(1.0) - smoothingCoeff
-    else:
-        phaseInc = (
-            phaseIncTarget  # Start frequency is ignored, phaseInc is set to target
-        )
-        smoothingCoeff = target_dtype(1.0)
-        oneMinusRate = target_dtype(0.0)
-
-    oneMinusRate = target_dtype(1.0) - smoothingCoeff
-
-    # --- Initialize loop variables with target precision ---
-    localAmp = phaseInc
-    localPhase = phase
-    MAX_VAL = target_dtype(1048576.0)
-
-    # --- Simulation loop mimicking C's single-precision steps ---
-    for i in range(totalSamples):
-        # Calculate sine using the current phase
-        # np.sin should respect the dtype of localPhase for its calculation and output
-        if np.abs(localPhase) > MAX_VAL:
-            out[i] = target_dtype(0.0)
-        else:
-            out[i] = np.sin(localPhase)
-
-        # Update phase for the *next* sample, casting intermediate result
-        localPhase = target_dtype(localPhase + localAmp)
-
-        # Wrap phase if necessary, casting intermediate result
-        # Using a loop for potential multiple wraps, although unlikely per sample
-        if localPhase >= TWO_PI:
-            localPhase = target_dtype(localPhase - TWO_PI)
-
-        # Update phase increment (smoothing) for the *next* sample, casting intermediate result
-        localAmp = target_dtype(
-            localAmp * oneMinusRate + phaseIncTarget * smoothingCoeff
-        )
+    out = np.concatenate([model.exec() for _ in range(numBlocks)])
 
     if plotSignals == "TRUE":
         file_io.plot_Signals(out, totalSamples, testId)

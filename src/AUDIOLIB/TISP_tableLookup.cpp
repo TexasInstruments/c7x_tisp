@@ -14,13 +14,13 @@ namespace AUDIOLIB {
 //! [TISP::Tablelookup constructor]
 
 template <typename TIn, typename TOut>
-Tablelookup<TIn, TOut>::Tablelookup(const TISP_BufDescList               *pInputs,
-                                    const TISP_BufDescList               *pOutputs,
-                                    const TablelookupConfig              *pConfig,
-                                    const TablelookupTunableParams<TOut> *pDefaultTunableParams,
-                                    const char                           *nodeName,
-                                    uint32_t                              nodeId,
-                                    ErrorCtxt                            &errorCtx)
+Tablelookup<TIn, TOut>::Tablelookup(const TISP_BufDescList                    *pInputs,
+                                    const TISP_BufDescList                    *pOutputs,
+                                    const TablelookupConfig                   *pConfig,
+                                    const TablelookupTunableParams<TIn, TOut> *pDefaultTunableParams,
+                                    const char                                *nodeName,
+                                    uint32_t                                   nodeId,
+                                    ErrorCtxt                                 &errorCtx)
     : _in{}, _out{}, _table(nullptr)
 {
    _nodeInfo.setName(nodeName);

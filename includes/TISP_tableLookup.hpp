@@ -56,9 +56,10 @@ struct TablelookupConfig {
  * @details Tablelookup has no runtime parameters (no setParams / getParams); this struct carries the table the
  *          node is constructed with.
  *
+ * @tparam TIn  : Input type (takes the node's full template list, as the code generator emits it).
  * @tparam TOut : Table and output type.
  */
-template <typename TOut> struct TablelookupTunableParams {
+template <typename TIn, typename TOut = TIn> struct TablelookupTunableParams {
    TOut *pTable = nullptr; /*!< Caller-owned table of tableSamples entries; required, must outlive the node. */
 };
 
@@ -90,13 +91,13 @@ template <typename TIn, typename TOut = TIn> class Tablelookup final : public Vi
     *
     * @throw None
     */
-   Tablelookup(const TISP_BufDescList               *pInputs,
-               const TISP_BufDescList               *pOutputs,
-               const TablelookupConfig              *pConfig,
-               const TablelookupTunableParams<TOut> *pDefaultTunableParams,
-               const char                           *nodeName,
-               uint32_t                              nodeId,
-               ErrorCtxt                            &errorCtx);
+   Tablelookup(const TISP_BufDescList                    *pInputs,
+               const TISP_BufDescList                    *pOutputs,
+               const TablelookupConfig                   *pConfig,
+               const TablelookupTunableParams<TIn, TOut> *pDefaultTunableParams,
+               const char                                *nodeName,
+               uint32_t                                   nodeId,
+               ErrorCtxt                                 &errorCtx);
 
    /**
     * @brief Get the address of an input buffer

@@ -28,8 +28,11 @@ class SmoothedDelayNChannel:
         in_dtype,
         is_interleaved,
         mode,
-        maxDelay,
         pDelay,
+        maxDelay=None,
+        maxDelaySamples=0,
+        maxDelayMs=0.0,
+        delayUnit=0,
         smoothingTime=0.0,
         samplingRate=48000,
         bypassMode=0,
@@ -43,8 +46,12 @@ class SmoothedDelayNChannel:
         self.interleave = int(bool(is_interleaved))
         self.numChannels = int(num_channels)
         self.numSamples = int(num_samples)
+        # maxDelay (samples) is the direct form; the node form gives samples or ms by delayUnit, floored like the node
+        if maxDelay is None:
+            maxDelay = self._to_samples(maxDelayMs if delayUnit == 1 else maxDelaySamples, delayUnit, samplingRate)
         self.maxDelay = int(maxDelay)
-        self.initialDelay = np.asarray(pDelay).astype(int).reshape(-1)
+        self.initialDelay = np.array(
+            [self._to_samples(v, delayUnit, samplingRate) for v in np.asarray(pDelay).reshape(-1)], dtype=int)
         if self.initialDelay.size != self.numChannels:
             raise ValueError(f"expected {self.numChannels} delays, got {self.initialDelay.size}")
         if np.any(self.initialDelay > self.maxDelay) or np.any(self.initialDelay < 0):
@@ -58,6 +65,13 @@ class SmoothedDelayNChannel:
         else:
             self.coeff = 1.0
         self.init()
+
+    @staticmethod
+    def _to_samples(value, delayUnit, samplingRate):
+        """ms is read as float32, then floor(ms * fs / 1000) in double; samples pass through."""
+        if delayUnit == 1:
+            return int(np.floor(float(np.float32(value)) * float(int(samplingRate)) / 1000.0))
+        return int(value)
 
     @staticmethod
     def generate_inputs(rng, dType, interleave, numChannels, numSamples, numBlocks):

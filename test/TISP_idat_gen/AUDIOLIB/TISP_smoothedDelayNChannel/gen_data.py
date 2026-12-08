@@ -7,7 +7,6 @@ from subprocess import call
 from sys import platform
 
 import csv
-import math
 import os
 import sys
 
@@ -32,13 +31,6 @@ def parse_delays(text, numChannels, delayUnit):
     if delays.size != numChannels:
         raise ValueError("expected %d delays, got %d" % (numChannels, delays.size))
     return delays
-
-
-def to_samples(value, delayUnit, samplingRate):
-    """Mirrors the node: ms is read as float32, then floor(ms * fs / 1000) in double."""
-    if delayUnit == 1:
-        return int(math.floor((float(np.float32(value)) * float(samplingRate)) / 1000.0))
-    return int(value)
 
 
 def gen_testCaseParams(idatFile, currPrm):
@@ -132,14 +124,14 @@ def gen_test_case_header_file(testCase, rng):
     numBlocks = testCase["numBlocks"]
     interleave = testCase["interleave"]
 
-    # Delays stay in delayUnit for the header; the reference model gets them in samples, converted like the node
+    # Delays stay in delayUnit for the header and the model; only set_delay needs samples
     delayUnit = testCase["delayUnit"]
     samplingRate = int(testCase["samplingRate"])
     initialDelay = parse_delays(testCase["initialDelay"], numChannels, delayUnit)
     targetDelay = parse_delays(testCase["delay"], numChannels, delayUnit)
-    maxDelay = to_samples(testCase["maxDelay"], delayUnit, samplingRate)
-    initialDelaySamples = np.array([to_samples(v, delayUnit, samplingRate) for v in initialDelay], dtype="uint32")
-    targetDelaySamples = np.array([to_samples(v, delayUnit, samplingRate) for v in targetDelay], dtype="uint32")
+    # The model converts ms to samples itself (same rule as the node)
+    toSamples = SmoothedDelayNChannel._to_samples
+    targetDelaySamples = [toSamples(v, delayUnit, samplingRate) for v in targetDelay]
 
     inputBuff = SmoothedDelayNChannel.generate_inputs(
         rng, testCase["dType"], interleave, numChannels, numSamples, numBlocks
@@ -152,8 +144,10 @@ def gen_test_case_header_file(testCase, rng):
         in_dtype=testCase["dType"],
         is_interleaved=interleave,
         mode=testCase["mode"],
-        maxDelay=maxDelay,
-        pDelay=initialDelaySamples,
+        maxDelaySamples=testCase["maxDelay"],
+        maxDelayMs=testCase["maxDelay"],
+        delayUnit=delayUnit,
+        pDelay=initialDelay,
         smoothingTime=float(testCase["smoothingTime"]),
         samplingRate=samplingRate,
         bypassMode=testCase["bypassMode"],

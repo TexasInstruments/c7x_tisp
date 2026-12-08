@@ -38,22 +38,29 @@ namespace AUDIOLIB {
  * The kernel supports smooth transitions between a `startFrequency` and a
  * `targetFrequency` over a specified `smoothingTime`.
  *
+ * @image html sinusoidGenerator_node_kernel.svg "Sinusoidgenerator node block diagram" width=800px
  */
+
+/**
+ * @brief Construction-time (non-tunable) parameters of the @ref Sinusoidgenerator node.
+ *
+ * @details Required; sets the start phase and the frequency glide of the generated sine.
+ */
+struct SinusoidgeneratorConfig {
+   float startPhase    = 0.0f;         /*!< The phase at which the signal starts (in degrees). Any value is valid. */
+   float smoothingTime = 0.0f;         /*!< The time to transition from start to target frequency (in milliseconds);
+                                          must not be negative. 0 for an instant change. */
+   int32_t  samplingRate    = 48000;   /*!< The audio sampling rate in Hz (e.g., 48000); must be greater than zero. */
+   uint32_t executionMode   = 1U;      /*!< Execution mode: 0 for scalar, 1 for vector. */
+   float    startFrequency  = 1000.0f; /*!< The frequency of the signal at the start (in Hz); must not be zero. */
+   float    targetFrequency = 1000.0f; /*!< The target frequency for the signal to transition to (in Hz); must not be
+                                          zero. */
+};
 
 template <typename T> class Sinusoidgenerator final : public VirtualOp {
 
-   T *_pY; /*!< Pointer to output matrix. */
-
-   size_t   _width;
-   float    _startPhase;
-   float    _smoothingTime;
-   int32_t  _samplingRate;
-   uint32_t _executionMode;
-   float    _startFrequency;
-   float    _targetFrequency;
-   uint32_t _dataType;
-
-   NodeInfo _nodeInfo; /*!< Node name, parameters, and ID */
+   NodeInfo       _nodeInfo; /*!< Node name, parameters, buffer params, and ID */
+   TISP_BufDesc2D _out;      /*!< Output buffer descriptor; @ref setAddr rebinds its pBuf */
 
    TISP::HandlePtr<char> _handle; /*!< Handle to low level AUDIOLIB_sinusoidGenerator kernel. */
 
@@ -61,51 +68,25 @@ template <typename T> class Sinusoidgenerator final : public VirtualOp {
    /**
     * @brief Creates an AUDIOLIB_sinusoidGenerator node.
     *
-    * This constructor initializes a node for the AUDIOLIB_sinusoidGenerator kernel.
+    * @details Validates the buffer descriptors and parameters, then initializes the AUDIOLIB_sinusoidGenerator
+    *          kernel for one channel of @c width samples.
     *
-    * @param [out] pY              : Pointer to the output matrix.
-    *                                Initializes @ref _pY.
-    * @param [in]  width           : Width of output matrix.
-    * @param [in]  startPhase      : The phase at which the signal starts (in degrees).
-    * @param [in]  smoothingTime   : The time to transition from start to target frequency (in milliseconds). 0 for
-    * instant change.
-    * @param [in]  samplingRate    : The audio sampling rate in Hz (e.g., 48000).
-    * @param [in]  executionMode   : Execution mode (e.g., scalar, vector). 0 for scalar, 1 for vector.
-    * @param [in]  startFrequency  : The frequency of the signal at the start (in Hz).
-    * @param [in]  targetFrequency : The target frequency for the signal to transition to (in Hz).
-    * @param [in]  dataType        : The precision of the signal (e.g., AUDIOLIB_FLOAT32).
-    * @param [in]  errorCtx        : Error context for reporting constructor errors
+    * @param [in] pInputs  : Input buffer descriptors; none: `nullptr` or an empty group `{ nullptr, 0 }`.
+    * @param [in] pOutputs : Output buffer descriptors; exactly one buffer with a single channel. Its @c pBuf is the
+    *                        initial output pointer, rebound later by @ref setAddr.
+    * @param [in] pConfig  : Construction-time parameters; required.
+    * @param [in] nodeName : Name of the node
+    * @param [in] nodeId   : ID of the node
+    * @param [in] errorCtx : Error context for reporting constructor errors
     *
+    * @throw None
     */
-   Sinusoidgenerator(T         *pY,
-                     size_t     width,
-                     float      startPhase,
-                     float      smoothingTime,
-                     int32_t    samplingRate,
-                     uint32_t   executionMode,
-                     float      startFrequency,
-                     float      targetFrequency,
-                     uint32_t   dataType,
-                     ErrorCtxt &errorCtx);
-
-   /**
-    * @brief Creates an AUDIOLIB_sinusoidGenerator node with a name and ID
-    *
-    * Convenience overload -- same as the primary constructor, but also takes
-    * @c nodeName and @c nodeId.
-    */
-   Sinusoidgenerator(T          *pY,
-                     size_t      width,
-                     float       startPhase,
-                     float       smoothingTime,
-                     int32_t     samplingRate,
-                     uint32_t    executionMode,
-                     float       startFrequency,
-                     float       targetFrequency,
-                     uint32_t    dataType,
-                     const char *nodeName,
-                     uint32_t    nodeId,
-                     ErrorCtxt  &errorCtx);
+   Sinusoidgenerator(const TISP_BufDescList        *pInputs,
+                     const TISP_BufDescList        *pOutputs,
+                     const SinusoidgeneratorConfig *pConfig,
+                     const char                    *nodeName,
+                     uint32_t                       nodeId,
+                     ErrorCtxt                     &errorCtx);
 
    /**
     * @brief Get the name of the node
@@ -147,7 +128,7 @@ template <typename T> class Sinusoidgenerator final : public VirtualOp {
     * @brief Get the address of an output buffer
     *
     * Buffer Address Mapping:
-    * - index 0: _pY (output data matrix) - managed by setAddr()
+    * - index 0: output buffer (@ref _out) - managed by setAddr()
     *
     * @param[in]  index : Index of the output buffer (0)
     * @retval     void* : Pointer to the output buffer, or nullptr if the index is invalid
@@ -157,17 +138,18 @@ template <typename T> class Sinusoidgenerator final : public VirtualOp {
    /**
     * @brief Get the number of output buffers
     *
-    * @retval    size_t : The number of output buffers (1: _pY)
+    * @retval    size_t : The number of output buffers (1: output buffer)
     */
    size_t getNumOutputs() const noexcept override;
 
    /**
-    * @brief Set source and destination addresses for the operation
+    * @brief Set the destination address for the operation
     *
-    * This function sets the source and destination addresses for the operation.
+    * This function sets the output (destination) address for the operation.
+    * This kernel has no inputs; only the output buffer address is relevant.
     *
-    * @param [in] addrs  : Structure containing source and destination addresses
-    * @param [in] mode   : Mode of address setting (input, output, or both)
+    * @param [in] addrs : Structure containing the destination address
+    * @param [in] mode  : Mode of address setting (output)
     */
    void setAddr(SetAddr_t &addrs, SetAddrMode_t mode) noexcept override;
 

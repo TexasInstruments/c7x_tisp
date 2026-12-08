@@ -120,11 +120,22 @@ int TISP_sinusoidGenerator_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
             TI_profile_start(TI_PROFILE_KERNEL_INIT);
 
             TISP::ErrorCtxt errorCtx;
-            auto            k0 = std::make_unique<TISP::AUDIOLIB::Sinusoidgenerator<float>>(
-                (float *) pOut.get(), static_cast<uint32_t>(widthOut), static_cast<float>(startPhase),
-                static_cast<float>(smoothingTime), static_cast<int32_t>(samplingRate),
-                static_cast<uint8_t>(executionMode), static_cast<float>(startFrequency),
-                static_cast<float>(targetFrequency), currPrm.dataType, errorCtx);
+
+            // One non-interleaved output buffer: a single row of widthOut samples
+            const TISP::TISP_BufDesc2D outDesc = {
+                pOut.get(), TISP::ElementDType<float>::value, widthOut, 1U, widthOut * dataSize, 0U};
+            const TISP::TISP_BufDescList outputs = {&outDesc, 1U};
+
+            TISP::AUDIOLIB::SinusoidgeneratorConfig config;
+            config.startPhase      = startPhase;
+            config.smoothingTime   = smoothingTime;
+            config.samplingRate    = samplingRate;
+            config.executionMode   = static_cast<uint32_t>(executionMode);
+            config.startFrequency  = startFrequency;
+            config.targetFrequency = targetFrequency;
+
+            auto k0 = std::make_unique<TISP::AUDIOLIB::Sinusoidgenerator<float>>(nullptr, &outputs, &config,
+                                                                                 "Sinusoidgenerator", 0, errorCtx);
 
             if (!errorCtx.isSuccess()) {
                printf("\nError creating kernel: %s\n", errorCtx.getMessage());

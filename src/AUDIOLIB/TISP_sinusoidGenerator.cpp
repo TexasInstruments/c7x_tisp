@@ -7,7 +7,7 @@
 #include "common/AUDIOLIB_bufParams.h"
 #include <AUDIOLIB/TISP_AUDIOLIB_types.hpp>
 #include <TISP_sinusoidGenerator.hpp>
-#include <cstring>
+#include <cstdio>
 
 namespace TISP {
 namespace AUDIOLIB {
@@ -15,152 +15,105 @@ namespace AUDIOLIB {
 //! [TISP::Sinusoidgenerator constructor]
 
 template <typename T>
-Sinusoidgenerator<T>::Sinusoidgenerator(T         *pY,
-                                        size_t     width,
-                                        float      startPhase,
-                                        float      smoothingTime,
-                                        int32_t    samplingRate,
-                                        uint32_t   executionMode,
-                                        float      startFrequency,
-                                        float      targetFrequency,
-                                        uint32_t   dataType,
-                                        ErrorCtxt &errorCtx)
-    : _pY(pY)
+Sinusoidgenerator<T>::Sinusoidgenerator(const TISP_BufDescList        *pInputs,
+                                        const TISP_BufDescList        *pOutputs,
+                                        const SinusoidgeneratorConfig *pConfig,
+                                        const char                    *nodeName,
+                                        uint32_t                       nodeId,
+                                        ErrorCtxt                     &errorCtx)
+    : _out{}
 {
+   _nodeInfo.setName(nodeName);
+   _nodeInfo.nodeId = nodeId;
 
-   // Initialize _params with the node parameters
-   (void) snprintf(_nodeInfo.params.data(), _nodeInfo.params.size(),
-                   "width=%zu,startFreq=%.2f,targetFreq=%.2f,samplingRate=%d", width, startFrequency, targetFrequency,
-                   samplingRate);
-
-   // Input validation checks
-   if (pY == nullptr) {
-      errorCtx.setNullPointerError("Sinusoidgenerator constructor", "output pointer pY is null");
+   if (pConfig == nullptr) {
+      errorCtx.setNullPointerError("Sinusoidgenerator constructor", "build params pointer pConfig is null");
    }
-   if (width == 0) {
-      errorCtx.setInvalidParameterError("Sinusoidgenerator constructor", "width must be greater than zero");
+   else if (pConfig->smoothingTime < 0.0f) {
+      errorCtx.setInvalidParameterError("Sinusoidgenerator constructor", "smoothingTime must not be negative");
    }
-   if (startPhase == 0) {
-      errorCtx.setInvalidParameterError("Sinusoidgenerator constructor", "startPhase must be greater than zero");
-   }
-   if (smoothingTime < 0) {
-      errorCtx.setInvalidParameterError("Sinusoidgenerator constructor", "smoothingTime must be greater than zero");
-   }
-   if (samplingRate == 0) {
+   else if (pConfig->samplingRate <= 0) {
       errorCtx.setInvalidParameterError("Sinusoidgenerator constructor", "samplingRate must be greater than zero");
    }
-   if (executionMode > 1) {
+   else if (pConfig->executionMode > 1U) {
       errorCtx.setInvalidParameterError("Sinusoidgenerator constructor", "executionMode must be either zero or one");
    }
-   if (startFrequency == 0) {
-      errorCtx.setInvalidParameterError("Sinusoidgenerator constructor", "startFrequency must be greater than zero");
+   else if (pConfig->startFrequency == 0.0f) {
+      errorCtx.setInvalidParameterError("Sinusoidgenerator constructor", "startFrequency must not be zero");
    }
-   if (targetFrequency == 0) {
-      errorCtx.setInvalidParameterError("Sinusoidgenerator constructor", "targetFrequency must be greater than zero");
+   else if (pConfig->targetFrequency == 0.0f) {
+      errorCtx.setInvalidParameterError("Sinusoidgenerator constructor", "targetFrequency must not be zero");
+   }
+   else {
+      /* Nothing to do here */
    }
 
-   // Only proceed with initialization if all validation checks passed
+   // Buffer checks (skipped once an error is set): no input, one output
+   if (TISP_checkBufDescList<T>(pInputs, 0U, 0U, "Sinusoidgenerator constructor (inputs)", errorCtx) &&
+       TISP_checkBufDescList<T>(pOutputs, 1U, 1U, "Sinusoidgenerator constructor (outputs)", errorCtx)) {
+      _out = pOutputs->pDesc[0];
+
+      if (((_out.isInterleave == 1U) ? _out.width : _out.height) != 1U) {
+         errorCtx.setInvalidParameterError("Sinusoidgenerator constructor", "output 0 must have one channel");
+      }
+   }
+
    if (errorCtx.isSuccess()) {
-      _width           = width;
-      _startPhase      = startPhase;
-      _smoothingTime   = smoothingTime;
-      _samplingRate    = samplingRate;
-      _executionMode   = executionMode;
-      _startFrequency  = startFrequency;
-      _targetFrequency = targetFrequency;
-      _dataType        = dataType;
+      // Initialize _params and bufParams with the node parameters (source node: no input buffer)
+      const size_t numSamples = (_out.isInterleave == 1U) ? _out.height : _out.width;
+      (void) snprintf(_nodeInfo.params.data(), _nodeInfo.params.size(),
+                      "width=%zu,startFreq=%.2f,targetFreq=%.2f,samplingRate=%d", numSamples,
+                      static_cast<double>(pConfig->startFrequency), static_cast<double>(pConfig->targetFrequency),
+                      pConfig->samplingRate);
+      TISP_setNodeBufParams(&_nodeInfo.bufParams, nullptr, pOutputs);
 
-      // Initialize bufParams with node input and output buffer parameters.
-      // Sinusoidgenerator is a pure signal generator (no data input); only the output side is populated.
-      _nodeInfo.bufParams.outputDataType     = ElementDType<T>::value;
-      _nodeInfo.bufParams.isOutputInterleave = 0;
-      _nodeInfo.bufParams.widthOut[0]        = width;
-      _nodeInfo.bufParams.heightOut[0]       = 1;
-      _nodeInfo.bufParams.outPitchBytes[0]   = width * sizeof(T);
       /***********************************************************************/
-      /* Initialize data structures required by AUDIOLIB_Sinusoidgenerator from AUDIOLIB */
+      /* Initialize data structures required by AUDIOLIB_sinusoidGenerator from AUDIOLIB */
       /***********************************************************************/
-
       AUDIOLIB_sinusoidGenerator_InitArgs kerInitArgs;
       kerInitArgs.funcStyle     = AUDIOLIB_FUNCTION_OPTIMIZED;
-      kerInitArgs.executionMode = executionMode;
+      kerInitArgs.executionMode = pConfig->executionMode;
 
       AUDIOLIB_sinusoidGenerator_SetArgs kerSetArgs;
-      kerSetArgs.startFrequency  = startFrequency;
-      kerSetArgs.targetFrequency = targetFrequency;
-      kerSetArgs.startPhase      = startPhase;
-      kerSetArgs.smoothingTime   = smoothingTime;
-      kerSetArgs.samplingRate    = samplingRate;
-      kerSetArgs.data_type       = dataType;
+      kerSetArgs.startFrequency  = pConfig->startFrequency;
+      kerSetArgs.targetFrequency = pConfig->targetFrequency;
+      kerSetArgs.startPhase      = pConfig->startPhase;
+      kerSetArgs.smoothingTime   = pConfig->smoothingTime;
+      kerSetArgs.samplingRate    = pConfig->samplingRate;
+      kerSetArgs.data_type       = static_cast<uint32_t>(AUDIOLIB_element_dType<T>::value);
 
       _handle = make_unique_handle<char>(AUDIOLIB_sinusoidGenerator_getHandleSize(&kerInitArgs));
-
       if (!_handle) {
          errorCtx.setMemoryError("Sinusoidgenerator constructor", "failed to allocate sinusoidGenerator handle");
       }
-
-      if (errorCtx.isSuccess()) {
-
+      else {
          AUDIOLIB_bufParams1D_t bufParamsOut;
-
          bufParamsOut.data_type = AUDIOLIB_element_dType<T>::value;
-         bufParamsOut.dim_x     = static_cast<uint32_t>(width);
+         bufParamsOut.dim_x     = static_cast<uint32_t>(numSamples);
 
          /******************************************************************************/
          /* Validate parameters before init                                            */
          /******************************************************************************/
-
-         AUDIOLIB_STATUS checkRet =
+         AUDIOLIB_STATUS status =
              AUDIOLIB_sinusoidGenerator_init_checkParams(_handle.get(), &bufParamsOut, &kerInitArgs);
-         errorCtx.remapXLIBError(checkRet, "AUDIOLIB_sinusoidGenerator_init_checkParams");
 
          /******************************************************************************/
-         /* Call init function from AUDIOLIB to for sinusoidGenerator to set SE/SA params */
+         /* Call init and set functions from AUDIOLIB for sinusoidGenerator to set SE/SA params */
          /******************************************************************************/
-
-         if (errorCtx.isSuccess()) {
-            AUDIOLIB_STATUS initRet = AUDIOLIB_sinusoidGenerator_init(_handle.get(), &bufParamsOut, &kerInitArgs);
-            errorCtx.remapXLIBError(initRet, "AUDIOLIB_sinusoidGenerator_init");
-            if (errorCtx.isSuccess()) {
-               AUDIOLIB_STATUS setRet = AUDIOLIB_sinusoidGenerator_set(_handle.get(), &kerSetArgs);
-               errorCtx.remapXLIBError(setRet, "AUDIOLIB_sinusoidGenerator_set");
+         if (errorCtx.remapXLIBError(status, "AUDIOLIB_sinusoidGenerator_init_checkParams")) {
+            status = AUDIOLIB_sinusoidGenerator_init(_handle.get(), &bufParamsOut, &kerInitArgs);
+            if (errorCtx.remapXLIBError(status, "AUDIOLIB_sinusoidGenerator_init")) {
+               status = AUDIOLIB_sinusoidGenerator_set(_handle.get(), &kerSetArgs);
+               errorCtx.remapXLIBError(status, "AUDIOLIB_sinusoidGenerator_set");
             }
          }
       }
    }
 }
 
-template <typename T>
-Sinusoidgenerator<T>::Sinusoidgenerator(T          *pY,
-                                        size_t      width,
-                                        float       startPhase,
-                                        float       smoothingTime,
-                                        int32_t     samplingRate,
-                                        uint32_t    executionMode,
-                                        float       startFrequency,
-                                        float       targetFrequency,
-                                        uint32_t    dataType,
-                                        const char *nodeName,
-                                        uint32_t    nodeId,
-                                        ErrorCtxt  &errorCtx)
-    : Sinusoidgenerator(pY,
-                        width,
-                        startPhase,
-                        smoothingTime,
-                        samplingRate,
-                        executionMode,
-                        startFrequency,
-                        targetFrequency,
-                        dataType,
-                        errorCtx)
-{
-   _nodeInfo.setName(nodeName);
-   _nodeInfo.nodeId = nodeId;
-}
-
 template <typename T> void *Sinusoidgenerator<T>::getOutputAddr(size_t index) const noexcept
 {
-   return (index == 0) ? static_cast<void *>(_pY) : nullptr;
+   return (index == 0) ? _out.pBuf : nullptr;
 }
 
 template <typename T> size_t Sinusoidgenerator<T>::getNumOutputs() const noexcept { return 1; }
@@ -168,14 +121,14 @@ template <typename T> size_t Sinusoidgenerator<T>::getNumOutputs() const noexcep
 //! [TISP::Sinusoidgenerator setAddr]
 template <typename T> void Sinusoidgenerator<T>::setAddr(SetAddr_t &addr, SetAddrMode_t mode) noexcept
 {
-   if (mode == kAddrModeOut) {
-      _pY = static_cast<T *>(addr.dst[0]);
+   if ((mode == kAddrModeOut)) {
+      _out.pBuf = addr.dst[0];
    }
 }
 
 template <typename T> void Sinusoidgenerator<T>::exec() noexcept
 {
-   AUDIOLIB_sinusoidGenerator_exec(_handle.get(), static_cast<void *>(_pY));
+   AUDIOLIB_sinusoidGenerator_exec(_handle.get(), _out.pBuf);
 }
 
 template class Sinusoidgenerator<float>;

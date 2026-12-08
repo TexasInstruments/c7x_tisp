@@ -6,12 +6,12 @@ import numpy as np
 
 
 class TableLookup:
-    """Reference model of the tableLookup kernel (nearest-entry table lookup with clamping)."""
 
-    def __init__(self, *, table_samples, min_val, max_val, **_):
+    def __init__(self, *, table_samples, min_val, max_val, pTable=None, **_):
         self.table_samples = int(table_samples)
         self.min_val = float(min_val)
         self.max_val = float(max_val)
+        self.table = None if pTable is None else np.asarray(pTable).reshape(-1)
         self.init()
 
     def init(self):
@@ -50,8 +50,10 @@ class TableLookup:
                 )
         return src, table
 
-    def exec(self, src, table):
-        """Look up each src sample in table; returns dst."""
+    def exec(self, src, table=None):
+        """Look up each src sample in table (default: the constructor's pTable); returns dst, flat."""
+        src = np.asarray(src).reshape(-1)
+        table = self.table if table is None else table
         tableSamples = self.table_samples
         minVal = self.min_val
         if np.issubdtype(src.dtype, np.integer):

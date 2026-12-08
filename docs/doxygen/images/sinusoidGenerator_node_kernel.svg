@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="270" viewBox="0 0 900 270" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="900" height="270" fill="#ffffff"/>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#475569"/>
+    </marker>
+  </defs>
+
+  <text x="450" y="34" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">Sinusoidgenerator: block diagram</text>
+
+  <!-- parameters -->
+  <rect x="20" y="98" width="170" height="84" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="105" y="122" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Parameters</text>
+  <text x="105" y="142" text-anchor="middle" font-size="12" fill="#92400e">startFrequency, targetFrequency</text>
+  <text x="105" y="158" text-anchor="middle" font-size="12" fill="#92400e">smoothingTime (ms)</text>
+  <text x="105" y="174" text-anchor="middle" font-size="12" fill="#92400e">startPhase (deg), fs</text>
+
+  <line x1="190" y1="140" x2="226" y2="140" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- phase increment -->
+  <rect x="230" y="98" width="170" height="84" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+  <text x="315" y="122" text-anchor="middle" font-size="15" font-weight="700" fill="#1e3a8a">Frequency glide</text>
+  <text x="315" y="146" text-anchor="middle" font-size="12" fill="#1e3a8a">f[n]: start &#8594; target</text>
+  <text x="315" y="166" text-anchor="middle" font-size="12" fill="#1e3a8a">&#916;&#966;[n] = 2&#960;f[n] / fs</text>
+
+  <line x1="400" y1="140" x2="436" y2="140" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- phase accumulator -->
+  <rect x="440" y="98" width="170" height="84" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+  <text x="525" y="122" text-anchor="middle" font-size="15" font-weight="700" fill="#1e3a8a">Phase accumulator</text>
+  <text x="525" y="146" text-anchor="middle" font-size="12" fill="#1e3a8a">&#966;[n] = (&#966;[n-1] + &#916;&#966;[n])</text>
+  <text x="525" y="166" text-anchor="middle" font-size="12" fill="#1e3a8a">mod 2&#960;</text>
+
+  <!-- feedback loop -->
+  <path d="M525,98 L525,72 L585,72 L585,98" fill="none" stroke="#475569" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+  <text x="555" y="66" text-anchor="middle" font-size="11" font-style="italic" fill="#475569">z&#8315;&#185;</text>
+
+  <line x1="610" y1="140" x2="646" y2="140" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- sine -->
+  <rect x="650" y="98" width="100" height="84" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+  <text x="700" y="122" text-anchor="middle" font-size="15" font-weight="700" fill="#1e3a8a">sin(&#966;)</text>
+  <path d="M668,150 C676,124 684,124 692,150 C700,176 708,176 716,150 C721,134 727,130 732,138" fill="none" stroke="#1e3a8a" stroke-width="2"/>
+
+  <line x1="750" y1="140" x2="766" y2="140" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- output -->
+  <rect x="770" y="108" width="115" height="64" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="827" y="133" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Output y</text>
+  <text x="827" y="153" text-anchor="middle" font-size="11" fill="#92400e">1 ch &#215; num_samples</text>
+
+  <text x="450" y="236" text-anchor="middle" font-size="13" fill="#64748b">No input (source node). Phase carries across frames; smoothingTime = 0 gives an instant frequency change.</text>
+</svg>
