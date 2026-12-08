@@ -70,6 +70,7 @@
 #include "TISP_matTrans.hpp"
 #include "TISP_multiplexer.hpp"
 #include "TISP_multiplexerSmooth.hpp"
+#include "TISP_multiplier.hpp"
 #include "TISP_mute.hpp"
 #include "TISP_muteNCh.hpp"
 #include "TISP_nlms.hpp"
