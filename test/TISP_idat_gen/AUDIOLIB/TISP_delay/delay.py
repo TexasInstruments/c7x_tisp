@@ -2,6 +2,8 @@
 #
 # SPDX-License-Identifier: LicenseRef-TI-TFL
 
+import math
+
 import numpy as np
 
 
@@ -15,16 +17,29 @@ class Delay:
     One exec() call processes one frame, in the kernel's layout: [num_samples, num_channels]
     when is_interleaved, else [num_channels, num_samples]. The delay line is kept in the object.
 
-    delayMode 0 runs delay as given; delayMode 1 is blockDelay, which calls delay with
-    delaySize * numSamples, in the given mode (0 linear, 1 circular).
+    delayMode 0 runs delay as given, delaySize in samples; delayMode 1 is blockDelay, which calls delay with
+    delaySize * numSamples, in the given mode (0 linear, 1 circular); delayMode 2 takes the delay from
+    delayMs, converted to samples as floor(delayMs * samplingRate / 1000), like the node. delayMs is
+    rounded to float32 first, as the node holds it, and the product is computed in double.
 
-    The delay buffer is sized from delaySize (frames when delayMode is 1).
+    The delay buffer is sized from the resulting delay in samples.
     """
 
     def __init__(
-        self, *, num_channels, num_samples, in_dtype, is_interleaved, mode, delaySize, delayMode=0, **_
+        self,
+        *,
+        num_channels,
+        num_samples,
+        in_dtype,
+        is_interleaved,
+        mode,
+        delaySize,
+        delayMode=0,
+        delayMs=0.0,
+        samplingRate=48000.0,
+        **_,
     ):
-        if delayMode not in (0, 1):
+        if delayMode not in (0, 1, 2):
             raise ValueError(f"Unsupported delayMode: {delayMode}")
         if mode not in (0, 1):
             raise ValueError(f"Unsupported mode: {mode}")
@@ -36,9 +51,25 @@ class Delay:
         self.mode = int(mode)
         if self.delayMode == 1:
             self.delaySize = int(delaySize) * self.numSamples
+        elif self.delayMode == 2:
+            self.delaySize = self.ms_to_samples(delayMs, samplingRate)
         else:
             self.delaySize = int(delaySize)
         self.init()
+
+    @staticmethod
+    def ms_to_samples(delayMs, samplingRate):
+        """Delay in samples for a delay in ms, as the node computes it (float32 inputs, double math, floor)."""
+        ms = float(np.float32(delayMs))
+        rate = float(np.float32(samplingRate))
+        if not (math.isfinite(ms) and ms >= 0.0):
+            raise ValueError("delayMs must be finite and non-negative")
+        if not (math.isfinite(rate) and 1.0 <= rate <= 192000.0):
+            raise ValueError("samplingRate is out of range")
+        samples = int(math.floor((ms * rate) / 1000.0))
+        if samples > 0xFFFFFFFF:
+            raise ValueError("delayMs in samples is too large")
+        return samples
 
     @staticmethod
     def generate_inputs(dType, interleave, numChannels, numSamples, numBlocks):
