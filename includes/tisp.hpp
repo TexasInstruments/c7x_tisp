@@ -79,6 +79,7 @@
 #include "TISP_nullSink.hpp"
 #include "TISP_numericExceptionHandler.hpp"
 #include "TISP_panning.hpp"
+#include "TISP_parametricBiquadCascade.hpp"
 #include "TISP_peakAbsoluteValue.hpp"
 #include "TISP_polarityInverterN.hpp"
 #include "TISP_preEmphasis.hpp"
