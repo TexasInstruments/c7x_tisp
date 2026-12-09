@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="520" viewBox="0 0 1240 520" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="1240" height="520" fill="#ffffff"/>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#475569"/>
+    </marker>
+  </defs>
+
+  <text x="620" y="34" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">effectBlend: block diagram</text>
+
+  <!-- ===== Audio path ===== -->
+  <rect x="30" y="66" width="150" height="56" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="105" y="91" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Dry input</text>
+  <text x="105" y="110" text-anchor="middle" font-size="12" fill="#92400e">M channels &#215; N samples</text>
+
+  <rect x="30" y="226" width="150" height="56" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="105" y="251" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Wet input</text>
+  <text x="105" y="270" text-anchor="middle" font-size="12" fill="#92400e">M channels &#215; N samples</text>
+
+  <line x1="180" y1="94" x2="713" y2="94" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="180" y1="254" x2="713" y2="254" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <circle cx="735" cy="94" r="20" fill="#ffffff" stroke="#475569" stroke-width="2"/>
+  <text x="735" y="101" text-anchor="middle" font-size="20" font-weight="700" fill="#0f172a">&#215;</text>
+  <circle cx="735" cy="254" r="20" fill="#ffffff" stroke="#475569" stroke-width="2"/>
+  <text x="735" y="261" text-anchor="middle" font-size="20" font-weight="700" fill="#0f172a">&#215;</text>
+
+  <line x1="755" y1="94" x2="975" y2="94" stroke="#475569" stroke-width="2"/>
+  <line x1="975" y1="94" x2="975" y2="154" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="755" y1="254" x2="975" y2="254" stroke="#475569" stroke-width="2"/>
+  <line x1="975" y1="254" x2="975" y2="196" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <circle cx="975" cy="175" r="20" fill="#ffffff" stroke="#475569" stroke-width="2"/>
+  <text x="975" y="183" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">+</text>
+
+  <line x1="995" y1="175" x2="1068" y2="175" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="1070" y="147" width="140" height="56" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="1140" y="172" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Output y</text>
+  <text x="1140" y="191" text-anchor="middle" font-size="12" fill="#92400e">M channels &#215; N samples</text>
+
+  <!-- ===== Gain path ===== -->
+  <rect x="30" y="350" width="170" height="70" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+  <text x="115" y="378" text-anchor="middle" font-size="15" font-weight="700" fill="#1e3a8a">mix, mixType</text>
+  <text x="115" y="398" text-anchor="middle" font-size="12" fill="#1e3a8a">set() parameters</text>
+
+  <line x1="200" y1="385" x2="268" y2="385" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="270" y="335" width="250" height="100" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+  <text x="395" y="361" text-anchor="middle" font-size="15" font-weight="700" fill="#14532d">Target gains</text>
+  <text x="395" y="384" text-anchor="middle" font-size="12" fill="#14532d">amplitude: G1 = 1 - m, G2 = m</text>
+  <text x="395" y="404" text-anchor="middle" font-size="12" fill="#14532d">energy: G1 = &#8730;(1 - m), G2 = &#8730;m</text>
+  <text x="395" y="424" text-anchor="middle" font-size="12" fill="#14532d">(shared by all channels)</text>
+
+  <line x1="520" y1="385" x2="568" y2="385" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="570" y="335" width="250" height="100" rx="10" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+  <text x="695" y="361" text-anchor="middle" font-size="15" font-weight="700" fill="#4c1d95">One-pole smoother</text>
+  <text x="695" y="384" text-anchor="middle" font-size="12" fill="#4c1d95">G[n] = &#945; G[n-1] + (1 - &#945;) G_target</text>
+  <text x="695" y="404" text-anchor="middle" font-size="12" fill="#4c1d95">&#945; = exp(-1 / (fs &#183; Tsmooth/1000))</text>
+  <text x="695" y="424" text-anchor="middle" font-size="12" fill="#4c1d95">one update per sample</text>
+
+  <!-- G1 / G2 into multipliers -->
+  <line x1="735" y1="335" x2="735" y2="276" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="747" y="305" font-size="13" font-weight="700" fill="#0f172a">G2</text>
+  <path d="M 640 335 L 640 140 L 735 140 L 735 116" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="648" y="160" font-size="13" font-weight="700" fill="#0f172a">G1</text>
+
+  <!-- state feedback note -->
+  <text x="1030" y="360" font-size="12" fill="#475569">Running G1, G2 are kept in the handle</text>
+  <text x="1030" y="378" font-size="12" fill="#475569">and carried to the next exec() call.</text>
+  <text x="1030" y="404" font-size="12" fill="#475569">Init state: G1 = 1, G2 = 0 (all dry).</text>
+</svg>
