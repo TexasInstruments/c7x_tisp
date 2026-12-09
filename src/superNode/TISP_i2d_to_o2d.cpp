@@ -7,6 +7,9 @@
 #include <TISP_util.hpp>
 #include <cstddef>
 #include <cstdint>
+#if !defined(HOST_EMULATION) && (defined(SOC_AM62DX) || defined(SOC_AM62AX))
+#include <kernel/nortos/dpl/c75/CacheP_c75.h>
+#endif
 
 namespace TISP {
 namespace SuperNode {
@@ -108,8 +111,8 @@ template <typename dTypeIn, typename dTypeOut> void I2dToO2d<dTypeIn, dTypeOut>:
 #if !defined(HOST_EMULATION) && (defined(SOC_AM62DX) || defined(SOC_AM62AX))
       // Errata i2506 workaround disables L1D snoops, so DRU writes no longer invalidate L1D.
       // Drop stale L1D lines of the input block about to be read. L1D is write-through: nothing is lost.
-      (void) CacheP_inv(&_pInBlock[_offset * _pingPongFlagIn], static_cast<uint32_t>(_offset * sizeof(dTypeIn)),
-                        CacheP_TYPE_L1D);
+      // CacheP_inv ignores the range on this SoC, so one full L1D invalidate covers the input block.
+      CacheP_invL1dAll();
 #endif
 
       if (firstTrigger != 0) {
