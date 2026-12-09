@@ -76,6 +76,7 @@
 #include "TISP_nlms.hpp"
 #include "TISP_nonZeroCheck.hpp"
 #include "TISP_nullSink.hpp"
+#include "TISP_numericExceptionHandler.hpp"
 #include "TISP_panning.hpp"
 #include "TISP_peakAbsoluteValue.hpp"
 #include "TISP_polarityInverterN.hpp"
