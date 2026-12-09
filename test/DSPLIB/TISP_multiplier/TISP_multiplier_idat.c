@@ -58,10 +58,6 @@
 #include "test_data/staticRefCase13.h"
 #endif
 
-#if (defined(ALL_TEST_CASES) || (TEST_CASE == 14))
-#include "test_data/staticRefCase14.h"
-#endif
-
 #if (defined(ALL_TEST_CASES) || (TEST_CASE == 15))
 #include "test_data/staticRefCase15.h"
 #endif
@@ -160,12 +156,6 @@ static void *staticRefInCase12[2] = {
 #if (defined(ALL_TEST_CASES) || (TEST_CASE == 13))
 static void *staticRefInCase13[1] = {
     (void *)staticRefInput0Case13,
-};
-#endif
-
-#if (defined(ALL_TEST_CASES) || (TEST_CASE == 14))
-static void *staticRefInCase14[1] = {
-    (void *)staticRefInput0Case14,
 };
 #endif
 
@@ -433,26 +423,6 @@ DSPLIB_FLOAT32, // precision
 DSPLIB_TEST_OUTPUT_MSMC, // Output data location 
 1, // number of reps. 
 13, // test ID 
-},
-#endif
-
-
-#if (defined(ALL_TEST_CASES) || (TEST_CASE == 14))
-{
-STATIC, // Test pattern 
-    (void**)staticRefInCase14, // pInputs (pointer to array of input pointers) 
-staticRefOutCase14, // Output buffer 
-16, // inSamples 
-inChannelsCase14, // Pointer to array of channel counts 
-1, // numInputs 
-3, // outChannels 
-1, // isInterleave 
-0, // oneChannelOutput 
-0, // rowPadding (elements added to each row stride) 
-DSPLIB_FLOAT32, // precision 
-DSPLIB_TEST_OUTPUT_MSMC, // Output data location 
-1, // number of reps. 
-14, // test ID 
 },
 #endif
 

@@ -59,10 +59,10 @@ Multiplier<T>::Multiplier(const TISP_BufDescList      *pInputs,
       /***********************************************************************/
 
       DSPLIB_multiplier_InitArgs kerInitArgs;
-      kerInitArgs.funcStyle        = DSPLIB_FUNCTION_OPTIMIZED;
-      kerInitArgs.numInputs        = static_cast<uint32_t>(_numInputs);
-      kerInitArgs.oneChannelOutput = pConfig->oneChannelOutput ? 1U : 0U;
-      kerInitArgs.isInterleave     = _out.isInterleave;
+      kerInitArgs.funcStyle    = DSPLIB_FUNCTION_OPTIMIZED;
+      kerInitArgs.numInputs    = static_cast<uint32_t>(_numInputs);
+      kerInitArgs.reduceRows   = pConfig->oneChannelOutput ? 1U : 0U;
+      kerInitArgs.isInterleave = _out.isInterleave;
 
       _handle = make_unique_handle<char>(DSPLIB_multiplier_getHandleSize(&kerInitArgs));
 
