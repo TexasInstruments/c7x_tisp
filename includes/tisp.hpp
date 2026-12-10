@@ -89,6 +89,7 @@
 #include "TISP_rmsSmoothed.hpp"
 #include "TISP_round.hpp"
 #include "TISP_router.hpp"
+#include "TISP_sampleAndHold.hpp"
 #include "TISP_sin.hpp"
 #include "TISP_sinh.hpp"
 #include "TISP_sinusoidGenerator.hpp"
