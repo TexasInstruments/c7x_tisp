@@ -1,0 +1,84 @@
+{
+  "name": "concat",
+  "id": 700,
+  "library": "audiolib",
+  "description": "Fan-in: concatenate N signal inputs into 1 output. TISP class receives array of input pointers.",
+  "doc_path": "docs/html/operators/concat.html",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "default_layout": "interleaved",
+  "display_name": "Concat",
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "gui": {
+    "group": "Signal Routing",
+    "icon_widget": ""
+  },
+  "inputs": [
+    {
+      "name": "input",
+      "channels": "num_channels",
+      "block_size": "num_samples",
+      "dtypes": [
+        "float32",
+        "float64"
+      ],
+      "variadic": true,
+      "count_param": "num_inputs",
+      "stream_axis": "channels"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output",
+      "same_as_input": false,
+      "channels": "sum",
+      "block_size": "num_samples"
+    }
+  ],
+  "states": [],
+  "scratch": null,
+  "build_time_params": [],
+  "bypass": false,
+  "runtime_params": [],
+  "pyeval": {
+    "model": "AUDIOLIB.TISP_concat.concat.Concat"
+  },
+  "sdk_cases": {
+    "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_concat/test_cases_list.csv",
+    "config": {
+      "case_id": "ID",
+      "dtype": "sdk_dtype(dType)",
+      "num_inputs": "numInputs",
+      "num_channels": "inChannels",
+      "num_samples": "inSamples",
+      "is_interleaved": "isInterleave"
+    }
+  },
+  "code": {
+    "includes": "#include \"TISP_AUDIOLIB_common.hpp\"\n#include \"common/AUDIOLIB_bufParams.h\"\n#include <TISP_concat.hpp>\n#include <cstdio>\n#include <cstring>\n",
+    "global_definition": "",
+    "construction_code": "/***********************************************************************/\n      /* Initialize data structures required by AUDIOLIB_concat from AUDIOLIB */\n      /***********************************************************************/\n\n      AUDIOLIB_concat_InitArgs initArgs;\n      initArgs.funcStyle       = AUDIOLIB_FUNCTION_OPTIMIZED;\n      initArgs.inChannels      = inChannels.data();\n      initArgs.numInputs       = static_cast<uint32_t>(_numInputs);\n      initArgs.totalInChannels = totalInChannels;\n      initArgs.isInterleave    = _out.isInterleave;\n\n      _handle = make_unique_handle<char>(AUDIOLIB_concat_getHandleSize(&initArgs));\n\n      if (!_handle) {\n         errorCtx.setMemoryError(\"Concat constructor\", \"failed to allocate concat handle\");\n      }\n      else {\n         AUDIOLIB_bufParams2D_t bufParamsOut = TISP_toAudiolibBufParams2D<T>(_out);\n\n         /******************************************************************************/\n         /* Validate parameters before init                                            */\n         /******************************************************************************/\n\n         AUDIOLIB_STATUS status =\n             AUDIOLIB_concat_init_checkParams(_handle.get(), bufParamsIn.data(), &bufParamsOut, &initArgs);\n\n         /******************************************************************************/\n         /* Call init function from AUDIOLIB for concat to set SE/SA params           */\n         /******************************************************************************/\n\n         if (errorCtx.remapXLIBError(status, \"AUDIOLIB_concat_init_checkParams\")) {\n            status = AUDIOLIB_concat_init(_handle.get(), bufParamsIn.data(), &bufParamsOut, &initArgs);\n            errorCtx.remapXLIBError(status, \"AUDIOLIB_concat_init\");\n         }\n      }",
+    "execute_code": "AUDIOLIB_concat_exec(_handle.get(), _inputs.data(), _out.pBuf);",
+    "apply_params_code": "",
+    "uses": [
+      "audiolib"
+    ]
+  },
+  "tolerance": {
+    "lsb": 0,
+    "scale_param": null
+  },
+  "signal_chain": {
+    "category": "standard",
+    "ranges": {}
+  }
+}

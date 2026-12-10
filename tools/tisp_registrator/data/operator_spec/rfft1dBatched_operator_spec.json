@@ -1,0 +1,93 @@
+{
+  "name": "rfft1dBatched",
+  "id": 1000,
+  "library": "fftlib",
+  "description": "Batched 1D real FFT. Processes num_channels independent FFTs of length fft_size.",
+  "doc_path": "docs/html/operators/rfft1dBatched.html",
+  "supported_layouts": [
+    "planar"
+  ],
+  "default_layout": "planar",
+  "display_name": "Real FFT 1D Batched",
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "gui": {
+    "group": "Transforms",
+    "icon_widget": ""
+  },
+  "inputs": [
+    {
+      "name": "input",
+      "channels": "num_channels",
+      "block_size": "fft_size",
+      "dtypes": [
+        "float32"
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output",
+      "same_as_input": false,
+      "channels": "num_channels",
+      "block_size": "2 * fft_size if fullSpectrum == 1 else fft_size + 2"
+    }
+  ],
+  "states": [],
+  "scratch": "num_channels * fft_size * dtype_size",
+  "scratch_description": "FFT working buffer, num_channels x fft_size elements.",
+  "build_time_params": [
+    {
+      "name": "fullSpectrum",
+      "type": "bool",
+      "display_name": "Output Mode",
+      "value": 0,
+      "gui_widget": "dropdown",
+      "tooltip": "RFFT output mode (0 = complex output, 1 = full spectrum).",
+      "choices": {
+        "0": "Half spectrum",
+        "1": "Full spectrum"
+      }
+    }
+  ],
+  "bypass": false,
+  "runtime_params": [],
+  "pyeval": {
+    "model": "FFTLIB.TISP_rfft1dBatched.rfft1dBatched.Rfft1dBatched"
+  },
+  "sdk_cases": {
+    "csv": "test/TISP_idat_gen/FFTLIB/TISP_rfft1dBatched/test_cases_list.csv",
+    "config": {
+      "case_id": "ID",
+      "num_channels": "numChannels",
+      "fft_size": "numPoints",
+      "fullSpectrum": "fullSpectrum",
+      "tolerance": "2 ** -3"
+    }
+  },
+  "code": {
+    "includes": "#include \"TISP_FFTLIB_common.hpp\"\n#include \"TISP_twiddle_lut.hpp\"\n#include <TISP_rfft1dBatched.hpp>\n#include <cstdint>\n#include <cstdio>\n",
+    "global_definition": "",
+    "construction_code": "_bufParamsX.data_type = FFTLIB_FLOAT32;\n      _bufParamsX.dim_x     = _numPoints * _numChannels;\n\n      _block = make_unique_handle<uint8_t>(TISP_FFT1DBATCHED_I32F_C32FC_O32FC_PBLOCK_SIZE);\n\n      if (!_block) {\n         errorCtx.setMemoryError(\"RFFT1dBatched constructor\", \"failed to allocate rfft1dBatched handle\");\n      }\n      else {\n         _twiddles = TwiddleLUT<T>::getOrCreateRealTwiddles(_numPoints, errorCtx);\n         if (errorCtx.isSuccess()) {\n            _splitFactors = TwiddleLUT<T>::getOrCreateRfftSplitFactors(_numPoints, errorCtx);\n         }\n\n         if (errorCtx.isSuccess() && ((_twiddles == nullptr) || (_splitFactors == nullptr))) {\n            errorCtx.setNullPointerError(\"RFFT1dBatched constructor\", \"twiddle or split factor pointer is null\");\n         }\n         else if (errorCtx.isSuccess()) {\n            FFTLIB_STATUS status = FFTLIB_fft1dBatched_i32f_c32fc_o32fc_init(\n                static_cast<FFTLIB_F32 *>(_in.pBuf), &_bufParamsX, static_cast<FFTLIB_F32 *>(_twiddles.get()),\n                &_bufParamsX, static_cast<FFTLIB_F32 *>(_scratch), &_bufParamsX,\n                static_cast<FFTLIB_F32 *>(_splitFactors.get()), &_bufParamsX, static_cast<FFTLIB_F32 *>(_out.pBuf),\n                &_bufParamsX, _numPoints, _numChannels, _fullSpectrum, static_cast<void *>(_block.get()));\n            errorCtx.remapXLIBError(status, \"FFTLIB_fft1dBatched_i32f_c32fc_o32fc_init\");\n         }\n         else {\n            /* Nothing to do here */\n         }\n      }",
+    "execute_code": "FFTLIB_fft1dBatched_i32f_c32fc_o32fc_kernel(\n       static_cast<FFTLIB_F32 *>(_in.pBuf), &_bufParamsX, static_cast<FFTLIB_F32 *>(_twiddles.get()), &_bufParamsX,\n       static_cast<FFTLIB_F32 *>(_scratch), &_bufParamsX, static_cast<FFTLIB_F32 *>(_splitFactors.get()), &_bufParamsX,\n       static_cast<FFTLIB_F32 *>(_out.pBuf), &_bufParamsX, _numPoints, _numChannels, _fullSpectrum,\n       static_cast<void *>(_block.get()));",
+    "apply_params_code": "",
+    "uses": [
+      "fftlib"
+    ]
+  },
+  "tolerance": {
+    "lsb": 8,
+    "scale_param": null
+  },
+  "signal_chain": {
+    "category": "spectrum",
+    "ranges": {},
+    "spectrum_role": "enter"
+  }
+}

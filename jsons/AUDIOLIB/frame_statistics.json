@@ -1,0 +1,160 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "frame_statistics",
+  "master_id": 4200,
+  "display_name": "Frame Statistics",
+  "doc_path": "",
+  "library": "audiolib",
+  "supported_layouts": [
+    "planar"
+  ],
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input0",
+      "description": "Planar frame, one row of num_samples per channel.",
+      "supported_dtypes": [
+        "float32",
+        "float64"
+      ],
+      "shape_spec": {
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output0",
+      "description": "One row of num_samples values: the statistic of the channels at each sample time.",
+      "shape_spec": {
+        "planar": [
+          "1",
+          "num_samples"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 1,
+        "name": "Statistic",
+        "parameter_name": "statisticsType",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "Max",
+          "1": "Min",
+          "2": "Max abs",
+          "3": "Min abs",
+          "4": "Mean",
+          "5": "RMS",
+          "6": "Std deviation",
+          "7": "Variance",
+          "8": "Average energy",
+          "9": "Sum",
+          "10": "Sum of squares"
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 0
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Statistic computed across the channels at every sample time (0 to 10). Can be changed while the graph runs; the kernel is stateless."
+        }
+      }
+    ],
+    "config_params": [],
+    "embedded_params": [],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "planar",
+    "input": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "in_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "output": {
+      "size_formula": "out_dim0 * out_dim1 * dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "out_dim1 * dtype_size"
+    },
+    "scratch": null,
+    "persistent": null
+  },
+  "tvm": {
+    "op_name": "tisp_frame_statistics",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "AUDIOLIB.TISP_frameStatistics.frameStatistics.FrameStatistics"
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::AUDIOLIB::FrameStatistics",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "tunable_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Statistics",
+    "shapeWidget": "square",
+    "iconWidget": "sineWave",
+    "tooltip": "One statistic across the channels at every sample time of a planar frame: [num_channels, num_samples] in, one row of num_samples values out. Statistics: max, min, maxAbs, minAbs, mean, rms, stdDev, variance, avgEnergy, sum, sumSquares. Planar layout only; float32 and float64."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_frameStatistics/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dType)",
+        "num_channels": "inChannels",
+        "num_samples": "inSamples",
+        "num_blocks": "numBlocks",
+        "statisticsType": "statisticsType"
+      }
+    },
+    "tolerance": {
+      "lsb": 4,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {},
+      "stateful": false
+    }
+  }
+}

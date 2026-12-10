@@ -1,0 +1,259 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "clipping_detector",
+  "master_id": 5300,
+  "display_name": "Clipping Detector",
+  "doc_path": "",
+  "library": "audiolib",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input0",
+      "supported_dtypes": [
+        "float32"
+      ],
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ],
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output0",
+      "shape_spec": {
+        "interleaved": [
+          "1",
+          "num_channels"
+        ],
+        "planar": [
+          "num_channels",
+          "1"
+        ]
+      },
+      "dtype": {
+        "mode": "fixed",
+        "specifier": "int32"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 1,
+        "name": "Sampling Rate",
+        "parameter_name": "samplingRate",
+        "dtype": "int32",
+        "default": 48000,
+        "constraints": {
+          "min": 1,
+          "max": 192000
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Sampling rate of the input in Hz."
+        }
+      },
+      {
+        "relay_input_index": 2,
+        "name": "Threshold (dBFS)",
+        "parameter_name": "thresholdDb",
+        "dtype": "float32",
+        "default": 0.0,
+        "constraints": {
+          "min": -100.0,
+          "max": 20.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 0
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Clipping threshold in dB full scale."
+        }
+      },
+      {
+        "relay_input_index": 3,
+        "name": "Attack Time (s)",
+        "parameter_name": "attackTime",
+        "dtype": "float32",
+        "default": 0.005,
+        "constraints": {
+          "min": 0.0,
+          "max": 1.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 1
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Attack time constant in seconds; 0 makes the envelope jump to the peak."
+        }
+      },
+      {
+        "relay_input_index": 4,
+        "name": "Release Time (s)",
+        "parameter_name": "releaseTime",
+        "dtype": "float32",
+        "default": 0.1,
+        "constraints": {
+          "min": 0.0,
+          "max": 10.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 2
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Release time constant in seconds."
+        }
+      },
+      {
+        "relay_input_index": 5,
+        "name": "Hold Time (s)",
+        "parameter_name": "holdTime",
+        "dtype": "float32",
+        "default": 0.0,
+        "constraints": {
+          "min": 0.0,
+          "max": 10.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 3
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Time the flag stays on after the last clipping frame, in seconds; 0 means no hold."
+        }
+      }
+    ],
+    "config_params": [
+      {
+        "name": "Interleaved Layout",
+        "parameter_name": "is_interleaved",
+        "dtype": "int32",
+        "default": 1,
+        "enum": {
+          "0": "Planar",
+          "1": "Interleaved"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "0 = planar [channels, samples], 1 = interleaved [samples, channels]."
+        }
+      }
+    ],
+    "embedded_params": [],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "interleaved",
+    "input": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "in_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "output": {
+      "size_formula": "out_dim0 * out_dim1 * 4",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "out_dim1 * 4"
+    },
+    "scratch": null,
+    "persistent": null
+  },
+  "tvm": {
+    "op_name": "tisp_clipping_detector",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "AUDIOLIB.TISP_clippingDetector.clippingDetector.ClippingDetector"
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::AUDIOLIB::ClippingDetector",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "build_params",
+      "tunable_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Sinks",
+    "shapeWidget": "square",
+    "iconWidget": "sineWave",
+    "tooltip": "Per-channel clipping flag. Tracks the peak level of each frame with an attack/release envelope and outputs 1 for a channel while the envelope is at or above the threshold (and for the hold time after it). float32 only; planar or interleaved."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_clippingDetector/test_cases_list.csv",
+      "import": "AUDIOLIB.TISP_clippingDetector.clippingDetector",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dType)",
+        "num_channels": "inChannels",
+        "num_samples": "inSamples",
+        "num_blocks": "numBlocks",
+        "is_interleaved": "isInterleave",
+        "input": "ClippingDetector(num_samples=inSamples, num_channels=inChannels, is_interleaved=isInterleave).generate_inputs(num_blocks=numBlocks)"
+      }
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {},
+      "stateful": true
+    }
+  }
+}

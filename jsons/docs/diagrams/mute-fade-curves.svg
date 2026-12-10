@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="290" viewBox="0 0 960 290" font-family="Inter, 'Segoe UI', Roboto, 'Noto Sans', 'Liberation Sans', Arial, sans-serif">
+<rect width="960" height="290" fill="#FFFFFF"/>
+<rect x="204" y="44" width="240" height="200" fill="#F6F8FA"/>
+<line x1="84" y1="144" x2="660" y2="144" stroke="#E6EAEF" stroke-width="1"/>
+<line x1="84" y1="44" x2="84" y2="244" stroke="#8C959F" stroke-width="1.2"/>
+<line x1="84" y1="244" x2="660" y2="244" stroke="#8C959F" stroke-width="1.2"/>
+<text x="76" y="48" font-size="11.5" text-anchor="end" fill="#57606A">1.0</text>
+<text x="76" y="148" font-size="11.5" text-anchor="end" fill="#57606A">0.5</text>
+<text x="76" y="248" font-size="11.5" text-anchor="end" fill="#57606A">0</text>
+<text x="84" y="28" font-size="11.5" fill="#57606A">gain</text>
+<text x="660" y="280" font-size="11.5" text-anchor="end" fill="#57606A">time</text>
+<line x1="204" y1="30" x2="204" y2="244" stroke="#8C959F" stroke-width="1.2" stroke-dasharray="4 4"/>
+<text x="204" y="24" font-size="12.5" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace" fill="#57606A">mute_flags[c] = 1</text>
+<line x1="204" y1="258" x2="444" y2="258" stroke="#8C959F" stroke-width="1.2"/>
+<line x1="204" y1="253" x2="204" y2="263" stroke="#8C959F" stroke-width="1.2"/>
+<line x1="444" y1="253" x2="444" y2="263" stroke="#8C959F" stroke-width="1.2"/>
+<text x="324" y="278" font-size="12.5" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace" fill="#57606A">fade_time</text>
+<path d="M84,44 L204,44" fill="none" stroke="#57606A" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M204,44 L204,244 L660,244" fill="none" stroke="#D55E00" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M204,44 L444,244 L660,244" fill="none" stroke="#0072B2" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M204,44 L204.0,44.0 L210.0,48.9 L216.0,53.8 L222.0,58.5 L228.0,63.0 L234.0,67.5 L240.0,71.9 L246.0,76.1 L252.0,80.3 L258.0,84.3 L264.0,88.2 L270.0,92.1 L276.0,95.8 L282.0,99.5 L288.0,103.1 L294.0,106.5 L300.0,109.9 L306.0,113.2 L312.0,116.5 L318.0,119.6 L324.0,122.7 L330.0,125.7 L336.0,128.6 L342.0,131.5 L348.0,134.2 L354.0,136.9 L360.0,139.6 L366.0,142.2 L372.0,144.7 L378.0,147.1 L384.0,149.5 L390.0,151.9 L396.0,154.1 L402.0,156.4 L408.0,158.5 L414.0,160.6 L420.0,162.7 L426.0,164.7 L432.0,166.7 L438.0,168.6 L444.0,170.4 L450.0,172.2 L456.0,174.0 L462.0,175.7 L468.0,177.4 L474.0,179.1 L480.0,180.7 L486.0,182.2 L492.0,183.8 L498.0,185.2 L504.0,186.7 L510.0,188.1 L516.0,189.5 L522.0,190.8 L528.0,192.2 L534.0,193.4 L540.0,194.7 L546.0,195.9 L552.0,197.1 L558.0,198.2 L564.0,199.4 L570.0,200.5 L576.0,201.6 L582.0,202.6 L588.0,203.6 L594.0,204.6 L600.0,205.6 L606.0,206.5 L612.0,207.5 L618.0,208.4 L624.0,209.2 L630.0,210.1 L636.0,210.9 L642.0,211.8 L648.0,212.6 L654.0,213.3 L660.0,214.1" fill="none" stroke="#009E73" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="444" cy="170.4" r="3.5" fill="#009E73"/>
+<text x="452" y="164.4" font-size="11.5" fill="#57606A">37 %</text>
+<rect x="109" y="60" width="26" height="36" rx="6" fill="#FFFFFF" stroke="#8C959F" stroke-width="2"/>
+<circle cx="122" cy="70.1" r="3.6" fill="none" stroke="#8C959F" stroke-width="1.6"/>
+<circle cx="122" cy="83.8" r="7.8" fill="none" stroke="#8C959F" stroke-width="1.6"/>
+<circle cx="122" cy="83.8" r="2.9" fill="#8C959F"/>
+<path d="M142,68 a10,10 0 0 1 0,20" fill="none" stroke="#8C959F" stroke-width="1.5"/>
+<path d="M148,62 a16,16 0 0 1 0,32" fill="none" stroke="#8C959F" stroke-width="1.5"/>
+<rect x="467" y="204" width="26" height="36" rx="6" fill="#FFFFFF" stroke="#8C959F" stroke-width="2"/>
+<circle cx="480" cy="214.1" r="3.6" fill="none" stroke="#8C959F" stroke-width="1.6"/>
+<circle cx="480" cy="227.8" r="7.8" fill="none" stroke="#8C959F" stroke-width="1.6"/>
+<circle cx="480" cy="227.8" r="2.9" fill="#8C959F"/>
+<line x1="500" y1="214" x2="512" y2="230" stroke="#8C959F" stroke-width="2"/>
+<line x1="512" y1="214" x2="500" y2="230" stroke="#8C959F" stroke-width="2"/>
+<line x1="708" y1="56" x2="740" y2="56" stroke="#0072B2" stroke-width="2.4"/>
+<text x="750" y="60" font-size="13" font-weight="600" fill="#1F2328">LINEAR</text>
+<text x="750" y="78" font-size="11.5" fill="#57606A">constant rate</text>
+<text x="750" y="94" font-size="11.5" fill="#57606A">reaches 0 at fade_time</text>
+<line x1="708" y1="120" x2="740" y2="120" stroke="#009E73" stroke-width="2.4"/>
+<text x="750" y="124" font-size="13" font-weight="600" fill="#1F2328">SMOOTH</text>
+<text x="750" y="142" font-size="11.5" fill="#57606A">exponential</text>
+<text x="750" y="158" font-size="11.5" fill="#57606A">time constant = fade_time</text>
+<line x1="708" y1="184" x2="740" y2="184" stroke="#D55E00" stroke-width="2.4"/>
+<text x="750" y="188" font-size="13" font-weight="600" fill="#1F2328">HARD</text>
+<text x="750" y="206" font-size="11.5" fill="#57606A">instantaneous</text>
+<text x="750" y="222" font-size="11.5" fill="#57606A">fade_time is ignored</text>
+</svg>

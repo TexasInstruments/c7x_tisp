@@ -1,0 +1,96 @@
+{
+  "name": "ifftr1dBatched",
+  "id": 1100,
+  "library": "fftlib",
+  "description": "Batched 1D inverse real FFT. Processes num_channels independent IFFTs.",
+  "doc_path": "docs/html/operators/ifftr1dBatched.html",
+  "supported_layouts": [
+    "planar"
+  ],
+  "default_layout": "planar",
+  "display_name": "Inverse Real FFT 1D Batched",
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "gui": {
+    "group": "Transforms",
+    "icon_widget": ""
+  },
+  "inputs": [
+    {
+      "name": "input",
+      "channels": "num_channels",
+      "block_size": "2 * fft_size if fullSpectrum == 1 else fft_size + 2",
+      "dtypes": [
+        "float32"
+      ],
+      "size_formula": "out_dim0 * (2 * fft_size if fullSpectrum == 1 else fft_size + 2) * dtype_size"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output",
+      "same_as_input": false,
+      "channels": "num_channels",
+      "block_size": "fft_size"
+    }
+  ],
+  "states": [],
+  "scratch": "2 * num_channels * fft_size * dtype_size",
+  "scratch_description": "Inverse-FFT working buffer, 2 x num_channels x out_dim1 elements.",
+  "build_time_params": [
+    {
+      "name": "fullSpectrum",
+      "type": "bool",
+      "display_name": "Input Mode",
+      "value": 0,
+      "gui_widget": "dropdown",
+      "tooltip": "IFFTR input mode (0 = complex input, 1 = full spectrum).",
+      "choices": {
+        "0": "Half spectrum",
+        "1": "Full spectrum"
+      }
+    }
+  ],
+  "bypass": false,
+  "runtime_params": [],
+  "pyeval": {
+    "model": "FFTLIB.TISP_ifftr1dBatched.ifftr1dBatched.Ifftr1dBatched"
+  },
+  "sdk_cases": {
+    "csv": "test/TISP_idat_gen/FFTLIB/TISP_ifftr1dBatched/test_cases_list.csv",
+    "config": {
+      "case_id": "ID",
+      "num_channels": "numChannels",
+      "fft_size": "numPoints",
+      "fullSpectrum": "fullSpectrum",
+      "_signal": "rng.uniform(-1, 1, (numBlocks, numChannels, numPoints))",
+      "input": "np.concatenate(list((np.fft.fft(_signal, axis=2) if fullSpectrum else np.fft.rfft(_signal, axis=2)).astype(np.complex64).view(np.float32)), axis=1)",
+      "tolerance": "2 ** -3"
+    }
+  },
+  "code": {
+    "includes": "#include \"TISP_FFTLIB_common.hpp\"\n#include \"TISP_twiddle_lut.hpp\"\n#include <TISP_ifftr1dBatched.hpp>\n#include <cstdint>\n#include <cstdio>\n",
+    "global_definition": "",
+    "construction_code": "_bufParamsX.data_type = FFTLIB_FLOAT32;\n      _bufParamsX.dim_x     = _numPoints * _numChannels;\n\n      _block = make_unique_handle<uint8_t>(TISP_IFFT1DBATCHED_I32FC_C32FC_O32F_PBLOCK_SIZE);\n\n      if (!_block) {\n         errorCtx.setMemoryError(\"IFFTR1dBatched constructor\", \"failed to allocate ifftr1dBatched handle\");\n      }\n      else {\n         _twiddles = TwiddleLUT<T>::getOrCreateRealTwiddles(_numPoints, errorCtx);\n         if (errorCtx.isSuccess()) {\n            _splitFactors = TwiddleLUT<T>::getOrCreateIfftSplitFactors(_numPoints, errorCtx);\n         }\n\n         if (errorCtx.isSuccess() && ((_twiddles == nullptr) || (_splitFactors == nullptr))) {\n            errorCtx.setNullPointerError(\"IFFTR1dBatched constructor\", \"twiddle or split factor pointer is null\");\n         }\n         else if (errorCtx.isSuccess()) {\n            FFTLIB_STATUS status = FFTLIB_ifft1dBatched_i32fc_c32fc_o32f_init(\n                static_cast<FFTLIB_F32 *>(_in.pBuf), &_bufParamsX, static_cast<FFTLIB_F32 *>(_twiddles.get()),\n                &_bufParamsX, static_cast<FFTLIB_F32 *>(_scratch), &_bufParamsX,\n                static_cast<FFTLIB_F32 *>(_splitFactors.get()), &_bufParamsX, static_cast<FFTLIB_F32 *>(_out.pBuf),\n                &_bufParamsX, _numPoints, _numChannels, _fullSpectrum, static_cast<void *>(_block.get()));\n            errorCtx.remapXLIBError(status, \"FFTLIB_ifft1dBatched_i32fc_c32fc_o32f_init\");\n         }\n         else {\n            /* Nothing to do here */\n         }\n      }",
+    "execute_code": "FFTLIB_ifft1dBatched_i32fc_c32fc_o32f_kernel(\n       static_cast<FFTLIB_F32 *>(_in.pBuf), &_bufParamsX, static_cast<FFTLIB_F32 *>(_twiddles.get()), &_bufParamsX,\n       static_cast<FFTLIB_F32 *>(_scratch), &_bufParamsX, static_cast<FFTLIB_F32 *>(_splitFactors.get()), &_bufParamsX,\n       static_cast<FFTLIB_F32 *>(_out.pBuf), &_bufParamsX, _numPoints, _numChannels, _fullSpectrum,\n       static_cast<void *>(_block.get()));",
+    "apply_params_code": "",
+    "uses": [
+      "fftlib"
+    ]
+  },
+  "tolerance": {
+    "lsb": 8,
+    "scale_param": null
+  },
+  "signal_chain": {
+    "category": "spectrum",
+    "ranges": {},
+    "spectrum_role": "exit"
+  }
+}

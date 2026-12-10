@@ -1,0 +1,314 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "downward_expander",
+  "master_id": 3900,
+  "display_name": "Downward Expander",
+  "doc_path": "",
+  "library": "audiolib",
+  "supported_layouts": [
+    "interleaved"
+  ],
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input",
+      "supported_dtypes": [
+        "float32"
+      ],
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output",
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [],
+    "config_params": [
+      {
+        "name": "Bypass Mode",
+        "parameter_name": "bypassMode",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "Normal",
+          "1": "Bypass"
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 0
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Bypass mode: 0 applies processing, 1 copies input to output.",
+          "runtime_only": true,
+          "conditional_disable": {
+            "when_value": "1",
+            "disable_params": [
+              "pThresholdDb",
+              "pRatio",
+              "pKneeWidthDb",
+              "pAttackCoeff",
+              "pReleaseCoeff",
+              "pHoldSamples"
+            ]
+          }
+        }
+      }
+    ],
+    "embedded_params": [
+      {
+        "relay_input_index": 1,
+        "name": "Threshold (dB)",
+        "parameter_name": "pThresholdDb",
+        "dtype": "float32",
+        "shape_spec": "[num_channels]",
+        "default": -20.0,
+        "constraints": {
+          "min": -30.0,
+          "max": 0.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 1
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "table",
+          "tooltip": "Expansion threshold in dB, one value per channel [num_channels]. Must be <= 0.0 per channel."
+        }
+      },
+      {
+        "relay_input_index": 2,
+        "name": "Ratio",
+        "parameter_name": "pRatio",
+        "dtype": "float32",
+        "shape_spec": "[num_channels]",
+        "default": 2.0,
+        "constraints": {
+          "min": 1.0,
+          "max": 10.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 2
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "table",
+          "tooltip": "Expansion ratio, one value per channel [num_channels]. Must be >= 1.0 per channel."
+        }
+      },
+      {
+        "relay_input_index": 3,
+        "name": "Knee Width (dB)",
+        "parameter_name": "pKneeWidthDb",
+        "dtype": "float32",
+        "shape_spec": "[num_channels]",
+        "default": 6.0,
+        "constraints": {
+          "min": 0.0,
+          "max": 15.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 3
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "table",
+          "tooltip": "Soft knee width in dB, one value per channel [num_channels]. 0.0 = hard knee. Must be >= 0.0 per channel."
+        }
+      },
+      {
+        "relay_input_index": 4,
+        "name": "Attack Coeff",
+        "parameter_name": "pAttackCoeff",
+        "dtype": "float32",
+        "shape_spec": "[num_channels]",
+        "default": 0.5,
+        "constraints": {
+          "min": 0.1,
+          "max": 0.9
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 4
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "table",
+          "tooltip": "One-pole attack smoothing coefficient, one value per channel [num_channels]. Range [0.0, 1.0]."
+        }
+      },
+      {
+        "relay_input_index": 5,
+        "name": "Release Coeff",
+        "parameter_name": "pReleaseCoeff",
+        "dtype": "float32",
+        "shape_spec": "[num_channels]",
+        "default": 0.5,
+        "constraints": {
+          "min": 0.1,
+          "max": 0.9
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 5
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "table",
+          "tooltip": "One-pole release smoothing coefficient, one value per channel [num_channels]. Range [0.0, 1.0]."
+        }
+      },
+      {
+        "relay_input_index": 6,
+        "name": "Hold (samples)",
+        "parameter_name": "pHoldSamples",
+        "dtype": "float32",
+        "shape_spec": "[num_channels]",
+        "default": 0.0,
+        "constraints": {
+          "min": 0.0,
+          "max": 8.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 6
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "table",
+          "tooltip": "Hold time in samples, one value per channel [num_channels]. Range [0.0, 16777215.0]; the hold lasts floor(value) samples, 0 disables it."
+        }
+      }
+    ],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "interleaved",
+    "input": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "in_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "output": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "scratch": {
+      "description": "Scratch matrix (num_channels x num_samples) for the intermediate dB-domain signals.",
+      "ptr_key": "scratch_ptr",
+      "size_formula": "dim1 * dim0 * dtype_size"
+    },
+    "persistent": {
+      "downward_expander_{instance}_gainState": {
+        "description": "Per-channel smoothed gain state (dB), carried from block to block.",
+        "size_formula": "dim1 * dtype_size"
+      },
+      "downward_expander_{instance}_holdCounter": {
+        "description": "Per-channel hold counter (samples, held as T), carried from block to block.",
+        "size_formula": "dim1 * dtype_size"
+      }
+    }
+  },
+  "tvm": {
+    "op_name": "tisp_downward_expander",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "AUDIOLIB.TISP_downwardExpander.downwardExpander.DownwardExpander"
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::AUDIOLIB::DownwardExpander",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "states",
+      "scratch",
+      "scratch_bytes",
+      "tunable_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Dynamics",
+    "shapeWidget": "square",
+    "iconWidget": "sineWave",
+    "tooltip": "Multi-channel downward expander with soft knee, attack/release smoothing and hold time. float32 only. Interleaved layout only."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_downwardExpander/test_cases_list.csv",
+      "config": {
+        "case_id": "testId",
+        "dtype": "sdk_dtype(dataType)",
+        "num_channels": "numChannels",
+        "num_samples": "blockSize",
+        "num_blocks": "numBlocks",
+        "bypassMode": "bypassMode"
+      }
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {},
+      "stateful": true
+    }
+  }
+}

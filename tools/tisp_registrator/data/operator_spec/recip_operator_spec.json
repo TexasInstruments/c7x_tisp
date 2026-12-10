@@ -1,0 +1,68 @@
+{
+  "name": "recip",
+  "id": 5000,
+  "library": "dsplib",
+  "description": "Element-wise reciprocal: 1/x for float, or the Q15 exponent and fraction of 1/x for int16.",
+  "doc_path": "docs/html/operators/recip.html",
+  "supported_layouts": ["interleaved", "planar"],
+  "default_layout": "planar",
+  "display_name": "Reciprocal",
+  "supported_devices": ["AM62D", "AM275"],
+  "supported_socs": ["AM62D", "AM275"],
+  "gui": {"group": "Utilities", "icon_widget": ""},
+  "inputs": [
+    {
+      "name": "input0",
+      "channels": "num_channels",
+      "block_size": "num_samples",
+      "dtypes": ["int16", "float32", "float64"]
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output0",
+      "description": "float32/float64: 1/x, same shape as the input. int16: an exponent and a fraction per element, so every row has twice the input's width.",
+      "same_as_input": false,
+      "dims": true,
+      "channels": "(num_channels if is_interleaved == 1 else num_samples) * (1 if storeStyle == 0 else 2)",
+      "block_size": "num_samples if is_interleaved == 1 else num_channels"
+    }
+  ],
+  "states": [],
+  "scratch": null,
+  "build_time_params": [
+    {
+      "name": "storeStyle",
+      "type": "uint32_t",
+      "display_name": "Store Style",
+      "value": 0,
+      "gui_widget": "dropdown",
+      "choices": {"0": "LINEAR", "1": "HSTACK", "2": "INTERLEAVE"},
+      "tooltip": "Output layout. float32/float64: 0 (LINEAR). int16: 1 (HSTACK: exponents then fractions) or 2 (INTERLEAVE: exponent, fraction pairs)."
+    }
+  ],
+  "bypass": false,
+  "runtime_params": [],
+  "pyeval": {
+    "model": "DSPLIB.TISP_recip.recip.Recip",
+    "args": {
+      "dtype": "cpp_type(in_dtype)",
+      "num_rows": "num_samples if is_interleaved else num_channels",
+      "num_cols": "num_channels if is_interleaved else num_samples",
+      "store_style": "storeStyle"
+    }
+  },
+  "sdk_cases": {
+    "csv": "test/TISP_idat_gen/DSPLIB/TISP_recip/test_cases_list.csv",
+    "config": {
+      "case_id": "ID",
+      "dtype": "sdk_dtype(dType)",
+      "num_channels": "inChannels",
+      "num_samples": "inSamples",
+      "num_blocks": "numBlocks",
+      "is_interleaved": "isInterleave"
+    }
+  },
+  "tolerance": {"lsb": 0, "scale_param": null},
+  "signal_chain": {"category": "standard", "ranges": {}, "stateful": false}
+}

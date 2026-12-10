@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="364" viewBox="0 0 960 364" font-family="Inter, 'Segoe UI', Roboto, 'Noto Sans', 'Liberation Sans', Arial, sans-serif">
+<rect width="960" height="364" fill="#FFFFFF"/>
+<rect x="32" y="24" width="176" height="96" rx="10" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1"/>
+<text x="44" y="44" font-size="11.5" fill="#57606A">frequency domain</text>
+<rect x="54" y="74" width="11" height="22" rx="2" fill="#E69F00"/>
+<rect x="69" y="58" width="11" height="38" rx="2" fill="#E69F00"/>
+<rect x="84" y="64" width="11" height="32" rx="2" fill="#E69F00"/>
+<rect x="99" y="82" width="11" height="14" rx="2" fill="#E69F00"/>
+<rect x="114" y="78" width="11" height="18" rx="2" fill="#E69F00"/>
+<rect x="129" y="87" width="11" height="9" rx="2" fill="#E69F00"/>
+<rect x="144" y="84" width="11" height="12" rx="2" fill="#E69F00"/>
+<rect x="159" y="90" width="11" height="6" rx="2" fill="#E69F00"/>
+<rect x="174" y="88" width="11" height="8" rx="2" fill="#E69F00"/>
+<text x="120" y="112" font-size="11.5" text-anchor="middle" fill="#57606A">complex bins</text>
+<line x1="210" y1="72" x2="307" y2="72" stroke="#57606A" stroke-width="1.6"/>
+<path d="M316,72 L306,77 L306,67 Z" fill="#57606A"/>
+<rect x="318" y="38" width="196" height="68" rx="10" fill="#FFFFFF" stroke="#0072B2" stroke-width="1.6"/>
+<text x="416.0" y="69.0" font-size="13" font-weight="600" text-anchor="middle" fill="#1F2328">Inverse Real FFT</text>
+<text x="416.0" y="87.0" font-size="11.5" text-anchor="middle" fill="#57606A">one per channel</text>
+<line x1="516" y1="72" x2="613" y2="72" stroke="#57606A" stroke-width="1.6"/>
+<path d="M622,72 L612,77 L612,67 Z" fill="#57606A"/>
+<rect x="624" y="24" width="150" height="96" rx="10" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1"/>
+<text x="636" y="44" font-size="11.5" fill="#57606A">time domain</text>
+<path d="M638.0,73.3 L640.0,71.0 L642.0,69.2 L644.0,68.0 L646.0,67.6 L648.0,67.7 L650.0,68.5 L652.0,69.6 L654.0,70.8 L656.0,72.0 L658.0,73.0 L660.0,73.6 L662.0,73.8 L664.0,73.5 L666.0,72.9 L668.0,72.0 L670.0,71.1 L672.0,70.4 L674.0,70.0 L676.0,70.1 L678.0,70.8 L680.0,72.2 L682.0,74.1 L684.0,76.4 L686.0,79.0 L688.0,81.7 L690.0,84.0 L692.0,86.0 L694.0,87.3 L696.0,87.8 L698.0,87.6 L700.0,86.6 L702.0,85.0 L704.0,83.0 L706.0,80.8 L708.0,78.6 L710.0,76.7 L712.0,75.2 L714.0,74.1 L716.0,73.7 L718.0,73.7 L720.0,74.1 L722.0,74.7 L724.0,75.3 L726.0,75.7 L728.0,75.8 L730.0,75.5 L732.0,74.7 L734.0,73.4 L736.0,71.7 L738.0,69.9 L740.0,68.1 L742.0,66.6 L744.0,65.6 L746.0,65.1 L748.0,65.4 L750.0,66.5 L752.0,68.2 L754.0,70.6 L756.0,73.2 L758.0,76.0 L760.0,78.7" fill="none" stroke="#0072B2" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="699" y="110" font-size="11.5" text-anchor="middle" fill="#57606A">N real samples</text>
+<rect x="32" y="144" width="896" height="196" rx="10" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1"/>
+<text x="52" y="172" font-size="14" font-weight="600" fill="#1F2328">Bins per channel, N = 16 shown</text>
+<text x="52" y="223" font-size="12.5" font-family="'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace" fill="#1F2328">in_mode = 0</text>
+<rect x="180" y="206" width="22" height="26" rx="3" fill="#CCE3F0" stroke="#0072B2" stroke-width="1.2"/>
+<rect x="205" y="206" width="22" height="26" rx="3" fill="#CCE3F0" stroke="#0072B2" stroke-width="1.2"/>
+<rect x="230" y="206" width="22" height="26" rx="3" fill="#CCE3F0" stroke="#0072B2" stroke-width="1.2"/>
+<rect x="255" y="206" width="22" height="26" rx="3" fill="#CCE3F0" stroke="#0072B2" stroke-width="1.2"/>
+<rect x="280" y="206" width="22" height="26" rx="3" fill="#CCE3F0" stroke="#0072B2" stroke-width="1.2"/>
+<rect x="305" y="206" width="22" height="26" rx="3" fill="#CCE3F0" stroke="#0072B2" stroke-width="1.2"/>
+<rect x="330" y="206" width="22" height="26" rx="3" fill="#CCE3F0" stroke="#0072B2" stroke-width="1.2"/>
+<rect x="355" y="206" width="22" height="26" rx="3" fill="#CCE3F0" stroke="#0072B2" stroke-width="1.2"/>
+<rect x="380" y="206" width="22" height="26" rx="3" fill="#CCE3F0" stroke="#0072B2" stroke-width="1.2"/>
+<text x="415" y="223" font-size="11.5" fill="#57606A">N/2 + 1 bins: 0 to N/2</text>
+<text x="180" y="250" font-size="11.5" text-anchor="start" fill="#57606A">0</text>
+<text x="391" y="250" font-size="11.5" text-anchor="middle" fill="#57606A">N/2</text>
+<text x="52" y="285" font-size="12.5" font-family="'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace" fill="#1F2328">in_mode = 1</text>
+<rect x="180" y="268" width="22" height="26" rx="3" fill="#CCE3F0" stroke="#0072B2" stroke-width="1.2"/>
+<rect x="205" y="268" width="22" height="26" rx="3" fill="#CCE3F0" stroke="#0072B2" stroke-width="1.2"/>
+<rect x="230" y="268" width="22" height="26" rx="3" fill="#CCE3F0" stroke="#0072B2" stroke-width="1.2"/>
+<rect x="255" y="268" width="22" height="26" rx="3" fill="#CCE3F0" stroke="#0072B2" stroke-width="1.2"/>
+<rect x="280" y="268" width="22" height="26" rx="3" fill="#CCE3F0" stroke="#0072B2" stroke-width="1.2"/>
+<rect x="305" y="268" width="22" height="26" rx="3" fill="#CCE3F0" stroke="#0072B2" stroke-width="1.2"/>
+<rect x="330" y="268" width="22" height="26" rx="3" fill="#CCE3F0" stroke="#0072B2" stroke-width="1.2"/>
+<rect x="355" y="268" width="22" height="26" rx="3" fill="#CCE3F0" stroke="#0072B2" stroke-width="1.2"/>
+<rect x="380" y="268" width="22" height="26" rx="3" fill="#CCE3F0" stroke="#0072B2" stroke-width="1.2"/>
+<rect x="405" y="268" width="22" height="26" rx="3" fill="#E6F1F8" stroke="#7FB3D5" stroke-width="1.2" stroke-dasharray="3 2"/>
+<rect x="430" y="268" width="22" height="26" rx="3" fill="#E6F1F8" stroke="#7FB3D5" stroke-width="1.2" stroke-dasharray="3 2"/>
+<rect x="455" y="268" width="22" height="26" rx="3" fill="#E6F1F8" stroke="#7FB3D5" stroke-width="1.2" stroke-dasharray="3 2"/>
+<rect x="480" y="268" width="22" height="26" rx="3" fill="#E6F1F8" stroke="#7FB3D5" stroke-width="1.2" stroke-dasharray="3 2"/>
+<rect x="505" y="268" width="22" height="26" rx="3" fill="#E6F1F8" stroke="#7FB3D5" stroke-width="1.2" stroke-dasharray="3 2"/>
+<rect x="530" y="268" width="22" height="26" rx="3" fill="#E6F1F8" stroke="#7FB3D5" stroke-width="1.2" stroke-dasharray="3 2"/>
+<rect x="555" y="268" width="22" height="26" rx="3" fill="#E6F1F8" stroke="#7FB3D5" stroke-width="1.2" stroke-dasharray="3 2"/>
+<text x="590" y="285" font-size="11.5" fill="#57606A">N bins: 0 to N − 1</text>
+<text x="180" y="312" font-size="11.5" text-anchor="start" fill="#57606A">0</text>
+<text x="391" y="312" font-size="11.5" text-anchor="middle" fill="#57606A">N/2</text>
+<text x="566" y="312" font-size="11.5" text-anchor="middle" fill="#57606A">N − 1</text>
+<text x="492.5" y="328" font-size="11.5" text-anchor="middle" fill="#57606A">bin N − k is the complex conjugate of bin k</text>
+</svg>

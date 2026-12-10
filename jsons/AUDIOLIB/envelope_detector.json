@@ -1,0 +1,195 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "envelope_detector",
+  "master_id": 3300,
+  "display_name": "Envelope Detector",
+  "doc_path": "",
+  "library": "audiolib",
+  "supported_layouts": [
+    "planar"
+  ],
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input0",
+      "supported_dtypes": [
+        "float32",
+        "float64"
+      ],
+      "shape_spec": {
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output0",
+      "shape_spec": {
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 1,
+        "name": "Sampling Rate (Hz)",
+        "parameter_name": "samplingRate",
+        "dtype": "int32",
+        "default": 48000,
+        "constraints": {
+          "min": 1,
+          "max": 192000
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Sampling rate of the input in Hz."
+        }
+      },
+      {
+        "relay_input_index": 2,
+        "name": "Attack Time (s)",
+        "parameter_name": "attackTime",
+        "dtype": "float32",
+        "default": 0.002,
+        "constraints": {
+          "min": 1e-05,
+          "max": 10.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 0
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Attack time constant in seconds. Tracks a rising magnitude."
+        }
+      },
+      {
+        "relay_input_index": 3,
+        "name": "Release Time (s)",
+        "parameter_name": "releaseTime",
+        "dtype": "float32",
+        "default": 0.1,
+        "constraints": {
+          "min": 1e-05,
+          "max": 10.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 1
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Release time constant in seconds. Tracks a falling magnitude."
+        }
+      }
+    ],
+    "config_params": [],
+    "embedded_params": [],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "planar",
+    "input": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "in_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "output": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "scratch": null,
+    "persistent": null
+  },
+  "tvm": {
+    "op_name": "tisp_envelope_detector",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "AUDIOLIB.TISP_envelopeDetector.envelopeDetector.EnvelopeDetector",
+      "args": {
+        "inChannels": "num_channels",
+        "inSamples": "num_samples"
+      }
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::AUDIOLIB::EnvelopeDetector",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "build_params",
+      "tunable_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Dynamics",
+    "shapeWidget": "square",
+    "iconWidget": "sineWave",
+    "tooltip": "Follows the signal magnitude with separate attack (rising) and release (falling) time constants."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_envelopeDetector/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dType)",
+        "num_channels": "inChannels",
+        "num_samples": "inSamples",
+        "num_blocks": "numBlocks",
+        "tolerance": "2 ** -10",
+        "snr_db": 0
+      }
+    },
+    "tolerance": {
+      "lsb": 4,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {},
+      "stateful": true
+    }
+  }
+}

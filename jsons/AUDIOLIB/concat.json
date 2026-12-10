@@ -1,0 +1,159 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "concat",
+  "master_id": 700,
+  "display_name": "Concat",
+  "doc_path": "docs/html/operators/concat.html",
+  "library": "audiolib",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input",
+      "supported_dtypes": [
+        "float32",
+        "float64"
+      ],
+      "shape_spec": {
+        "is_variadic": true,
+        "total_elements": "num_inputs",
+        "interleaved": [
+          "num_samples",
+          "num_channels[i]"
+        ],
+        "planar": [
+          "num_channels[i]",
+          "num_samples"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output",
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "sum(num_channels)"
+        ],
+        "planar": [
+          "sum(num_channels)",
+          "num_samples"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 1,
+        "name": "Input Ports",
+        "parameter_name": "num_inputs",
+        "dtype": "int32",
+        "default": 2,
+        "constraints": {
+          "min": 1,
+          "max": 8
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Number of variadic input ports to concatenate into 1 output."
+        }
+      }
+    ],
+    "config_params": [
+      {
+        "name": "Interleaved Layout",
+        "parameter_name": "is_interleaved",
+        "dtype": "int32",
+        "default": 1,
+        "enum": {
+          "0": "Planar",
+          "1": "Interleaved"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "0 = planar, 1 = interleaved layout"
+        }
+      }
+    ],
+    "embedded_params": [],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "interleaved",
+    "input": "per_stream",
+    "output": {
+      "size_formula": "out_dim0 * out_dim1 * dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "out_dim1 * dtype_size"
+    },
+    "scratch": null,
+    "persistent": null
+  },
+  "tvm": {
+    "op_name": "tisp_concat",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "AUDIOLIB.TISP_concat.concat.Concat"
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::AUDIOLIB::Concat",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Signal Routing",
+    "shapeWidget": "multiplexer",
+    "iconWidget": "",
+    "tooltip": "Fan-in: concatenate N signal inputs into 1 output. TISP class receives array of input pointers."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_concat/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dType)",
+        "num_inputs": "numInputs",
+        "num_channels": "inChannels",
+        "num_samples": "inSamples",
+        "is_interleaved": "isInterleave"
+      }
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {},
+      "stateful": false
+    }
+  }
+}

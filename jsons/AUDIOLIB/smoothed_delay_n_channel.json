@@ -1,0 +1,373 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "smoothed_delay_n_channel",
+  "master_id": 5500,
+  "display_name": "Smoothed Delay N Channel",
+  "doc_path": "",
+  "library": "audiolib",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input0",
+      "supported_dtypes": [
+        "float32",
+        "float64"
+      ],
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ],
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output0",
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ],
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 2,
+        "name": "Delay Mode",
+        "parameter_name": "mode",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "LINEAR",
+          "1": "CIRCULAR"
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Delay line type. 0 = Linear (history shifted every frame, suits short delays); 1 = Circular (power-of-two ring per channel). Same output, different memory and cycles."
+        }
+      },
+      {
+        "relay_input_index": 3,
+        "name": "Delay Unit",
+        "parameter_name": "delayUnit",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "Samples",
+          "1": "Milliseconds"
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Unit of the max delay and every delay: 0 = samples (uint32 pDelay), 1 = ms (float pDelay).",
+          "conditional_disable": [
+            {
+              "when_value": 1,
+              "disable_params": [
+                "maxDelaySamples"
+              ]
+            },
+            {
+              "when_value": 0,
+              "disable_params": [
+                "maxDelayMs",
+                "samplingRate"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay_input_index": 4,
+        "name": "Max Delay (samples)",
+        "parameter_name": "maxDelaySamples",
+        "dtype": "uint32",
+        "default": 128,
+        "constraints": {
+          "min": 0,
+          "max": 48000
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Longest delay any channel can take, in samples (at most 48000); used when Delay Unit is samples. Sizes the delay state."
+        }
+      },
+      {
+        "relay_input_index": 5,
+        "name": "Max Delay (ms)",
+        "parameter_name": "maxDelayMs",
+        "dtype": "float32",
+        "default": 0.0,
+        "constraints": {
+          "min": 0.0,
+          "max": 1000.0
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Longest delay any channel can take, in ms; used when Delay Unit is ms. In samples it must not exceed 48000."
+        }
+      },
+      {
+        "relay_input_index": 6,
+        "name": "Sampling Rate",
+        "parameter_name": "samplingRate",
+        "dtype": "int32",
+        "default": 48000,
+        "constraints": {
+          "min": 1,
+          "max": 192000
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Sampling rate in Hz; converts smoothingTime to samples."
+        }
+      },
+      {
+        "relay_input_index": 7,
+        "name": "Smoothing Time (ms)",
+        "parameter_name": "smoothingTime",
+        "dtype": "float32",
+        "default": 0.0,
+        "constraints": {
+          "min": 0.0,
+          "max": 10000.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 2
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Cross-fade time constant in ms (one-pole). 0 applies a new delay at the next frame."
+        }
+      }
+    ],
+    "config_params": [
+      {
+        "name": "Interleaved Layout",
+        "parameter_name": "is_interleaved",
+        "dtype": "int32",
+        "default": 1,
+        "enum": {
+          "0": "Planar",
+          "1": "Interleaved"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "0 = planar [channels, samples], 1 = interleaved [samples, channels]."
+        }
+      },
+      {
+        "name": "Bypass Mode",
+        "parameter_name": "bypassMode",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "Normal",
+          "1": "Bypass"
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 0
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Bypass mode: 0 applies processing, 1 copies input to output.",
+          "runtime_only": true,
+          "conditional_disable": {
+            "when_value": "1",
+            "disable_params": [
+              "pDelay",
+              "smoothingTime"
+            ]
+          }
+        }
+      }
+    ],
+    "embedded_params": [
+      {
+        "relay_input_index": 1,
+        "name": "Delays",
+        "parameter_name": "pDelay",
+        "dtype": {
+          "mode": "map",
+          "specifier": "delayUnit",
+          "dtype_map": {
+            "0": "uint32",
+            "1": "float32"
+          }
+        },
+        "shape_spec": "[num_channels]",
+        "default": 0,
+        "tunable": {
+          "enabled": true,
+          "param_id": 1
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "table",
+          "tooltip": "Target delay per channel [num_channels] in samples, each at most Max Delay. A change cross-fades from the running delay."
+        }
+      }
+    ],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "interleaved",
+    "input": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "in_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "output": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "scratch": {
+      "description": "Kernel working buffer: the fade weights of one frame, plus a transposed output frame when interleaved.",
+      "ptr_key": "scratch_ptr",
+      "size_formula": "(align_up(dim0, 4 * vec_ele_count) + align_up(dim1, vec_ele_count) * dim0) * dtype_size if is_interleaved else (align_up(dim1, 4 * vec_ele_count) + 0) * dtype_size"
+    },
+    "persistent": {
+      "smoothed_delay_n_channel_{instance}_smoothedDelayNChannel_delay_state": {
+        "description": "Per-channel delay line, one row per channel. Linear: (num_samples + max delay) elements per row. Circular: a power-of-two ring of at least 512 bytes per row.",
+        "size_formula": "(dim1 if is_interleaved else dim0) * (max(soc_circular_alignment, pow2_ceil(((dim0 if is_interleaved else dim1) + (maxDelaySamples if delayUnit == 0 else maxDelayMs * samplingRate // 1000 + 1)) * dtype_size)) // dtype_size) * dtype_size if mode == 1 else (dim1 if is_interleaved else dim0) * ((dim0 if is_interleaved else dim1) + (maxDelaySamples if delayUnit == 0 else maxDelayMs * samplingRate // 1000 + 1)) * dtype_size",
+        "alignment_formula": "max(soc_circular_alignment, pow2_ceil(((dim0 if is_interleaved else dim1) + (maxDelaySamples if delayUnit == 0 else maxDelayMs * samplingRate // 1000 + 1)) * dtype_size)) if mode == 1 else soc_alignment"
+      }
+    }
+  },
+  "tvm": {
+    "op_name": "tisp_smoothed_delay_n_channel",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "AUDIOLIB.TISP_smoothedDelayNChannel.smoothedDelayNChannel.SmoothedDelayNChannel"
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::AUDIOLIB::SmoothedDelayNChannel",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "states",
+      "scratch",
+      "scratch_bytes",
+      "build_params",
+      "tunable_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Delays",
+    "shapeWidget": "square",
+    "iconWidget": "sineWave",
+    "tooltip": "Per-channel delay in whole samples that cross-fades from the old delay to a new one when a delay changes, so a change never jumps. Linear or circular delay lines; maximum 64 channels."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_smoothedDelayNChannel/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dType)",
+        "num_channels": "numChannels",
+        "num_samples": "numSamples",
+        "num_blocks": "numBlocks",
+        "is_interleaved": "interleave",
+        "mode": "mode",
+        "delayUnit": "delayUnit",
+        "maxDelaySamples": "maxDelay if delayUnit == 0 else 0",
+        "maxDelayMs": "maxDelay if delayUnit == 1 else 0.0",
+        "samplingRate": "samplingRate",
+        "smoothingTime": "smoothingTime",
+        "bypassMode": "bypassMode",
+        "pDelay": "delay"
+      }
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {
+        "maxDelaySamples": {
+          "generator": "range",
+          "min": 0,
+          "max": "48000 if delayUnit == 0 else 0"
+        },
+        "maxDelayMs": {
+          "generator": "range",
+          "min": 0.0,
+          "max": "10.0 if delayUnit == 1 else 0.0"
+        },
+        "pDelay": {
+          "generator": "range",
+          "min": 0,
+          "max": "maxDelaySamples if delayUnit == 0 else maxDelayMs"
+        }
+      },
+      "stateful": true,
+      "max_channels": 64
+    }
+  }
+}

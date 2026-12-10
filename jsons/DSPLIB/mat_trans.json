@@ -1,0 +1,120 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "mat_trans",
+  "master_id": 500,
+  "display_name": "Matrix Transpose",
+  "doc_path": "docs/html/operators/mat_trans.html",
+  "library": "dsplib",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input",
+      "supported_dtypes": [
+        "float32",
+        "float64"
+      ],
+      "shape_spec": {
+        "dims": [
+          "rows",
+          "cols"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output",
+      "shape_spec": {
+        "dims": [
+          "cols",
+          "rows"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [],
+    "config_params": [],
+    "embedded_params": [],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "interleaved",
+    "input": {
+      "size_formula": "align_up(dim0, vec_ele_count) * dim1 * dtype_size",
+      "pitch_key": "in_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "output": {
+      "size_formula": "align_up(out_dim0, vec_ele_count) * out_dim1 * dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "out_dim1 * out_dtype_size"
+    },
+    "scratch": null,
+    "persistent": null
+  },
+  "tvm": {
+    "op_name": "tisp_mat_trans",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "DSPLIB.TISP_matTrans.matTrans.MatTrans"
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::DSPLIB::MatTrans",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Matrix Operations",
+    "shapeWidget": "square",
+    "iconWidget": "",
+    "tooltip": "2D matrix transpose. Output shape is [cols, rows] (input transposed). Supports float32, float64."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/DSPLIB/TISP_matTrans/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dType)",
+        "rows": "dimY",
+        "cols": "dimX"
+      }
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "shape_converter",
+      "ranges": {},
+      "stateful": false
+    }
+  }
+}

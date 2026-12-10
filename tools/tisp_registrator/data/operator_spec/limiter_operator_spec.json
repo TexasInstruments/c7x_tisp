@@ -1,0 +1,131 @@
+{
+  "name": "limiter",
+  "id": 1400,
+  "library": "audiolib",
+  "description": "Multi-channel dynamic range limiter with soft knee support. Applies per-sample gain limiting with attack/release smoothing. float32 only. Interleaved layout only.",
+  "doc_path": "docs/html/operators/limiter.html",
+  "supported_layouts": [
+    "interleaved"
+  ],
+  "default_layout": "interleaved",
+  "display_name": "Limiter",
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "gui": {
+    "group": "Dynamics",
+    "icon_widget": ""
+  },
+  "inputs": [
+    {
+      "name": "input",
+      "channels": "num_channels",
+      "block_size": "num_samples",
+      "dtypes": [
+        "float32"
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output",
+      "same_as_input": true
+    }
+  ],
+  "states": [
+    {
+      "name": "gains",
+      "size": "num_channels * dtype_size",
+      "description": "Per-channel smoothed gain state (_pG). Written by exec() with the last smoothed gain value from the processed block (1 float per channel)."
+    }
+  ],
+  "scratch": "align_up(num_channels, vec_ele_count) * num_samples * dtype_size",
+  "scratch_description": "Scratch buffer for intermediate dB-domain signals. Same shape as input/output.",
+  "build_time_params": [],
+  "bypass": true,
+  "runtime_params": [
+    {
+      "name": "pThresholdDb",
+      "type": "T",
+      "display_name": "Threshold (dB)",
+      "array": true,
+      "size": "num_channels",
+      "value": -6.0,
+      "gui_widget": "table",
+      "tooltip": "Limiter threshold in dB, one value per channel [num_channels]. Must be <= 0.0 per channel.",
+      "min": -20.0,
+      "max": 0.0
+    },
+    {
+      "name": "pKneeWidthDb",
+      "type": "T",
+      "display_name": "Knee Width (dB)",
+      "array": true,
+      "size": "num_channels",
+      "value": 6.0,
+      "gui_widget": "table",
+      "tooltip": "Soft knee width in dB, one value per channel [num_channels]. 0.0 = hard knee. Must be >= 0.0 per channel.",
+      "min": 0.0,
+      "max": 15.0
+    },
+    {
+      "name": "pAttackCoeffs",
+      "type": "T",
+      "display_name": "Attack Coeff",
+      "array": true,
+      "size": "num_channels",
+      "value": 0.9,
+      "gui_widget": "table",
+      "tooltip": "One-pole attack smoothing coefficient, one value per channel [num_channels]. Range [0.0, 1.0]. 0.0 = no smoothing (instant attack), 1.0 = no change (freeze).",
+      "min": 0.1,
+      "max": 0.9
+    },
+    {
+      "name": "pReleaseCoeffs",
+      "type": "T",
+      "display_name": "Release Coeff",
+      "array": true,
+      "size": "num_channels",
+      "value": 0.9,
+      "gui_widget": "table",
+      "tooltip": "One-pole release smoothing coefficient, one value per channel [num_channels]. Range [0.0, 1.0]. 0.0 = no smoothing (instant release), 1.0 = no change (freeze).",
+      "min": 0.1,
+      "max": 0.9
+    }
+  ],
+  "pyeval": {
+    "model": "AUDIOLIB.TISP_limiter.limiter.Limiter"
+  },
+  "sdk_cases": {
+    "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_limiter/test_cases_list.csv",
+    "config": {
+      "case_id": "testId",
+      "dtype": "sdk_dtype(dataType)",
+      "num_channels": "numChannels",
+      "num_samples": "blockSize"
+    }
+  },
+  "code": {
+    "includes": "#include \"TISP_AUDIOLIB_common.hpp\"\n#include \"common/AUDIOLIB_bufParams.h\"\n#include <TISP_limiter.hpp>\n#include <cstdint>\n#include <cstdio>\n#include <cstring>\n#include <limits>\n",
+    "global_definition": "",
+    "construction_code": "AUDIOLIB_bufParams2D_t bufParamsIn  = TISP_toAudiolibBufParams2D<T>(_in);\n      AUDIOLIB_bufParams2D_t bufParamsOut = TISP_toAudiolibBufParams2D<T>(_out);\n      AUDIOLIB_bufParams2D_t bufParamsScratch;\n      AUDIOLIB_bufParams1D_t bufParamsGain;\n\n      bufParamsScratch.data_type = static_cast<uint32_t>(AUDIOLIB_element_dType<T>::value);\n      bufParamsScratch.dim_x     = static_cast<uint32_t>(_numChannels);\n      bufParamsScratch.dim_y     = static_cast<uint32_t>(_blockSize);\n      bufParamsScratch.stride_y  = static_cast<int32_t>(_numChannels * sizeof(T));\n\n      bufParamsGain.data_type = static_cast<uint32_t>(AUDIOLIB_element_dType<T>::value);\n      bufParamsGain.dim_x     = static_cast<uint32_t>(_numChannels);\n\n      /******************************************************************************/\n      /* Initialize the internal stages and set their SE/SA params                  */\n      /******************************************************************************/\n\n      AUDIOLIB_dB20_InitArgs kerInitArgs_dB20;\n      kerInitArgs_dB20.funcStyle = AUDIOLIB_FUNCTION_OPTIMIZED;\n\n      AUDIOLIB_undB20_InitArgs kerInitArgs_undB20;\n      kerInitArgs_undB20.funcStyle = AUDIOLIB_FUNCTION_OPTIMIZED;\n\n      const uint32_t handleSize_abs          = sizeof(__SE_TEMPLATE_v1) + sizeof(__SA_TEMPLATE_v1);\n      const uint32_t handleSize_mul          = handleSize_abs + sizeof(__SE_TEMPLATE_v1);\n      const uint32_t handleSize_gainComputer = 2 * sizeof(__SE_TEMPLATE_v1) + 2 * sizeof(__SA_TEMPLATE_v1);\n\n      _handle_abs          = make_unique_handle<char>(handleSize_abs);\n      _handle_dB20         = make_unique_handle<char>(AUDIOLIB_dB20_getHandleSize(&kerInitArgs_dB20));\n      _handle_gainComputer = make_unique_handle<char>(handleSize_gainComputer);\n      _handle_undB20       = make_unique_handle<char>(AUDIOLIB_undB20_getHandleSize(&kerInitArgs_undB20));\n      _handle_mul          = make_unique_handle<char>(handleSize_mul);\n\n      if (!_handle_abs || !_handle_dB20 || !_handle_gainComputer || !_handle_undB20 || !_handle_mul) {\n         errorCtx.setMemoryError(\"Limiter constructor\", \"failed to allocate limiter handles\");\n      }\n      else if (errorCtx.remapXLIBError(TISP_limiter_abs_init(_handle_abs.get(), &bufParamsIn, &bufParamsOut),\n                                       \"TISP_limiter_abs_init\") &&\n               errorCtx.remapXLIBError(\n                   AUDIOLIB_dB20_init(_handle_dB20.get(), &bufParamsOut, &bufParamsScratch, &kerInitArgs_dB20),\n                   \"AUDIOLIB_dB20_init\") &&\n               errorCtx.remapXLIBError(TISP_limiter_gainComputer_init(_handle_gainComputer.get(), &bufParamsScratch,\n                                                                      &bufParamsGain, &bufParamsOut),\n                                       \"TISP_limiter_gainComputer_init\") &&\n               errorCtx.remapXLIBError(\n                   AUDIOLIB_undB20_init(_handle_undB20.get(), &bufParamsOut, &bufParamsScratch, &kerInitArgs_undB20),\n                   \"AUDIOLIB_undB20_init\") &&\n               errorCtx.remapXLIBError(\n                   TISP_limiter_mul_init(_handle_mul.get(), &bufParamsIn, &bufParamsScratch, &bufParamsOut),\n                   \"TISP_limiter_mul_init\")) {\n         cleanInternalBuffers();\n      }\n      else {\n         /* Nothing to do here */\n      }",
+    "execute_code": "T *pX = static_cast<T *>(_in.pBuf);\n      T *pY = static_cast<T *>(_out.pBuf);\n\n      TISP_limiter_abs_exec(_handle_abs.get(), pX, pY);\n      AUDIOLIB_dB20_exec(_handle_dB20.get(), pY, _scratch);\n\n      TISP_limiter_gainComputer_exec(_handle_gainComputer.get(), _scratch, pY);\n      AUDIOLIB_undB20_exec(_handle_undB20.get(), pY, _scratch);\n\n      TISP_limiter_mul_exec(_handle_mul.get(), pX, _scratch, pY);",
+    "apply_params_code": "",
+    "uses": [
+      "audiolib"
+    ]
+  },
+  "tolerance": {
+    "lsb": 0,
+    "scale_param": null
+  },
+  "signal_chain": {
+    "category": "standard",
+    "ranges": {}
+  }
+}

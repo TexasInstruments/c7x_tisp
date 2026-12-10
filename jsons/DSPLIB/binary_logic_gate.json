@@ -1,0 +1,214 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "binary_logic_gate",
+  "master_id": 4400,
+  "display_name": "Binary Logic Gate",
+  "doc_path": "",
+  "library": "dsplib",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input0",
+      "supported_dtypes": [
+        "uint8",
+        "uint16",
+        "uint32",
+        "uint64"
+      ],
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ],
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "gui": {
+        "label": "In 1"
+      },
+      "description": "First operand, same shape and type as input1; unsigned integer elements."
+    },
+    {
+      "index": 1,
+      "name": "input1",
+      "supported_dtypes": [
+        "uint8",
+        "uint16",
+        "uint32",
+        "uint64"
+      ],
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ],
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "gui": {
+        "label": "In 2"
+      },
+      "description": "Second operand, same shape and type as input0."
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output0",
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ],
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      },
+      "description": "Element-wise bitwise AND / OR / XOR of the two inputs, same type and shape."
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 2,
+        "name": "Operation",
+        "parameter_name": "opType",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "AND",
+          "1": "OR",
+          "2": "XOR"
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 0
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Bitwise operator applied to every element pair (0 = AND, 1 = OR, 2 = XOR)."
+        }
+      }
+    ],
+    "config_params": [
+      {
+        "name": "Interleaved Layout",
+        "parameter_name": "is_interleaved",
+        "dtype": "int32",
+        "default": 1,
+        "enum": {
+          "0": "Planar",
+          "1": "Interleaved"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "0 = planar [channels, samples], 1 = interleaved [samples, channels]; both inputs and the output share the layout."
+        }
+      }
+    ],
+    "embedded_params": [],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "interleaved",
+    "input": [
+      {
+        "size_formula": "dim0 * dim1 * dtype_size",
+        "pitch_key": "in_pitch_bytes",
+        "pitch_formula": "dim1 * dtype_size"
+      },
+      {
+        "size_formula": "dim0 * dim1 * dtype_size",
+        "pitch_key": "in1_pitch_bytes",
+        "pitch_formula": "dim1 * dtype_size"
+      }
+    ],
+    "output": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "scratch": null,
+    "persistent": null
+  },
+  "tvm": {
+    "op_name": "tisp_binary_logic_gate",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "DSPLIB.TISP_binaryLogicGate.binaryLogicGate.BinaryLogicGate",
+      "args": {
+        "dType": "cpp_type(in_dtype)",
+        "opType": "opType"
+      }
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::DSPLIB::BinaryLogicGate",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "tunable_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Logic",
+    "shapeWidget": "square",
+    "iconWidget": "sineWave",
+    "tooltip": "Applies a bitwise operator (AND, OR or XOR, selected by opType) to every pair of elements of two same-shape unsigned integer inputs (uint8, uint16, uint32 or uint64) and writes the result. The operator is tunable at runtime."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/DSPLIB/TISP_binaryLogicGate/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dType)",
+        "num_channels": "inChannels",
+        "num_samples": "inSamples",
+        "num_blocks": "numBlocks",
+        "is_interleaved": "isInterleave",
+        "opType": "enum_value('opType', opType)"
+      }
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "logic_mask",
+      "ranges": {},
+      "stateful": false
+    }
+  }
+}

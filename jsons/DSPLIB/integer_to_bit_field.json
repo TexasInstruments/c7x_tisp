@@ -1,0 +1,184 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "integer_to_bit_field",
+  "master_id": 2200,
+  "display_name": "Integert To Bit Field",
+  "doc_path": "",
+  "library": "dsplib",
+  "supported_layouts": [
+    "planar"
+  ],
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input0",
+      "supported_dtypes": [
+        "int16",
+        "int32",
+        "int8",
+        "uint8",
+        "uint16",
+        "uint32",
+        "int64",
+        "uint64"
+      ],
+      "shape_spec": {
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output0",
+      "shape_spec": {
+        "planar": [
+          "num_channels",
+          "num_samples * numBits"
+        ]
+      },
+      "dtype": {
+        "mode": "map",
+        "specifier": "input_dtype",
+        "dtype_map": {
+          "uint8": "uint8",
+          "uint16": "uint8",
+          "uint32": "uint8",
+          "uint64": "uint8",
+          "int8": "int8",
+          "int16": "int8",
+          "int32": "int8",
+          "int64": "int8"
+        }
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 1,
+        "name": "Number of Bits",
+        "parameter_name": "numBits",
+        "dtype": "uint32",
+        "default": 1,
+        "constraints": {
+          "min": 1,
+          "max": 64
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Number of Bits"
+        },
+        "ctor_field": {
+          "struct": "build"
+        }
+      },
+      {
+        "relay_input_index": 2,
+        "name": "Bit Order",
+        "parameter_name": "bitOrder",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "MSB",
+          "1": "LSB"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Order of bits"
+        },
+        "ctor_field": {
+          "struct": "build"
+        }
+      }
+    ],
+    "config_params": [],
+    "embedded_params": [],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "planar",
+    "input": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "in_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "output": {
+      "size_formula": "dim0 * dim1 * numBits * out_dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "out_dim1 * out_dtype_size"
+    },
+    "scratch": null,
+    "persistent": null
+  },
+  "tvm": {
+    "op_name": "tisp_integer_to_bit_field",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "DSPLIB.TISP_integerToBitField.integerToBitField.IntegerToBitField",
+      "args": {
+        "dType": "cpp_type(in_dtype)"
+      }
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::DSPLIB::IntegerToBitField",
+    "template_from": "signal_inputs[0].dtype + signal_outputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "build_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Logic",
+    "shapeWidget": "square",
+    "iconWidget": "sineWave",
+    "tooltip": "Expands each integer into its numBits least-significant bits, MSB-first or LSB-first. Output is 0/1 per element."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/DSPLIB/TISP_integerToBitField/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dType)",
+        "num_channels": "inChannels",
+        "num_samples": "inSamples",
+        "numBits": "numBits",
+        "bitOrder": "bitOrder"
+      }
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "logic_mask",
+      "ranges": {
+        "numBits": {"generator": "range", "min": 1, "max": "dtype_bits"}
+      },
+      "stateful": false
+    }
+  }
+}

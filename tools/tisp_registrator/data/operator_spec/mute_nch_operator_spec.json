@@ -1,0 +1,125 @@
+{
+  "name": "mute_nch",
+  "id": 600,
+  "library": "audiolib",
+  "description": "Per-channel mute/unmute with optional fade (linear, smooth, or hard). float32 only.",
+  "doc_path": "docs/html/operators/mute_nch.html",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "default_layout": "interleaved",
+  "display_name": "N-Channel Mute",
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "gui": {
+    "group": "Dynamics",
+    "icon_widget": ""
+  },
+  "inputs": [
+    {
+      "name": "input",
+      "channels": "num_channels",
+      "block_size": "num_samples",
+      "dtypes": [
+        "float32"
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output",
+      "same_as_input": true
+    }
+  ],
+  "states": [],
+  "scratch": null,
+  "build_time_params": [
+    {
+      "name": "samplingRate",
+      "type": "int32_t",
+      "display_name": "Sampling Rate",
+      "value": 48000,
+      "gui_widget": "textbox",
+      "tooltip": "Sampling rate in Hz. Used to convert fade_time (ms) into samples.",
+      "min": 8000,
+      "max": 192000
+    }
+  ],
+  "bypass": true,
+  "runtime_params": [
+    {
+      "name": "fadeTime",
+      "type": "float",
+      "display_name": "Fade Time (ms)",
+      "value": 10.0,
+      "gui_widget": "textbox",
+      "tooltip": "Fade duration in milliseconds. 0 = instant (hard mute/unmute). Applied on every _set call; fixed at construction.",
+      "min": 0.0,
+      "max": 1000.0
+    },
+    {
+      "name": "fadeType",
+      "type": "uint32_t",
+      "display_name": "Fade Type",
+      "value": 0,
+      "gui_widget": "dropdown",
+      "tooltip": "Fade curve shape. 0 = LINEAR (constant-rate ramp), 1 = SMOOTH (first-order exponential), 2 = HARD (instantaneous, ignores fade_time), 3 = SYMMETRIC (linear in dB).",
+      "choices": {
+        "0": "LINEAR",
+        "1": "SMOOTH",
+        "2": "HARD",
+        "3": "SYMMETRIC"
+      }
+    },
+    {
+      "name": "pIsMute",
+      "type": "uint32_t",
+      "display_name": "Mute Flags",
+      "array": true,
+      "size": "num_channels",
+      "value": 0,
+      "gui_widget": "checkbox",
+      "tooltip": "Per-channel mute flag [num_channels] (uint32). 1 = mute (fade-out), 0 = unmute (fade-in). Each element must be 0 or 1."
+    }
+  ],
+  "pyeval": {
+    "model": "AUDIOLIB.TISP_muteNCh.muteNCh.MuteNCh"
+  },
+  "sdk_cases": {
+    "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_muteNCh/test_cases_list.csv",
+    "config": {
+      "case_id": "ID",
+      "dtype": "sdk_dtype(dType)",
+      "num_channels": "numChannels",
+      "num_samples": "numSamples",
+      "is_interleaved": "isInterleaved",
+      "fadeType": "enum_value('fadeType', fadeType)",
+      "pIsMute": "isMuted if isinstance(isMuted, list) else [isMuted] * numChannels"
+    }
+  },
+  "code": {
+    "includes": "#include \"TISP_AUDIOLIB_common.hpp\"\n#include \"TISP_virtualOp.hpp\"\n#include \"common/AUDIOLIB_bufParams.h\"\n#include <AUDIOLIB/TISP_AUDIOLIB_types.hpp>\n#include <TISP_muteNCh.hpp>\n#include <cstring>\n#include <string>\n",
+    "global_definition": "",
+    "construction_code": "/***********************************************************************/\n      /* Initialize data structures required by AUDIOLIB_Mutench from AUDIOLIB */\n      /***********************************************************************/\n\n      AUDIOLIB_muteNCh_InitArgs kerInitArgs;\n      kerInitArgs.funcStyle     = AUDIOLIB_FUNCTION_OPTIMIZED;\n      kerInitArgs.samplingRate  = _samplingRate;\n      kerInitArgs.isInterleaved = _in.isInterleave;\n      kerInitArgs.numChannels   = static_cast<uint32_t>(_inChannels);\n\n      _setArgsBuf = make_unique_handle<char>(sizeof(AUDIOLIB_muteNCh_SetArgs));\n\n      if (!_setArgsBuf) {\n         errorCtx.setMemoryError(\"Mutench constructor\", \"failed to allocate _setArgsBuf\");\n      }\n      else {\n         AUDIOLIB_muteNCh_SetArgs *pSetArgs = reinterpret_cast<AUDIOLIB_muteNCh_SetArgs *>(_setArgsBuf.get());\n         pSetArgs->isMute                   = pDefaultTunableParams->pIsMute;\n         pSetArgs->fadeTime                 = pDefaultTunableParams->fadeTime;\n         pSetArgs->fadeType                 = pDefaultTunableParams->fadeType;\n\n         _handle = make_unique_handle<char>(AUDIOLIB_muteNCh_getHandleSize(&kerInitArgs));\n\n         if (!_handle) {\n            errorCtx.setMemoryError(\"Mutench constructor\", \"failed to allocate muteNCh handle\");\n         }\n         else {\n            AUDIOLIB_bufParams2D_t bufParamsIn  = TISP_toAudiolibBufParams2D<T>(_in);\n            AUDIOLIB_bufParams2D_t bufParamsOut = TISP_toAudiolibBufParams2D<T>(_out);\n\n            /******************************************************************************/\n            /* Validate parameters before init                                            */\n            /******************************************************************************/\n\n            AUDIOLIB_STATUS status =\n                AUDIOLIB_muteNCh_init_checkParams(_handle.get(), &bufParamsIn, &bufParamsOut, &kerInitArgs);\n\n            /******************************************************************************/\n            /* Call init function from AUDIOLIB to for muteNCh to set SE/SA params             */\n            /******************************************************************************/\n\n            if (errorCtx.remapXLIBError(status, \"AUDIOLIB_muteNCh_init_checkParams\")) {\n               status = AUDIOLIB_muteNCh_init(_handle.get(), &bufParamsIn, &bufParamsOut, &kerInitArgs);\n               if (errorCtx.remapXLIBError(status, \"AUDIOLIB_muteNCh_init\")) {\n                  status = AUDIOLIB_muteNCh_set(_handle.get(), pSetArgs);\n                  errorCtx.remapXLIBError(status, \"AUDIOLIB_muteNCh_set\");\n               }\n            }\n         }\n      }",
+    "execute_code": "AUDIOLIB_muteNCh_exec(_handle.get(), _in.pBuf, _out.pBuf);",
+    "apply_params_code": "",
+    "uses": [
+      "audiolib"
+    ]
+  },
+  "tolerance": {
+    "lsb": 0,
+    "scale_param": null
+  },
+  "signal_chain": {
+    "category": "standard",
+    "ranges": {}
+  }
+}

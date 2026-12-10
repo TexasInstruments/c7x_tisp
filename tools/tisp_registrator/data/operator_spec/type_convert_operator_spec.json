@@ -1,0 +1,153 @@
+{
+  "name": "type_convert",
+  "id": 100,
+  "library": "audiolib",
+  "description": "Integer-float type conversion. float32\u2194int32 (Q23 or Q31 mode).",
+  "doc_path": "docs/html/operators/type_convert.html",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "default_layout": "planar",
+  "display_name": "Type Convert",
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "gui": {
+    "group": "Utilities",
+    "icon_widget": ""
+  },
+  "inputs": [
+    {
+      "name": "input",
+      "channels": "cols",
+      "block_size": "rows",
+      "dtypes": [
+        "int16",
+        "int32",
+        "float32",
+        "float64"
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output",
+      "dtype_relation": "parameter",
+      "dtype_parameter": "output_dtype",
+      "dtype_choices": {
+        "float64": "double",
+        "float32": "float32",
+        "int32": "int32",
+        "int16": "int16"
+      },
+      "dtype_default": "float32",
+      "dtype_description": "Target output data type for type conversion.",
+      "dtype_display_name": "Output Data Type",
+      "unspecified_dtype": {
+        "int32": "float32",
+        "float32": "int32"
+      },
+      "same_as_input": true,
+      "size_formula": "dim0 * dim1 * out_dtype_size",
+      "pitch_formula": "dim1 * out_dtype_size",
+      "dtype_allowed": {
+        "int16": [
+          "float32",
+          "float64"
+        ],
+        "int32": [
+          "float32",
+          "float64"
+        ],
+        "float32": [
+          "int16",
+          "int32"
+        ],
+        "float64": [
+          "int16",
+          "int32"
+        ]
+      }
+    }
+  ],
+  "states": [],
+  "scratch": null,
+  "build_time_params": [
+    {
+      "name": "testQ31",
+      "type": "uint8_t",
+      "display_name": "Q31 Mode",
+      "value": 1,
+      "gui_widget": "dropdown",
+      "tooltip": "Q31 test mode flag. 1 = use Q31 (default), 0 = Q23 mode.",
+      "choices": {
+        "0": "Q23 mode",
+        "1": "Q31 mode"
+      }
+    }
+  ],
+  "bypass": false,
+  "runtime_params": [],
+  "pyeval": {
+    "model": "AUDIOLIB.TISP_typeConversion.typeConversion.TypeConversion"
+  },
+  "sdk_cases": {
+    "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_typeConversion/test_cases_list.csv",
+    "config": {
+      "case_id": "ID",
+      "dtype": "sdk_dtype(inDType)",
+      "output_dtype": "sdk_dtype(outDType)",
+      "testQ31": "TEST_Q31",
+      "rows": "inChannels",
+      "cols": "inSamples",
+      "tolerance": "32 if 'int' in dtype + output_dtype else None"
+    }
+  },
+  "code": {
+    "includes": "#include \"TISP_AUDIOLIB_common.hpp\"\n#include \"TISP_virtualOp.hpp\"\n#include \"common/AUDIOLIB_bufParams.h\"\n#include <AUDIOLIB/TISP_AUDIOLIB_types.hpp>\n#include <TISP_typeConversion.hpp>\n#include <cstring>\n",
+    "global_definition": "",
+    "construction_code": "/***********************************************************************/\n      /* Initialize data structures required by AUDIOLIB_Typeconversion from AUDIOLIB */\n      /***********************************************************************/\n\n      AUDIOLIB_typeConversion_InitArgs kerInitArgs;\n      kerInitArgs.funcStyle = AUDIOLIB_FUNCTION_OPTIMIZED;\n      kerInitArgs.testQ31   = pConfig->testQ31;\n\n      _handle = make_unique_handle<char>(AUDIOLIB_typeConversion_getHandleSize(&kerInitArgs));\n\n      if (!_handle) {\n         errorCtx.setMemoryError(\"TypeConversion constructor\", \"failed to allocate typeConversion handle\");\n      }\n      else {\n         AUDIOLIB_bufParams2D_t bufParamsIn  = TISP_toAudiolibBufParams2D<T>(_in);\n         AUDIOLIB_bufParams2D_t bufParamsOut = TISP_toAudiolibBufParams2D<Tout>(_out);\n\n         /******************************************************************************/\n         /* Validate parameters before init                                            */\n         /******************************************************************************/\n\n         AUDIOLIB_STATUS status =\n             AUDIOLIB_typeConversion_init_checkParams(_handle.get(), &bufParamsIn, &bufParamsOut, &kerInitArgs);\n\n         /******************************************************************************/\n         /* Call init function from AUDIOLIB to for typeConversion to set SE/SA params */\n         /******************************************************************************/\n\n         if (errorCtx.remapXLIBError(status, \"AUDIOLIB_typeConversion_init_checkParams\")) {\n            status = AUDIOLIB_typeConversion_init(_handle.get(), &bufParamsIn, &bufParamsOut, &kerInitArgs);\n            errorCtx.remapXLIBError(status, \"AUDIOLIB_typeConversion_init\");\n         }\n      }",
+    "execute_code": "AUDIOLIB_typeConversion_exec(_handle.get(), _in.pBuf, _out.pBuf);",
+    "apply_params_code": "",
+    "uses": [
+      "audiolib"
+    ]
+  },
+  "tolerance": {
+    "lsb": 0,
+    "scale_param": null
+  },
+  "signal_chain": {
+    "category": "dtype_converter",
+    "ranges": {
+      "testQ31": {
+        "generator": "fixed",
+        "value": 1
+      }
+    },
+    "conversions": {
+      "int16": [
+        "float32",
+        "float64"
+      ],
+      "int32": [
+        "float32",
+        "float64"
+      ],
+      "float32": [
+        "int16",
+        "int32"
+      ],
+      "float64": [
+        "int16",
+        "int32"
+      ]
+    }
+  }
+}

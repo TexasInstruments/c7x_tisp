@@ -1,0 +1,265 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "table_source_row_col_selector",
+  "master_id": 4100,
+  "display_name": "Table Row/Column Selector",
+  "doc_path": "docs/html/operators/table_source_row_col_selector.html",
+  "library": "dsplib",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "indices",
+      "description": "int32 table indices: num_channels rows of num_indices values, rows packed (all elements are taken in memory order). Out-of-range indices are clamped to the table.",
+      "supported_dtypes": [
+        "int32"
+      ],
+      "shape_spec": {
+        "interleaved": [
+          "num_indices",
+          "num_channels"
+        ],
+        "planar": [
+          "num_channels",
+          "num_indices"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output",
+      "description": "Selected table rows (planar) or columns (interleaved), one per index.",
+      "shape_spec": {
+        "interleaved": [
+          "numCols if isColSelect == 0 else numRows",
+          "num_channels * num_indices"
+        ],
+        "planar": [
+          "num_channels * num_indices",
+          "numCols if isColSelect == 0 else numRows"
+        ]
+      },
+      "dtype": {
+        "mode": "parameter",
+        "specifier": "output_dtype",
+        "allowed_dtypes": {
+          "int32": ["int32", "int64", "uint32", "uint64", "float32", "float64"]
+        }
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 2,
+        "name": "Number of Table Rows",
+        "parameter_name": "numRows",
+        "dtype": "uint32",
+        "default": 4,
+        "constraints": {
+          "min": 1,
+          "max": 65535
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Number of rows of the table (numRows, at least 1)."
+        }
+      },
+      {
+        "relay_input_index": 3,
+        "name": "Number of Table Columns",
+        "parameter_name": "numCols",
+        "dtype": "uint32",
+        "default": 4,
+        "constraints": {
+          "min": 1,
+          "max": 65535
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Number of columns of the table (numCols, at least 1)."
+        }
+      },
+      {
+        "relay_input_index": 4,
+        "name": "Select Mode",
+        "parameter_name": "isColSelect",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "Row select",
+          "1": "Column select"
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "0: an index selects a table row (selLen = numCols); 1: an index selects a table column (selLen = numRows)."
+        }
+      }
+    ],
+    "config_params": [
+      {
+        "name": "Interleaved Layout",
+        "parameter_name": "is_interleaved",
+        "dtype": "int32",
+        "default": 1,
+        "enum": {
+          "0": "Planar",
+          "1": "Interleaved"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "0 = planar: one output row per index, output [num_channels * num_indices, selLen]; 1 = interleaved: one output column per index, output [selLen, num_channels * num_indices] (the node's isInterleave flag; it needs the transpose scratch)."
+        }
+      },
+      {
+        "name": "Table / Output Data Type",
+        "parameter_name": "output_dtype",
+        "dtype": "string",
+        "default": "float32",
+        "enum": {
+          "int32": "int32",
+          "int64": "int64",
+          "uint32": "uint32",
+          "uint64": "uint64",
+          "float32": "float32",
+          "float64": "float64"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Element type of the table and of the output (the node's template type T): int32, int64, uint32, uint64, float32 or float64."
+        }
+      }
+    ],
+    "embedded_params": [
+      {
+        "relay_input_index": 1,
+        "name": "Table",
+        "parameter_name": "pTable",
+        "dtype": "signal_outputs[0].dtype",
+        "shape_spec": "[numRows, numCols]",
+        "default": 0.0,
+        "tunable": {
+          "enabled": true,
+          "param_id": 0
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "file_picker",
+          "file_type": "csv",
+          "placeholder": "Upload the table as a .csv file",
+          "tooltip": "Packed row-major table of numRows x numCols float32 entries; element (row, col) is pTable[row * numCols + col]. Set at node construction (TableSourceRowColSelectorTunableParams::pTable); the node has no setParams, so it is not runtime tunable. Default is an all-zero table."
+        }
+      }
+    ],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "interleaved",
+    "input": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "in_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "output": {
+      "size_formula": "out_dim0 * out_dim1 * out_dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "out_dim1 * out_dtype_size"
+    },
+    "scratch": {
+      "description": "Transpose scratch of the interleaved output: roundup(numIndices, lanes) x roundup(selLen, lanes) elements, lanes = 64 / sizeof(T) (TISP_SE_SA_ALIGN_BYTES). Not used by the planar output.",
+      "ptr_key": "scratch_ptr",
+      "size_formula": "align_up(dim1 * dim0, 64 // out_dtype_size) * align_up(numCols if isColSelect == 0 else numRows, 64 // out_dtype_size) * out_dtype_size if is_interleaved else 0"
+    },
+    "persistent": null
+  },
+  "tvm": {
+    "op_name": "tisp_table_source_row_col_selector",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "DSPLIB.TISP_tableSourceRowColSelector.tableSourceRowColSelector.TableSourceRowColSelector",
+      "args": {
+        "num_rows": "numRows",
+        "num_cols": "numCols",
+        "is_col_select": "isColSelect",
+        "is_output_interleave": "int(is_interleaved)",
+        "num_blocks": "1",
+        "dtype": "cpp_type(out_dtype)"
+      }
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::DSPLIB::TableSourceRowColSelector",
+    "template_from": "signal_outputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "scratch",
+      "scratch_bytes",
+      "build_params",
+      "tunable_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Sources",
+    "shapeWidget": "square",
+    "iconWidget": "",
+    "tooltip": "Table row/column selector. For every int32 index in the input, copies the selected row or column of a numRows x numCols table to the output (the index is clamped to the table). Row select emits one row of numCols values per index, column select one column of numRows values per index. Planar layout writes one output row per index ([num_indices, sel_len]); interleaved layout writes one output column per index ([sel_len, num_indices])."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/DSPLIB/TISP_tableSourceRowColSelector/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "dtype": "'int32'",
+        "num_channels": "1",
+        "num_indices": "numIndices",
+        "num_blocks": "numBlocks",
+        "is_interleaved": "isOutputInterleave",
+        "numRows": "numRows",
+        "numCols": "numCols",
+        "isColSelect": "isColSelect",
+        "pTable": "rng.uniform(-10, 10, (numRows, numCols))",
+        "input": "rng.integers(-3, (numCols if isColSelect == 1 else numRows) + 3, size=numBlocks * numIndices)"
+      }
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {},
+      "stateful": false
+    }
+  }
+}

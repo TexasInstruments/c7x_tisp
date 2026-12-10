@@ -1,0 +1,68 @@
+{
+  "name": "bitwiseANDConst",
+  "id": 5200,
+  "library": "dsplib",
+  "description": "ANDs every element of an unsigned integer signal with one constant mask. The mask is tunable at runtime.",
+  "doc_path": "docs/html/operators/bitwiseANDConst.html",
+  "supported_layouts": ["interleaved", "planar"],
+  "default_layout": "planar",
+  "display_name": "Bitwise AND Const",
+  "supported_devices": ["AM62D", "AM275"],
+  "supported_socs": ["AM62D", "AM275"],
+  "gui": {"group": "Logic", "icon_widget": ""},
+  "inputs": [
+    {
+      "name": "input0",
+      "channels": "num_channels",
+      "block_size": "num_samples",
+      "dtypes": ["uint8", "uint16", "uint32", "uint64"]
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output0",
+      "same_as_input": true
+    }
+  ],
+  "states": [],
+  "scratch": null,
+  "build_time_params": [],
+  "bypass": false,
+  "runtime_params": [
+    {
+      "name": "constant",
+      "type": "uint64_t",
+      "display_name": "Mask",
+      "value": 255,
+      "gui_widget": "textbox",
+      "tooltip": "Mask ANDed with every element, in the signal's unsigned type (e.g. 0x0F for uint8).",
+      "min": 0,
+      "max": 18446744073709551615,
+      "dtype_map_spec": {
+        "mode": "map",
+        "specifier": "input_dtype",
+        "dtype_map": {"uint8": "uint8", "uint16": "uint16", "uint32": "uint32", "uint64": "uint64"}
+      }
+    }
+  ],
+  "pyeval": {
+    "model": "DSPLIB.TISP_bitwiseANDConst.bitwiseANDConst.BitwiseANDConst",
+    "args": {
+      "dType": "cpp_type(in_dtype)"
+    }
+  },
+  "sdk_cases": {
+    "csv": "test/TISP_idat_gen/DSPLIB/TISP_bitwiseANDConst/test_cases_list.csv",
+    "config": {
+      "case_id": "ID",
+      "dtype": "sdk_dtype(dType)",
+      "num_channels": "inChannels",
+      "num_samples": "inSamples",
+      "num_blocks": "numBlocks",
+      "is_interleaved": "isInterleave",
+      "constant": "int(sdk_row['constant'], 0)"
+    }
+  },
+  "tolerance": {"lsb": 0, "scale_param": null},
+  "signal_chain": {"category": "logic_mask", "ranges": {}, "stateful": false}
+}

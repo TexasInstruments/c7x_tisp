@@ -1,0 +1,109 @@
+{
+  "name": "tableLookup",
+  "id": 5100,
+  "library": "audiolib",
+  "description": "Nearest-entry table lookup with clamping: a float sample is mapped linearly from [minVal, maxVal] onto the table, an int32 sample is the table index.",
+  "doc_path": "docs/html/operators/tableLookup.html",
+  "supported_layouts": ["planar"],
+  "default_layout": "planar",
+  "display_name": "Table Lookup",
+  "supported_devices": ["AM62D", "AM275"],
+  "supported_socs": ["AM62D", "AM275"],
+  "gui": {"group": "Utilities", "icon_widget": ""},
+  "inputs": [
+    {
+      "name": "input0",
+      "channels": "num_channels",
+      "block_size": "num_samples",
+      "dtypes": ["float32", "int32"]
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output0",
+      "same_as_input": true,
+      "dtype_relation": "parameter",
+      "dtype_parameter": "output_dtype",
+      "dtype_display_name": "Table / Output Data Type",
+      "dtype_description": "Element type of the table and of the output: float32 for a float32 input; int32 or float32 for an int32 input.",
+      "dtype_choices": ["float32", "int32"],
+      "dtype_default": "float32",
+      "dtype_allowed": {"float32": ["float32"], "int32": ["int32", "float32"]}
+    }
+  ],
+  "states": [],
+  "scratch": null,
+  "build_time_params": [
+    {
+      "name": "tableSamples",
+      "type": "uint32_t",
+      "display_name": "Table Samples",
+      "value": 16,
+      "gui_widget": "textbox",
+      "tooltip": "Number of entries of the table (at least 1).",
+      "min": 1,
+      "max": 65535
+    },
+    {
+      "name": "minVal",
+      "type": "float",
+      "display_name": "Min Value",
+      "value": 0.0,
+      "gui_widget": "textbox",
+      "tooltip": "Float input value mapped to the first table entry. Unused for an int32 input."
+    },
+    {
+      "name": "maxVal",
+      "type": "float",
+      "display_name": "Max Value",
+      "value": 1.0,
+      "gui_widget": "textbox",
+      "tooltip": "Float input value mapped to the last table entry. Unused for an int32 input."
+    },
+    {
+      "name": "tableLookupSize",
+      "type": "uint32_t",
+      "display_name": "Lookup Table Size",
+      "value": 256,
+      "gui_widget": "textbox",
+      "tooltip": "Entries of the device lookup table. On C7524 a table of at most this many entries is read from it.",
+      "min": 1,
+      "max": 65535
+    }
+  ],
+  "bypass": false,
+  "runtime_params": [
+    {
+      "name": "pTable",
+      "type": "TOut",
+      "display_name": "Table",
+      "array": true,
+      "size": "tableSamples",
+      "value": 0.0,
+      "gui_widget": "file_picker",
+      "file_type": "csv",
+      "tooltip": "Lookup table of tableSamples entries, in the output type. Set at node construction; the node has no setParams."
+    }
+  ],
+  "pyeval": {
+    "model": "AUDIOLIB.TISP_tableLookup.tableLookup.TableLookup",
+    "args": {
+      "table_samples": "tableSamples",
+      "min_val": "minVal",
+      "max_val": "maxVal"
+    }
+  },
+  "sdk_cases": {
+    "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_tableLookup/test_cases_list.csv",
+    "config": {
+      "case_id": "ID",
+      "dtype": "sdk_dtype(srcDataType)",
+      "output_dtype": "sdk_dtype(tableDataType)",
+      "num_channels": "1",
+      "num_samples": "srcSamples",
+      "num_blocks": "numBlocks"
+    }
+  },
+  "tolerance": {"lsb": 0, "scale_param": null},
+  "signal_chain": {"category": "standard", "ranges": {}, "stateful": false}
+}

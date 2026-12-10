@@ -1,0 +1,107 @@
+{
+  "name": "gainOffset",
+  "id": 5400,
+  "library": "audiolib",
+  "description": "Applies one gain and one offset to every sample of every channel (y = gain * x + offset).",
+  "doc_path": "docs/html/operators/gainOffset.html",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "default_layout": "interleaved",
+  "display_name": "Gain Offset",
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "gui": {
+    "group": "Gains and Levels",
+    "icon_widget": "sineWave"
+  },
+  "inputs": [
+    {
+      "name": "input0",
+      "channels": "num_channels",
+      "block_size": "num_samples",
+      "dtypes": [
+        "float32",
+        "float64",
+        "int32"
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output0",
+      "same_as_input": true
+    }
+  ],
+  "states": [],
+  "scratch": null,
+  "build_time_params": [
+    {
+      "name": "gain",
+      "display_name": "Gain",
+      "type": "float",
+      "value": 1.0,
+      "array": false,
+      "gui_widget": "text_input",
+      "min": -1000000.0,
+      "max": 1000000.0,
+      "tooltip": "Scalar gain applied to every sample (finite). float for float and double data; an integer value for int32 data."
+    },
+    {
+      "name": "offset",
+      "display_name": "Offset",
+      "type": "float",
+      "value": 0.0,
+      "array": false,
+      "gui_widget": "text_input",
+      "min": -1000000.0,
+      "max": 1000000.0,
+      "tooltip": "Scalar offset added after the gain (finite). float for float and double data; an integer value for int32 data."
+    }
+  ],
+  "bypass": false,
+  "runtime_params": [],
+  "pyeval": {
+    "model": "AUDIOLIB.TISP_gainOffset.gainOffset.GainOffset"
+  },
+  "sdk_cases": {
+    "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_gainOffset/test_cases_list.csv",
+    "config": {
+      "case_id": "ID",
+      "dtype": "sdk_dtype(dType)",
+      "num_channels": "inChannels",
+      "num_samples": "inSamples",
+      "num_blocks": "numBlocks",
+      "is_interleaved": "isInterleave",
+      "gain": "gain",
+      "offset": "offset"
+    }
+  },
+  "config_templated": true,
+  "code": {
+    "includes": "#include \"TISP_AUDIOLIB_common.hpp\"\n#include \"TISP_virtualOp.hpp\"\n#include \"common/AUDIOLIB_bufParams.h\"\n#include <AUDIOLIB/TISP_AUDIOLIB_types.hpp>\n#include <TISP_gainOffset.hpp>\n#include <cmath>\n",
+    "global_definition": "",
+    "construction_code": "AUDIOLIB_gainOffset_InitArgs kerInitArgs;\n      kerInitArgs.funcStyle = AUDIOLIB_FUNCTION_OPTIMIZED;\n      kerInitArgs.pGain     = &pConfig->gain;\n      kerInitArgs.pOffset   = &pConfig->offset;\n\n      _handle = make_unique_handle<char>(AUDIOLIB_gainOffset_getHandleSize(&kerInitArgs));\n      if (!_handle) {\n         errorCtx.setMemoryError(\"GainOffset constructor\", \"failed to allocate gainOffset handle\");\n      }\n      else {\n         AUDIOLIB_bufParams2D_t bufParamsIn  = TISP_toAudiolibBufParams2D<T>(_in);\n         AUDIOLIB_bufParams2D_t bufParamsOut = TISP_toAudiolibBufParams2D<T>(_out);\n\n         AUDIOLIB_STATUS status =\n             AUDIOLIB_gainOffset_init_checkParams(_handle.get(), &bufParamsIn, &bufParamsOut, &kerInitArgs);\n\n         if (errorCtx.remapXLIBError(status, \"AUDIOLIB_gainOffset_init_checkParams\")) {\n            status = AUDIOLIB_gainOffset_init(_handle.get(), &bufParamsIn, &bufParamsOut, &kerInitArgs);\n            errorCtx.remapXLIBError(status, \"AUDIOLIB_gainOffset_init\");\n         }\n      }",
+    "execute_code": "AUDIOLIB_gainOffset_exec(_handle.get(), _in.pBuf, _out.pBuf);",
+    "apply_params_code": "",
+    "uses": [
+      "audiolib"
+    ]
+  },
+  "tolerance": {
+    "lsb": 0,
+    "scale_param": null
+  },
+  "signal_chain": {
+    "category": "standard",
+    "ranges": {},
+    "stateful": false
+  }
+}

@@ -1,0 +1,176 @@
+{
+  "name": "balance_fader",
+  "id": 1300,
+  "library": "audiolib",
+  "description": "Multi-channel balance and fader control with LFE support.",
+  "doc_path": "docs/html/operators/balance_fader.html",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "default_layout": "interleaved",
+  "display_name": "Balance Fader",
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "gui": {
+    "group": "Gains and Levels",
+    "icon_widget": ""
+  },
+  "inputs": [
+    {
+      "name": "input",
+      "channels": "num_channels",
+      "block_size": "num_samples",
+      "dtypes": [
+        "float32"
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output",
+      "same_as_input": true
+    }
+  ],
+  "states": [
+    {
+      "name": "gains",
+      "size": "num_channels * dtype_size",
+      "clear_on_reset": false,
+      "description": "Per-channel balance/fader gains (_pG). Written once at construction by AUDIOLIB_balanceFader_set; read every frame by exec(). MUST be persistent (dedicated address), not shared scratch: an upstream op that reuses kernel_scratch (e.g. delay_n_channel) would otherwise clobber these gains before exec reads them -- see release_12_01_signalChain."
+    }
+  ],
+  "scratch": null,
+  "build_time_params": [],
+  "bypass": true,
+  "runtime_params": [
+    {
+      "name": "balance",
+      "type": "float",
+      "display_name": "Left/Right Control",
+      "value": 0.0,
+      "gui_widget": "slider",
+      "step": 0.1,
+      "tooltip": "Left/Right Control.",
+      "min": -1.0,
+      "max": 1.0
+    },
+    {
+      "name": "fade",
+      "type": "float",
+      "display_name": "Front/Rear control",
+      "value": 0.0,
+      "gui_widget": "slider",
+      "step": 0.1,
+      "tooltip": "Front/Rear control",
+      "min": -1.0,
+      "max": 1.0
+    },
+    {
+      "name": "lfeBalanceGainFactor",
+      "type": "float",
+      "display_name": "LFE balance gain factor",
+      "value": 0.707,
+      "gui_widget": "textbox",
+      "tooltip": "LFE balance gain factor.",
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "name": "lfeFaderGainFactor",
+      "type": "float",
+      "display_name": "LFE fader gain factor",
+      "value": 0.707,
+      "gui_widget": "textbox",
+      "tooltip": "LFE fader gain factor.",
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "name": "sideGainFactor",
+      "type": "float",
+      "display_name": "Side gain factor",
+      "value": 0.707,
+      "gui_widget": "textbox",
+      "tooltip": "Side gain factor",
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "name": "lfeBalanceMode",
+      "type": "int32_t",
+      "display_name": "LFE Balance Mode",
+      "value": 0,
+      "gui_widget": "dropdown",
+      "tooltip": "LFE Balance Mode. 0 - UNAFFECTED, 1 - PARTIAL, 2 - FULL.",
+      "choices": {
+        "0": "UNAFFECTED",
+        "1": "PARTIAL",
+        "2": "FULL"
+      }
+    },
+    {
+      "name": "lfeFaderMode",
+      "type": "int32_t",
+      "display_name": "LFE Fader Mode",
+      "value": 0,
+      "gui_widget": "dropdown",
+      "tooltip": "LFE Fader Mode. 0 - UNAFFECTED, 1 - AVERAGE, 2 - POSITION_BASED, 3 - FULL.",
+      "choices": {
+        "0": "UNAFFECTED",
+        "1": "AVERAGE",
+        "2": "POSITION_BASED",
+        "3": "FULL"
+      }
+    },
+    {
+      "name": "pChannelConfig",
+      "type": "int32_t",
+      "display_name": "Channel Configuration",
+      "array": true,
+      "size": "num_channels",
+      "value": 0,
+      "tooltip": "Speaker type for each channel"
+    }
+  ],
+  "pyeval": {
+    "model": "AUDIOLIB.TISP_balanceFader.balanceFader.BalanceFader"
+  },
+  "sdk_cases": {
+    "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_balanceFader/test_cases_list.csv",
+    "config": {
+      "case_id": "ID",
+      "dtype": "sdk_dtype(dType)",
+      "_layout": "sdk_json('channel_layouts.json')['layouts'][channelLayoutName]",
+      "num_channels": "_layout['numChannels']",
+      "num_samples": "numSamples",
+      "is_interleaved": "isInterleave",
+      "pChannelConfig": "[enum_value('pChannelConfig', s) for s in _layout['speakers']]",
+      "fade": "fader"
+    }
+  },
+  "code": {
+    "includes": "#include \"TISP_AUDIOLIB_common.hpp\"\n#include \"common/AUDIOLIB_bufParams.h\"\n#include <TISP_balanceFader.hpp>\n#include <cstdio>\n#include <cstring>\n",
+    "global_definition": "",
+    "construction_code": "/****************************************************************************/\n      /* Initialize data structures required by AUDIOLIB_balanceFader from AUDIOLIB */\n      /****************************************************************************/\n\n      AUDIOLIB_balanceFader_InitArgs kerInitArgs;\n      kerInitArgs.funcStyle    = AUDIOLIB_FUNCTION_OPTIMIZED;\n      kerInitArgs.isInterleave = _in.isInterleave;\n\n      _handle = make_unique_handle<char>(AUDIOLIB_balanceFader_getHandleSize(&kerInitArgs));\n\n      if (!_handle) {\n         errorCtx.setMemoryError(\"BalanceFader constructor\", \"failed to allocate balanceFader handle\");\n      }\n      else {\n         AUDIOLIB_bufParams2D_t bufParamsIn  = TISP_toAudiolibBufParams2D<T>(_in);\n         AUDIOLIB_bufParams2D_t bufParamsOut = TISP_toAudiolibBufParams2D<T>(_out);\n         AUDIOLIB_bufParams1D_t bufParamsGain;\n\n         bufParamsGain.data_type = static_cast<uint32_t>(AUDIOLIB_element_dType<T>::value);\n         bufParamsGain.dim_x     = static_cast<uint32_t>(_gains.width);\n\n         /******************************************************************************/\n         /* Validate parameters before init                                            */\n         /******************************************************************************/\n\n         AUDIOLIB_STATUS status = AUDIOLIB_balanceFader_init_checkParams(_handle.get(), &bufParamsIn, &bufParamsGain,\n                                                                         &bufParamsOut, &kerInitArgs);\n\n         /******************************************************************************/\n         /* Call init function from AUDIOLIB for balanceFader and compute the gains    */\n         /******************************************************************************/\n\n         if (errorCtx.remapXLIBError(status, \"AUDIOLIB_balanceFader_init_checkParams\")) {\n            status = AUDIOLIB_balanceFader_init(_handle.get(), &bufParamsIn, &bufParamsGain, &bufParamsOut,\n                                                &kerInitArgs);\n            if (errorCtx.remapXLIBError(status, \"AUDIOLIB_balanceFader_init\")) {\n               applyTunableParams(*pDefaultTunableParams, errorCtx);\n            }\n         }\n      }",
+    "execute_code": "AUDIOLIB_balanceFader_exec(_handle.get(), _in.pBuf, static_cast<T *>(_gains.pBuf), _out.pBuf);",
+    "apply_params_code": "AUDIOLIB_balanceFader_SetArgs setArgs;\n   setArgs.balance              = params.balance;\n   setArgs.fade                 = params.fade;\n   setArgs.channelConfig        = params.pChannelConfig;\n   setArgs.lfeBalanceGainFactor = params.lfeBalanceGainFactor;\n   setArgs.lfeFaderGainFactor   = params.lfeFaderGainFactor;\n   setArgs.sideGainFactor       = params.sideGainFactor;\n   setArgs.lfeBalanceMode       = params.lfeBalanceMode;\n   setArgs.lfeFaderMode         = params.lfeFaderMode;\n\n   AUDIOLIB_STATUS status = AUDIOLIB_balanceFader_set(_handle.get(), static_cast<T *>(_gains.pBuf), &setArgs);\n\n   (void) errorCtx.remapXLIBError(status, \"AUDIOLIB_balanceFader_set\");",
+    "uses": [
+      "audiolib"
+    ]
+  },
+  "tolerance": {
+    "lsb": 0,
+    "scale_param": null
+  },
+  "signal_chain": {
+    "category": "standard",
+    "ranges": {}
+  }
+}

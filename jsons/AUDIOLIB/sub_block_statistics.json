@@ -1,0 +1,230 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "sub_block_statistics",
+  "master_id": 4300,
+  "display_name": "Sub Block Statistics",
+  "doc_path": "",
+  "library": "audiolib",
+  "supported_layouts": [
+    "planar"
+  ],
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input0",
+      "description": "Planar block, one row of num_samples per channel. subBlockSize must divide num_samples (equal it in stream mode).",
+      "supported_dtypes": [
+        "float32",
+        "float64"
+      ],
+      "shape_spec": {
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output0",
+      "description": "Per channel (flagPerChanStats = 1): num_channels rows; all channels: 1 row. Each row has num_samples / subBlockSize values, or 1 value in stream mode.",
+      "shape_spec": {
+        "planar": [
+          "num_channels if flagPerChanStats == 1 else 1",
+          "1 if streamMode == 1 else num_samples // subBlockSize"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 1,
+        "name": "Sub-Block Size",
+        "parameter_name": "subBlockSize",
+        "dtype": "uint32",
+        "default": 64,
+        "constraints": {
+          "min": 1,
+          "max": 1000000
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Samples per sub-block per channel. Must divide the block width (num_samples), and equal it when Stream Mode is On."
+        }
+      },
+      {
+        "relay_input_index": 2,
+        "name": "Per-Channel Statistics",
+        "parameter_name": "flagPerChanStats",
+        "dtype": "uint32",
+        "default": 1,
+        "enum": {
+          "0": "All channels",
+          "1": "Per channel"
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "0 = one statistic over all channels (1 output row), 1 = one statistic per channel (num_channels output rows). In stream mode only 0, or a single channel, is allowed."
+        }
+      },
+      {
+        "relay_input_index": 3,
+        "name": "Statistic",
+        "parameter_name": "statisticsType",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "Max",
+          "1": "Min",
+          "2": "Max abs",
+          "3": "Mean",
+          "4": "RMS",
+          "5": "Std deviation",
+          "6": "Variance",
+          "7": "Average energy",
+          "8": "Sum",
+          "9": "Sum of squares"
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Statistic computed per sub-block (0 to 9)."
+        }
+      },
+      {
+        "relay_input_index": 4,
+        "name": "Stream Mode",
+        "parameter_name": "streamMode",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "Off (per sub-block)",
+          "1": "On (running statistic)"
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "0 = one statistic per sub-block of each block, no state. 1 = one running statistic over every block since start (requires Sub-Block Size = num_samples); the output is 1 value."
+        }
+      }
+    ],
+    "config_params": [],
+    "embedded_params": [],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "planar",
+    "input": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "in_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "output": {
+      "size_formula": "out_dim0 * out_dim1 * dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "out_dim1 * dtype_size"
+    },
+    "scratch": null,
+    "persistent": null
+  },
+  "tvm": {
+    "op_name": "tisp_sub_block_statistics",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "AUDIOLIB.TISP_subBlockStatistics.subBlockStatistics.SubBlockStatistics",
+      "args": {
+        "sub_block_size": "subBlockSize",
+        "flag_per_chan_stats": "flagPerChanStats",
+        "statistics_type": "statisticsType",
+        "stream_mode": "streamMode"
+      }
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::AUDIOLIB::SubBlockStatistics",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "build_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Statistics",
+    "shapeWidget": "square",
+    "iconWidget": "sineWave",
+    "tooltip": "Statistics of the sub-blocks of a planar multichannel block, per channel or over all channels, or one running statistic over every block since start (stream mode). Statistics: max, min, maxAbs, mean, rms, stdDev, variance, avgEnergy, sum, sumSquares. Planar layout only; float32 and float64."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_subBlockStatistics/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(sampleDataType)",
+        "num_channels": "numChannels",
+        "num_samples": "inputBlockSize",
+        "num_blocks": "numBlocks",
+        "subBlockSize": "subBlockSize",
+        "flagPerChanStats": "1 if flagPerChanStats in (True, 1, 'TRUE', 'True', '1') else 0",
+        "statisticsType": "statisticsType",
+        "streamMode": "streamMode"
+      }
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {
+        "subBlockSize": {
+          "generator": "range",
+          "min": 1,
+          "max": "num_samples",
+          "where": "num_samples % subBlockSize == 0"
+        },
+        "streamMode": {
+          "generator": "choices",
+          "choices": [0, 1],
+          "where": "streamMode == 0 or (subBlockSize == num_samples and (flagPerChanStats == 0 or num_channels == 1))"
+        }
+      },
+      "stateful": true
+    }
+  }
+}

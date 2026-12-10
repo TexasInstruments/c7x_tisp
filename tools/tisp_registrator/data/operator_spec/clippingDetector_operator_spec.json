@@ -1,0 +1,128 @@
+{
+  "name": "clippingDetector",
+  "id": 5300,
+  "library": "audiolib",
+  "description": "Per-channel clipping flag. Tracks the peak level of each frame with an attack/release envelope and outputs 1 for a channel while the envelope is at or above the threshold (and for the hold time after it). float32 only; planar or interleaved.",
+  "doc_path": "docs/html/operators/clippingDetector.html",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "default_layout": "interleaved",
+  "display_name": "Clipping Detector",
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "gui": {
+    "group": "Dynamics",
+    "icon_widget": ""
+  },
+  "inputs": [
+    {
+      "name": "input0",
+      "channels": "num_channels",
+      "block_size": "num_samples",
+      "dtypes": [
+        "float32"
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output0",
+      "same_as_input": false,
+      "channels": "num_channels",
+      "block_size": "1",
+      "dtype_relation": "fixed",
+      "dtype_fixed": "int32",
+      "dtype_source": "fixed"
+    }
+  ],
+  "states": [],
+  "scratch": null,
+  "build_time_params": [
+    {
+      "name": "samplingRate",
+      "type": "int32_t",
+      "display_name": "Sampling Rate",
+      "value": 48000,
+      "gui_widget": "textbox",
+      "tooltip": "Sampling rate of the input in Hz.",
+      "min": 1,
+      "max": 192000
+    }
+  ],
+  "bypass": false,
+  "runtime_params": [
+    {
+      "name": "thresholdDb",
+      "type": "float",
+      "display_name": "Threshold (dBFS)",
+      "value": 0.0,
+      "gui_widget": "textbox",
+      "tooltip": "Clipping threshold in dB full scale.",
+      "min": -100.0,
+      "max": 20.0
+    },
+    {
+      "name": "attackTime",
+      "type": "float",
+      "display_name": "Attack Time (s)",
+      "value": 0.005,
+      "gui_widget": "textbox",
+      "tooltip": "Attack time constant in seconds; 0 makes the envelope jump to the peak.",
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "name": "releaseTime",
+      "type": "float",
+      "display_name": "Release Time (s)",
+      "value": 0.1,
+      "gui_widget": "textbox",
+      "tooltip": "Release time constant in seconds.",
+      "min": 0.0,
+      "max": 10.0
+    },
+    {
+      "name": "holdTime",
+      "type": "float",
+      "display_name": "Hold Time (s)",
+      "value": 0.0,
+      "gui_widget": "textbox",
+      "tooltip": "Time the flag stays on after the last clipping frame, in seconds; 0 means no hold.",
+      "min": 0.0,
+      "max": 10.0
+    }
+  ],
+  "pyeval": {
+    "model": "AUDIOLIB.TISP_clippingDetector.clippingDetector.ClippingDetector"
+  },
+  "sdk_cases": {
+    "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_clippingDetector/test_cases_list.csv",
+    "import": "AUDIOLIB.TISP_clippingDetector.clippingDetector",
+    "config": {
+      "case_id": "ID",
+      "dtype": "sdk_dtype(dType)",
+      "num_channels": "inChannels",
+      "num_samples": "inSamples",
+      "num_blocks": "numBlocks",
+      "is_interleaved": "isInterleave",
+      "input": "ClippingDetector(num_samples=inSamples, num_channels=inChannels, is_interleaved=isInterleave).generate_inputs(num_blocks=numBlocks)"
+    }
+  },
+  "tolerance": {
+    "lsb": 0,
+    "scale_param": null
+  },
+  "signal_chain": {
+    "category": "standard",
+    "ranges": {},
+    "stateful": true
+  }
+}

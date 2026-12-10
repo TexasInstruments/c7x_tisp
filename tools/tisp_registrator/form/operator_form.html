@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DSPZeno Internal Operator Generator</title>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --text: #1d2330; --muted: #5d6677; --line: #d9dde5;
+  --accent: #2459c7; --accent-soft: #e6edfb; --err: #b3261e; --err-soft: #fbe9e7;
+  --ok: #1e7a3c; --ok-soft: #e3f4e8; --code: #f1f3f6;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14171c; --panel: #1c2027; --text: #e4e7ec; --muted: #9aa3b2; --line: #333a45;
+    --accent: #7ea6ff; --accent-soft: #23304a; --err: #ff8a80; --err-soft: #3a2221;
+    --ok: #7fd49a; --ok-soft: #1f3327; --code: #161a20;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #14171c; --panel: #1c2027; --text: #e4e7ec; --muted: #9aa3b2; --line: #333a45;
+  --accent: #7ea6ff; --accent-soft: #23304a; --err: #ff8a80; --err-soft: #3a2221;
+  --ok: #7fd49a; --ok-soft: #1f3327; --code: #161a20;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { padding: 20px 16px 8px; max-width: 1500px; margin: 0 auto; }
+header h1 { margin: 0 0 4px; font-size: 22px; }
+header p { margin: 0; color: var(--muted); max-width: 900px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px;
+  padding: 12px 16px 40px; max-width: 1500px; margin: 0 auto; }
+@media (max-width: 1000px) { main { grid-template-columns: minmax(0, 1fr); } }
+section.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  padding: 14px 16px; margin-bottom: 14px; }
+section.card h2 { font-size: 16px; margin: 0 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+section.card h3 { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em;
+  margin: 16px 0 8px; }
+section.card h2 + h3 { margin-top: 0; }
+section.card .grid + .grid { margin-top: 10px; }
+.grid.one { grid-template-columns: minmax(0, 1fr); }
+details.port-details { margin-top: 10px; }
+details.port-details > summary { cursor: pointer; color: var(--muted); font-size: 12.5px; font-weight: 600; margin-bottom: 8px; }
+details.more { margin-top: 12px; }
+details.more > summary { cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+.adds { margin: 0 0 4px; }
+#bypass-box { margin: 0 0 8px; }
+.phase { font-size: 11.5px; font-weight: 500; color: var(--muted); border: 1px solid var(--line);
+  border-radius: 10px; padding: 1px 7px; margin-left: 6px; vertical-align: 2px; }
+.hint { color: var(--muted); font-size: 12.5px; margin: 0 0 10px; }
+ul.hint { padding-left: 18px; }
+ul.hint li { margin: 2px 0; }
+ul.hint.lead { font-size: 13.5px; max-width: 900px; margin-top: 4px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px 12px; }
+.f { display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; color: var(--muted); }
+label.f { display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; color: var(--muted); }
+.f.wide, .wide, label.f.wide, div.f.wide { grid-column: 1 / -1; }
+label.f > span b { color: var(--err); font-weight: 600; }
+input[type=text], input[type=number], select, textarea {
+  font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
+  border-radius: 5px; padding: 6px 8px; width: 100%; min-width: 0; }
+textarea { resize: vertical; min-height: 34px; }
+textarea.src { font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; min-height: 90px; white-space: pre; tab-size: 4; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+input[readonly] { background: var(--panel); color: var(--muted); cursor: default; }
+.checks { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; min-height: 34px; }
+.checks label { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--text); }
+button { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--text);
+  border-radius: 5px; padding: 6px 11px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+:root[data-theme="dark"] button.primary { color: #10131a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) button.primary { color: #10131a; } }
+button.small { padding: 3px 8px; font-size: 12px; }
+button.small.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+:root[data-theme="dark"] button.small.active { color: #10131a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) button.small.active { color: #10131a; } }
+.row { border: 1px solid var(--line); border-radius: 6px; padding: 10px; margin-bottom: 10px; background: var(--bg); }
+.row-head { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.row-head .num { font-weight: 600; color: var(--muted); }
+.row-head .spacer { flex: 1; }
+.chk { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; margin-left: 10px; white-space: nowrap; flex: none; }
+.chk select { width: auto; flex: none; }
+.empty { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
+.out { position: sticky; top: 12px; align-self: start; }
+pre { background: var(--code); border: 1px solid var(--line); border-radius: 6px; padding: 10px;
+  overflow: auto; max-height: 64vh; margin: 0; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre; }
+.msg { border-radius: 5px; padding: 6px 9px; margin: 4px 0; font-size: 13px; }
+.msg.err { background: var(--err-soft); color: var(--err); }
+.msg.warn { background: var(--code); color: var(--text); border-left: 3px solid #c77d00; }
+.msg.ok { background: var(--ok-soft); color: var(--ok); }
+button.msg.go { display: block; width: 100%; text-align: left; border: 0; cursor: pointer; }
+button.msg.go:hover { text-decoration: underline; }
+.status { font-size: 12.5px; margin-top: 8px; min-height: 18px; white-space: pre-line; }
+.status.err { color: var(--err); } .status.ok { color: var(--ok); }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; background: var(--code);
+  padding: 1px 4px; border-radius: 3px; }
+.invalid > input, .invalid > select, .invalid > textarea { border-color: var(--err); background: var(--err-soft); }
+.invalid > span:first-child { color: var(--err); }
+.checks.invalid { outline: 1px solid var(--err); border-radius: 5px; background: var(--err-soft); padding: 0 6px; }
+@keyframes flash { 0%, 60% { box-shadow: 0 0 0 3px var(--err); } 100% { box-shadow: none; } }
+.flash { animation: flash 1.4s ease-out; }
+.hidden { display: none !important; }
+.rule { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin: 6px 0; }
+.rule .rule-head { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(140px, 1fr) minmax(120px, 1fr) auto; gap: 8px; align-items: end; }
+.rule .keys { margin-top: 8px; }
+.rule details > summary { cursor: pointer; color: var(--muted); font-size: 12.5px; margin: 8px 0 4px; }
+.rule .hint.bad { color: var(--err); }
+table.conv { border-collapse: collapse; }
+table.conv th, table.conv td { padding: 2px 8px; text-align: center; font-weight: normal; }
+table.conv tbody th { text-align: right; }
+.sc-intro { margin: 0 0 6px; }
+.info { cursor: help; color: var(--accent); }
+.muted { color: var(--muted); font-size: 12.5px; }
+.link { font-size: 12.5px; color: var(--accent); cursor: pointer; margin-left: 6px; }
+.sc-row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; margin-bottom: 8px; }
+.sc-row label.f { min-width: 110px; flex: 1 1 110px; }
+.sc-opts { margin-top: 10px; }
+.sc-opts label.f { flex: 0 0 auto; min-width: 0; }
+.sc-opts .chk { margin: 0; }
+.cd-entry { border: 1px solid #ccc; border-radius: 4px; padding: 6px 8px; margin: 4px 0; }
+.dm-row { display: flex; gap: 6px; align-items: center; margin: 3px 0; }
+.dm-row input { width: 10em; }
+.cd-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.cd-list { display: flex; flex-wrap: wrap; gap: 4px 0; }
+.cd-list .chk { margin: 0 10px 0 0; }
+.sc-inline { display: inline-flex; gap: 6px; align-items: center; }
+.sc-inline input[type=text] { width: 70px; }
+.sc-foot { margin-top: 4px; }
+.rule-add { display: flex; gap: 8px; margin-top: 6px; }
+.rule-add input { flex: 1; }
+.f.lay-sel { max-width: 140px; }
+.f.lay-sel select, .f.lay-sel .lay { color: var(--muted); }
+.f.lay-sel .lay { padding-top: 8px; font-size: 13px; }
+.f.axis > .fix { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--text); margin-top: 2px; }
+.dtype-list { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; min-height: 34px; padding: 4px 0; }
+.dtype-list label { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--text); }
+.dtype-list.invalid { outline: 1px solid var(--err); border-radius: 5px; background: var(--err-soft); padding: 4px 6px; }
+/* A multi-select dropdown: the selected values in the closed box, a checkbox per value when open */
+details.multi { position: relative; display: inline-block; min-width: 220px; }
+details.multi > summary { list-style: none; cursor: pointer; padding: 6px 28px 6px 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); color: var(--text); font-size: 13px; position: relative; min-height: 20px; }
+details.multi > summary::-webkit-details-marker { display: none; }
+details.multi > summary::after { content: "\25BE"; position: absolute; right: 10px; top: 6px; color: var(--muted); }
+details.multi[open] > summary { border-color: var(--accent); }
+details.multi .none { color: var(--muted); }
+details.multi .multi-list { position: absolute; z-index: 20; left: 0; right: 0; margin-top: 2px; padding: 4px 0; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+details.multi .multi-list { overflow-y: auto; }
+details.multi.up .multi-list { bottom: 100%; margin-top: 0; margin-bottom: 2px; }
+details.multi .multi-list label { display: flex; gap: 8px; align-items: center; padding: 4px 10px; font-size: 13px; color: var(--text); cursor: pointer; }
+details.multi .multi-list label:hover { background: var(--accent-soft); }
+details.multi.invalid > summary { outline: 1px solid var(--err); background: var(--err-soft); }
+.msg.info { background: var(--accent-soft); color: var(--text); }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 10px; border-bottom: 1px solid var(--line); }
+.tabs button { border: 1px solid transparent; border-bottom: 0; border-radius: 5px 5px 0 0; background: none;
+  color: var(--muted); padding: 5px 10px; margin-bottom: -1px; }
+.tabs button.on { border-color: var(--line); background: var(--panel); color: var(--text); font-weight: 600; }
+.tabs button:disabled { opacity: .45; cursor: default; }
+iframe.overview { width: 100%; height: 64vh; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+.opts { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; font-size: 12.5px; color: var(--muted); }
+.opts label { display: inline-flex; gap: 5px; align-items: center; }
+.gen-opts-box { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; padding: 8px 12px; margin: 0 0 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font-size: 13px; }
+.gen-opts-box label { display: inline-flex; gap: 6px; align-items: center; color: var(--text); cursor: pointer; }
+.seg { display: inline-flex; gap: 0; }
+.seg button { border-radius: 0; }
+.seg button:first-child { border-radius: 6px 0 0 6px; }
+.seg button:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
+dialog.modal-custom {
+  border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text);
+  padding: 20px 24px; max-width: 520px; width: 90%; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+dialog.modal-custom::backdrop { background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(2px); }
+dialog.modal-custom h3 { margin: 0 0 8px; font-size: 16px; }
+dialog.modal-custom p { margin: 0 0 14px; font-size: 13px; color: var(--muted); }
+dialog.modal-custom .path-preview { margin-top: 8px; font-size: 12px; color: var(--muted); word-break: break-all; }
+dialog.modal-custom .path-preview code { color: var(--accent); font-weight: 600; }
+dialog.modal-custom .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+.folder-browser { border: 1px solid var(--line); border-radius: 6px; background: var(--bg); padding: 8px 10px; margin: 8px 0 12px; }
+.fb-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.fb-breadcrumbs { font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.fb-actions { display: flex; gap: 4px; }
+.fb-list { max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; }
+.fb-item { padding: 4px 8px; border-radius: 4px; cursor: pointer; display: flex; align-items: center; gap: 6px; }
+.fb-item:hover { background: var(--accent-soft); color: var(--text); }
+.fb-item.active { background: var(--accent); color: #fff; font-weight: 600; }
+.fb-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
+.ac {
+  position: absolute; z-index: 10000;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.25); max-height: 220px; overflow-y: auto;
+  min-width: 250px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+}
+.ac.hide { display: none; }
+.ac > div {
+  padding: 5px 9px; cursor: pointer; display: flex; justify-content: space-between; gap: 12px; align-items: center;
+}
+.ac > div:hover, .ac > div.on { background: var(--accent); color: #fff; }
+.ac > div > b { color: inherit; font-size: 12px; }
+.ac > div > span { font-size: 11px; opacity: 0.75; white-space: nowrap; }
+</style>
+</head>
+<body>
+<header>
+  <h1>DSPZeno Kernel Generator</h1>
+  <div class="toolbar">
+    <button id="btn-example">Load example</button>
+    <button id="btn-import-intake">Import Operator Spec…</button>
+    <input type="file" id="file-import-intake" accept=".json" class="hidden">
+    <button id="btn-import-master">Import Master JSON…</button>
+    <input type="file" id="file-import-master" accept=".json" class="hidden">
+    <button id="btn-reset">Reset</button>
+  </div>
+</header>
+
+<main>
+<div id="form">
+  <section class="card" id="sec-info">
+    <h2>Information</h2>
+    <div class="grid">
+      <label class="f"><span>Name <b>*</b></span><input type="text" data-k="info.name" placeholder="myOperator"></label>
+      <label class="f"><span>ID <b>*</b></span><input type="text" data-k="info.id" placeholder="100000"></label>
+      <label class="f"><span>SDK library <b>*</b></span>
+        <select data-k="info.library" data-s="1"></select></label>
+      <div class="f" data-field="info.layouts"><span class="lbl">Supported data format <b>*</b></span>
+        <div class="checks" id="layouts"></div></div>
+      <div class="f" data-field="info.devices"><span class="lbl">Supported devices</span>
+        <div id="devices"></div></div>
+      <label class="f" data-feature="category_choice"><span>Category</span><select id="gui-group"></select></label>
+      <label class="f" data-feature-off="category_choice"><span>Category</span><input type="text" id="gui-group-fixed" readonly></label>
+      <label class="f" id="gui-group-new" data-feature="category_choice"><span>New category <b>*</b></span><input type="text" data-k="gui.group" maxlength="40" placeholder="My Effects"></label>
+      <label class="f wide"><span>Description</span><input type="text" data-k="info.description" placeholder="One sentence on what the operator does."></label>
+      <details class="more wide" id="info-more"><summary>More options</summary><div class="grid">
+      <label class="f"><span>Icon widget</span><input type="text" data-k="gui.icon_widget" list="gui-icons" placeholder="— (default)"></label>
+      <label class="f"><span>Block shape</span>
+        <select data-k="gui.shape_widget"><option value="square" selected>square (default)</option><option value="">(blank: from the ports)</option></select></label>
+      <label class="f wide"><span>Doc path</span><input type="text" data-k="info.doc_path" placeholder="docs/html/operators/myOperator.html"></label>
+      </div></details>
+    </div>
+    <datalist id="gui-icons"><option value="">None (blank)</option><option value="sineWave">sineWave</option></datalist>
+  </section>
+
+  <section class="card" id="sec-io">
+    <h2>Inputs &amp; Outputs</h2>
+    <h3>Inputs</h3>
+    <div id="inputs"></div>
+    <div class="adds"><button type="button" class="small" data-add="inputs" id="add-input">+ Add input</button></div>
+    <h3>Outputs</h3>
+    <div id="outputs"></div>
+    <div class="adds"><button type="button" class="small" data-add="outputs" id="add-output">+ Add output</button></div>
+  </section>
+
+  <section class="card" id="sec-params">
+    <h2>Parameters</h2>
+    <h3>Config</h3>
+    <div class="f" data-field="template"><label class="chk" title="The node's template type comes from the output data type alone (table_source_row_col_selector), not from Input 1 as well"><input type="checkbox" data-bool="template_output_only"> Output data type alone sets the template type</label></div>
+    <div id="build"></div>
+    <div id="dtype-row"></div>
+    <div class="adds"><button type="button" class="small" data-add="build">+ Add config parameter</button></div>
+    <h3>Runtime</h3>
+    <div class="f" data-field="bypass"><label class="chk" id="bypass-box"><input type="checkbox" data-bool="bypass"> Bypass</label></div>
+    <div id="bypass-row"></div>
+    <div id="runtime"></div>
+    <div class="adds"><button type="button" class="small" data-add="runtime">+ Add runtime parameter</button></div>
+  </section>
+
+  <section class="card" id="sec-memory">
+    <h2>Memory Requirements</h2>
+    <h3>States</h3>
+    <div id="states"></div>
+    <div class="adds"><button type="button" class="small" data-add="states">+ Add state</button></div>
+    <h3>Scratch</h3>
+    <div class="grid">
+      <label class="f"><span>Needed</span>
+        <select data-k="scratch.needed" data-s="1"><option value="no">No</option><option value="yes">Yes</option></select></label>
+      <label class="f wide" id="scratch-size"><span>Size (bytes) <b>*</b></span>
+        <input type="text" data-k="scratch.size" placeholder="max(num_samples, 256) * dtype_size"></label>
+      <label class="f wide" id="scratch-desc"><span>Description</span>
+        <input type="text" data-k="scratch.description" placeholder="Scratch buffer"></label>
+    </div>
+  </section>
+
+  <section class="card" id="sec-code">
+    <h2>Code</h2>
+    <div class="grid one">
+      <div class="f" data-field="code.includes"><span class="lbl">Includes
+        <button class="small hidden" type="button" id="includes-reset">Reset to default</button></span>
+        <textarea class="src" id="includes" spellcheck="false"></textarea></div>
+      <label class="f"><span>Constructor</span><textarea class="src" data-k="code.construction_code" placeholder="_handle = make_unique_handle&lt;char&gt;(...);"></textarea></label>
+      <label class="f"><span>Process</span><textarea class="src" data-k="code.execute_code" placeholder="AUDIOLIB_myKernel_exec(_handle.get(), _in.pBuf, _out.pBuf);"></textarea></label>
+      <label class="f" id="apply-params-box" title="The body of applyTunableParams(params, errorCtx). setParams has already read the new value into params and checked its range; bypass never reaches this code."><span>Apply runtime parameters</span>
+        <span class="hint">Runs when a runtime parameter changes, and once at start-up. <code>params</code> holds the new values, already checked: pass them to your library's set function and report a failure through <code>errorCtx</code>, and the old values are kept. Leave it empty to just store them.</span>
+        <textarea class="src" data-k="code.apply_params_code" placeholder="AUDIOLIB_STATUS status = AUDIOLIB_myKernel_set(_handle.get(), ...);&#10;(void) errorCtx.remapXLIBError(status, &quot;AUDIOLIB_myKernel_set&quot;);"></textarea></label>
+    </div>
+    <div id="libgen-box" data-feature="third_party_libs">
+    <h3>Library files</h3>
+    <div class="grid" id="libfiles"></div>
+    <div class="grid">
+      <div class="f wide lib-group" id="header-paths-group" data-field="libgen.header_paths"><span>Header include path(s)</span><div class="lib-list" id="header-paths"></div>
+        <button type="button" class="small lib-add" data-lib-key="header_paths">+ Add include path</button></div>
+      <label class="f"><span>Host build</span>
+        <select data-k="libgen.host_build" data-s="1"><option value="no">No</option><option value="yes">Yes</option></select></label>
+    </div>
+    <div class="grid" id="host-libfiles" style="margin-top: 8px;"></div>
+    </div>
+  </section>
+
+  <section class="card" id="sec-test" data-feature="testing_section">
+    <h2>Testing</h2>
+    <div id="test-sdk">
+    <p class="hint">Optional. The expected output comes from the kernel's Python model in the SDK; the cases are the rows of
+      its <code>test_cases_list.csv</code>, run by <code>test/unit/test_operator_cases.py</code>.</p>
+    <div class="grid one">
+      <label class="f" data-feature="pyeval"><span>Model</span><input type="text" data-k="pyeval.model" spellcheck="false"
+        title="The model class's dotted path under tisp/test/TISP_idat_gen. It is built once per node from the parameters, and its exec() runs once per frame."></label>
+      <label class="f" data-feature="sdk_cases"><span>Case table</span><input type="text" data-k="sdk_cases.csv" spellcheck="false"
+        title="Relative to the SDK's tisp tree. Left blank, the path shown is used."></label>
+      <label class="f" data-feature="sdk_cases"><span>Case from a row</span>
+        <span class="hint">One <code>name: expression</code> per line, from the row's columns: <code>case_id</code> (required),
+          axis names, parameters, <code>dtype</code>, <code>num_blocks</code>, <code>tolerance</code>, <code>input</code>.</span>
+        <textarea class="src" data-k="sdk_cases.config" spellcheck="false"
+          placeholder="case_id: ID&#10;num_channels: numChannels&#10;num_samples: numSamples&#10;dtype: sdk_dtype(dType)&#10;num_blocks: numBlocks"></textarea></label>
+    </div>
+    <details class="more">
+      <summary>More options</summary>
+      <div class="grid one">
+        <label class="f" data-feature="pyeval"><span>Model arguments</span>
+          <span class="hint">Only for constructor arguments whose name or value differs from the descriptor's: <code>name: expression</code> per line.</span>
+          <textarea class="src" data-k="pyeval.args" spellcheck="false" placeholder="pDelaySize: pDelaySamples"></textarea></label>
+        <label class="f" data-feature="sdk_cases"><span>Rows to run (optional)</span><input type="text" data-k="sdk_cases.where" spellcheck="false"
+          placeholder="(optional; empty = every row)" title="An expression over the row's columns (and soc) for rows the operator cannot run, e.g. enableMMA == 0."></label>
+        <label class="f" data-feature="sdk_cases"><span>Import for the cases (optional)</span><input type="text" data-k="sdk_cases.import" spellcheck="false"
+          placeholder="(optional) e.g. DSPLIB.TISP_myKernel.myKernel" title="Modules whose names the case expressions call (dotted; several, comma-separated)."></label>
+      </div>
+      <p class="hint">Case helpers: <code>rng</code>, <code>case_seed</code>, <code>sdk_row</code>, <code>sdk_dtype</code>,
+        <code>enum_value</code>. An array parameter left out is random within its range.</p>
+    </details>
+    </div>
+    <details class="more" id="sc-box">
+      <summary>Signal chain tests</summary>
+      <p class="hint sc-intro">Optional — blank fields use the defaults. <span class="info" title="Written to the master JSON's test.tolerance and test.signal_chain, read by the signal chain test generator (tools/generate_signal_chains.py). Stateful may be declared here (blank: measured); nonlinear and the spectral roles are measured or derived. The tolerance applies to signal chains with integer I/O; it is not the tolerance of the SDK unit-test cases.">ⓘ</span></p>
+      <div class="sc-row">
+        <label class="f" title="Per-element tolerance in LSB when a chain with integer I/O contains this operator. 0 = exact; set it for a kernel that is not bit-exact against the reference (filters, FFTs)."><span>Tolerance (LSB)</span><input type="text" data-k="tolerance.lsb" spellcheck="false" placeholder="0 (exact)"></label>
+        <label class="f" title="A scalar parameter counting the operator's chained recursive sections (cascade_biquad: numStages): the tolerance is then tolerance x sqrt(its value)."><span>Grows with</span><input type="text" data-k="tolerance.scale_param" spellcheck="false" placeholder="(no parameter)"></label>
+      </div>
+      <div class="f" data-field="signal_chain.ranges">
+        <span title="One row per parameter. (automatic) = no rule: SDK case values, else the descriptor's min/max/enum, else the default. Any other choice is a function of value_generators.py or operator_value_generators.py (listed from the source by the tool) and shows that function's arguments, e.g. range: min, max, step; choices: choices.">Test ranges</span>
+        <div id="sc-values"></div>
+      </div>
+      <div class="sc-row sc-opts">
+        <label class="f" title="The operator's role in signal chains. standard: a normal processing operator. dtype_converter: output dtype set by a parameter (shows the conversions). shape_converter: layout/shape adapter. spectrum: FFT / spectral operator (shows the spectrum role). logic_mask: logic / mask operator, placed only by the logic_masks profile."><span>Category</span>
+          <select data-k="signal_chain.category">
+            <option value="standard" selected>standard</option><option value="dtype_converter">dtype_converter</option><option value="shape_converter">shape_converter</option><option value="spectrum">spectrum</option><option value="logic_mask">logic_mask</option>
+          </select></label>
+        <label class="f" id="sc-spectrum-role" title="enter (forward FFT), exit (inverse FFT), or process (in the spectral domain between enter and exit)."><span>Spectrum role</span>
+          <select data-k="signal_chain.spectrum_role">
+            <option value="enter" selected>enter</option><option value="exit">exit</option><option value="process">process</option>
+          </select></label>
+        <label class="f" title="Whether the output depends on earlier frames (delays, filters, fades). Yes by default when the operator has state buffers, else No; follows the state buffers until you change it here."><span>Stateful</span>
+          <select data-k="signal_chain.stateful">
+            <option value="true">Yes</option><option value="false" selected>No</option>
+          </select></label>
+      </div>
+      <div class="f" id="sc-conversions" data-field="signal_chain.conversions" title="Which data types convert to which, among the input's data types. The diagonal is a no-op (disabled); untick a pair the kernel does not convert.">
+        <span>Conversions (source row to destination column)</span>
+        <div id="sc-conv-grid"></div>
+      </div>
+      <details class="more">
+        <summary>More options</summary>
+        <div class="sc-row sc-opts">
+          <label class="f" title="Largest channel count the signal chain generator feeds each input (a kernel limit). Leave blank for no limit."><span>Max input channels</span><input type="number" min="1" step="1" data-k="signal_chain.max_channels" placeholder="— (unlimited)"></label>
+          <label class="chk" title="Compiler-internal operator (e.g. delay_dru); the generator never places it in a chain."><input type="checkbox" data-bool="signal_chain.internal"> Internal</label>
+          <label class="chk" title="Tick when the planner moves the operator's state to DRU rings (delay_n_channel). Unticked (default) leaves it out of the master JSON."><input type="checkbox" data-bool="signal_chain.dru_offloaded"> DRU offloaded</label>
+        </div>
+        <div class="sc-row sc-opts">
+          <span class="sc-inline">
+            <label class="chk" title="Valid only on a subset of the audio range"><input type="checkbox" data-bool="signal_chain.input_range.on"> Restricted input range</label>
+            <span class="sc-inline" id="sc-range-fields">
+              <input type="text" data-k="signal_chain.input_range.min" spellcheck="false" placeholder="min" title="Lowest valid input">
+              <input type="text" data-k="signal_chain.input_range.max" spellcheck="false" placeholder="max" title="Highest valid input">
+              <label class="chk"><input type="checkbox" data-bool="signal_chain.input_range.exclude_zero"> exclude zero</label>
+            </span>
+          </span>
+        </div>
+      </details>
+    </details>
+  </section>
+</div>
+
+<div class="out">
+  <section class="card">
+    <h2>Checks</h2>
+    <div id="issues"></div>
+    <div id="gen-msgs"></div>
+  </section>
+  <section class="card">
+    <h2>Output <code id="spec-path"></code></h2>
+    <div class="tabs" id="tabs">
+      <button data-tab="overview" class="on">Overview</button>
+      <button data-tab="intake">Operator Spec</button>
+      <button data-tab="master">Master JSON</button>
+      <button data-tab="hpp">.hpp</button>
+      <button data-tab="cpp">.cpp</button>
+      <button data-tab="mak">Makefile</button>
+    </div>
+    <div class="toolbar" style="margin:0 0 10px">
+      <button class="primary" id="btn-generate" title="Writes the node into includes/ and src/, and the master JSON into jsons/, of this repository">Generate files</button>
+      <button id="btn-download">Download</button>
+      <button id="btn-copy">Copy</button>
+    </div>
+    <div class="gen-opts-box" id="gen-opts">
+      <label id="opt-register-label" title="Add the node's header to includes/tisp.hpp"><input type="checkbox" id="opt-register" checked> Register in tisp.hpp</label>
+      <label title="Overwrite existing node files and descriptor in this repository"><input type="checkbox" id="opt-force"> Overwrite</label>
+    </div>
+    <pre id="py"></pre>
+    <iframe id="overview" class="overview hidden" sandbox="" title="Node overview"></iframe>
+    <div class="status" id="status"></div>
+  </section>
+</div>
+</main>
+
+<script src="operator_form.js"></script>
+</body>
+</html>

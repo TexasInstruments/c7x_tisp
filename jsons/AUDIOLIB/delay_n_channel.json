@@ -1,0 +1,226 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "delay_n_channel",
+  "master_id": 1200,
+  "display_name": "Delay N-Channel",
+  "doc_path": "docs/html/operators/delay_n_channel.html",
+  "library": "audiolib",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input",
+      "supported_dtypes": [
+        "float32",
+        "float64"
+      ],
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ],
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output",
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ],
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 2,
+        "name": "Delay Mode",
+        "parameter_name": "mode",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "linear",
+          "1": "circular"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Delay algorithm. 0 = Linear (shift-register delay line); 1 = Circular (ring-buffer delay line, delay buffer must be power-of-2 sized, minimum 512 bytes)."
+        },
+        "ctor_field": {
+          "struct": "build"
+        }
+      }
+    ],
+    "config_params": [
+      {
+        "name": "Interleaved Layout",
+        "parameter_name": "is_interleaved",
+        "dtype": "int32",
+        "default": 1,
+        "enum": {
+          "0": "Planar",
+          "1": "Interleaved"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Data layout. 0 = planar [channels, samples], 1 = interleaved [samples, channels]."
+        }
+      },
+      {
+        "name": "Memory Residence",
+        "parameter_name": "residence",
+        "dtype": "string",
+        "default": "l2",
+        "enum": {
+          "l2": "L2",
+          "ddr": "DDR"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Where the node's state and coefficients live: L2 (default) or DDR. DDR frees L2 but the kernel reads them in place, which is slower."
+        }
+      }
+    ],
+    "embedded_params": [
+      {
+        "relay_input_index": 1,
+        "name": "Delay Sizes",
+        "parameter_name": "pDelaySize",
+        "dtype": "uint32",
+        "shape_spec": "[num_channels]",
+        "default": 0,
+        "gui": {
+          "widget": "table",
+          "validate": [
+            {
+              "constraints": {
+                "min": 0
+              },
+              "message": "Must be >= 0"
+            }
+          ],
+          "tooltip": "Per-channel delay in samples [num_channels]. Value 0 = passthrough for that channel."
+        },
+        "ctor_field": {
+          "struct": "build"
+        }
+      }
+    ],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "interleaved",
+    "input": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "in_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "output": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "scratch": {
+      "description": "Kernel working buffer, one input frame (dim0 x dim1 elements).",
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "ptr_key": "scratch_ptr"
+    },
+    "persistent": {
+      "delay_nch_{instance}_state": {
+        "size_formula": "(dim1 if is_interleaved else dim0) * (max(soc_circular_alignment, pow2_ceil(((dim0 if is_interleaved else dim1) + max(pDelaySize)) * dtype_size)) // dtype_size) * dtype_size if mode == 1 else (dim1 if is_interleaved else dim0) * ((dim0 if is_interleaved else dim1) + max(pDelaySize)) * dtype_size",
+        "alignment_formula": "max(soc_circular_alignment, pow2_ceil(((dim0 if is_interleaved else dim1) + max(pDelaySize)) * dtype_size)) if mode == 1 else soc_alignment",
+        "description": "Per-channel delay line state buffer. Linear mode: (num_samples + max(pDelaySize)) * dtype_size per channel row. Circular mode: max(512, next_power_of_2((num_samples + max(pDelaySize)) * dtype_size)) bytes per channel row."
+      }
+    }
+  },
+  "tvm": {
+    "op_name": "tisp_delay_n_channel",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "AUDIOLIB.TISP_delayNChannel.delayNChannel.DelayNChannel"
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::AUDIOLIB::DelayNChannel",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "states",
+      "scratch",
+      "scratch_bytes",
+      "build_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Delays",
+    "shapeWidget": "square",
+    "iconWidget": "",
+    "tooltip": "Multi-channel audio delay line. Supports linear and circular delay modes. Per-channel delay sizes are set at construction time. Maximum 64 channels."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_delayNChannel/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dType)",
+        "num_channels": "numChannels",
+        "num_samples": "numSamples",
+        "is_interleaved": "interleave",
+        "mode": "mode",
+        "pDelaySize": "rng.integers(0, maxDelay + 1, numChannels)",
+        "num_blocks": "numBlocks"
+      }
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {
+        "pDelaySize": {
+          "generator": "range",
+          "min": 1,
+          "max": 1024
+        }
+      },
+      "stateful": true,
+      "dru_offloaded": true,
+      "max_channels": 64
+    }
+  }
+}

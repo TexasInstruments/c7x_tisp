@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="320" viewBox="0 0 960 320" font-family="Inter, 'Segoe UI', Roboto, 'Noto Sans', 'Liberation Sans', Arial, sans-serif">
+<rect width="960" height="320" fill="#FFFFFF"/>
+<text x="84" y="24" font-size="11.5" fill="#57606A">input level</text>
+<path d="M84,100 L300,100 L300,48 L620,48 L620,100 L904,100" fill="none" stroke="#57606A" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="300" y1="32" x2="300" y2="262" stroke="#8C959F" stroke-width="1.2" stroke-dasharray="4 4"/>
+<text x="306" y="24" font-size="13" font-weight="600" fill="#1F2328">A</text>
+<line x1="620" y1="32" x2="620" y2="262" stroke="#8C959F" stroke-width="1.2" stroke-dasharray="4 4"/>
+<text x="626" y="24" font-size="13" font-weight="600" fill="#1F2328">B</text>
+<text x="84" y="144" font-size="11.5" fill="#57606A">limiter gain</text>
+<line x1="84" y1="164" x2="904" y2="164" stroke="#E6EAEF" stroke-width="1"/>
+<line x1="84" y1="244" x2="904" y2="244" stroke="#E6EAEF" stroke-width="1"/>
+<text x="912" y="168" font-size="11.5" fill="#57606A">0 dB</text>
+<text x="912" y="248" font-size="11.5" fill="#57606A">reduced</text>
+<path d="M84,164 L300,164 C312,164 318,244 336,244 L620,244 C638,244 646,164 676,164 L904,164" fill="none" stroke="#0072B2" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M84,164 L300,164 C340,164 372,244 430,244 L620,244 C700,244 750,164 830,164 L904,164" fill="none" stroke="#E69F00" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="8 5"/>
+<text x="360" y="280" font-size="11.5" font-weight="600" text-anchor="middle" fill="#57606A">attack</text>
+<text x="690" y="280" font-size="11.5" font-weight="600" text-anchor="middle" fill="#57606A">release</text>
+<line x1="84" y1="304" x2="116" y2="304" stroke="#0072B2" stroke-width="2.4"/>
+<text x="124" y="308" font-size="11.5" fill="#57606A">attack_coeff / release_coeff near 0.1: fast</text>
+<line x1="520" y1="304" x2="552" y2="304" stroke="#E69F00" stroke-width="2.4" stroke-dasharray="8 5"/>
+<text x="560" y="308" font-size="11.5" fill="#57606A">near 0.9: slow</text>
+</svg>

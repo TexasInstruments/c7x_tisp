@@ -1,0 +1,146 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "ifftr1dBatched",
+  "master_id": 1100,
+  "display_name": "Inverse Real FFT 1D Batched",
+  "doc_path": "docs/html/operators/ifftr1dBatched.html",
+  "library": "fftlib",
+  "supported_layouts": [
+    "planar"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input",
+      "supported_dtypes": [
+        "float32"
+      ],
+      "shape_spec": {
+        "planar": [
+          "num_channels",
+          "2 * fft_size if fullSpectrum == 1 else fft_size + 2"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output",
+      "shape_spec": {
+        "planar": [
+          "num_channels",
+          "fft_size"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 1,
+        "name": "Input Mode",
+        "parameter_name": "fullSpectrum",
+        "dtype": "bool",
+        "default": 0,
+        "enum": {
+          "0": "Half spectrum",
+          "1": "Full spectrum"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "IFFTR input mode (0 = complex input, 1 = full spectrum)."
+        },
+        "ctor_field": {
+          "struct": "build"
+        }
+      }
+    ],
+    "config_params": [],
+    "embedded_params": [],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "planar",
+    "input": {
+      "size_formula": "out_dim0 * (2 * out_dim1 if fullSpectrum == 1 else out_dim1 + 2) * dtype_size"
+    },
+    "output": {
+      "size_formula": "out_dim0 * out_dim1 * dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "out_dim1 * dtype_size"
+    },
+    "scratch": {
+      "description": "Inverse-FFT working buffer, 2 x num_channels x out_dim1 elements.",
+      "size_formula": "2 * dim0 * out_dim1 * dtype_size",
+      "ptr_key": "scratch_ptr"
+    },
+    "persistent": null
+  },
+  "tvm": {
+    "op_name": "tisp_ifftr1dBatched",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "FFTLIB.TISP_ifftr1dBatched.ifftr1dBatched.Ifftr1dBatched"
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::FFTLIB::IFFTR1dBatched",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "scratch",
+      "scratch_bytes",
+      "build_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Transforms",
+    "shapeWidget": "square",
+    "iconWidget": "",
+    "tooltip": "Batched 1D inverse real FFT. Processes num_channels independent IFFTs."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/FFTLIB/TISP_ifftr1dBatched/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "num_channels": "numChannels",
+        "fft_size": "numPoints",
+        "fullSpectrum": "fullSpectrum",
+        "_signal": "rng.uniform(-1, 1, (numBlocks, numChannels, numPoints))",
+        "input": "np.concatenate(list((np.fft.fft(_signal, axis=2) if fullSpectrum else np.fft.rfft(_signal, axis=2)).astype(np.complex64).view(np.float32)), axis=1)",
+        "tolerance": "2 ** -3"
+      }
+    },
+    "tolerance": {
+      "lsb": 8,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "spectrum",
+      "ranges": {},
+      "spectrum_role": "exit",
+      "stateful": false
+    }
+  }
+}

@@ -1,0 +1,253 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "table_look_up",
+  "master_id": 5100,
+  "display_name": "Table Lookup",
+  "doc_path": "",
+  "library": "audiolib",
+  "supported_layouts": [
+    "planar"
+  ],
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input0",
+      "supported_dtypes": [
+        "float32",
+        "int32"
+      ],
+      "shape_spec": {
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output0",
+      "shape_spec": {
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "dtype": {
+        "mode": "parameter",
+        "specifier": "output_dtype",
+        "allowed_dtypes": {
+          "float32": [
+            "float32"
+          ],
+          "int32": [
+            "int32",
+            "float32"
+          ]
+        },
+        "unspecified_dtype": {
+          "float32": "float32",
+          "int32": "float32"
+        }
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 2,
+        "name": "Table Samples",
+        "parameter_name": "tableSamples",
+        "dtype": "uint32",
+        "default": 16,
+        "constraints": {
+          "min": 1,
+          "max": 65535
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Number of entries of the table (at least 1)."
+        }
+      },
+      {
+        "relay_input_index": 3,
+        "name": "Min Value",
+        "parameter_name": "minVal",
+        "dtype": "float32",
+        "default": 0.0,
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Float input value mapped to the first table entry. Unused for an int32 input."
+        }
+      },
+      {
+        "relay_input_index": 4,
+        "name": "Max Value",
+        "parameter_name": "maxVal",
+        "dtype": "float32",
+        "default": 1.0,
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Float input value mapped to the last table entry. Unused for an int32 input."
+        }
+      },
+      {
+        "relay_input_index": 5,
+        "name": "Lookup Table Size",
+        "parameter_name": "tableLookupSize",
+        "dtype": "uint32",
+        "default": 256,
+        "constraints": {
+          "min": 1,
+          "max": 65535
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Entries of the device lookup table. On C7524 a table of at most this many entries is read from it."
+        }
+      }
+    ],
+    "config_params": [
+      {
+        "name": "Table / Output Data Type",
+        "parameter_name": "output_dtype",
+        "dtype": "string",
+        "default": "float32",
+        "enum": {
+          "float32": "float32",
+          "int32": "int32"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Element type of the table and of the output: float32 for a float32 input; int32 or float32 for an int32 input."
+        }
+      }
+    ],
+    "embedded_params": [
+      {
+        "relay_input_index": 1,
+        "name": "Table",
+        "parameter_name": "pTable",
+        "dtype": "signal_outputs[0].dtype",
+        "shape_spec": "[tableSamples]",
+        "default": 0.0,
+        "tunable": {
+          "enabled": true,
+          "param_id": 0
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "file_picker",
+          "file_type": "csv",
+          "placeholder": "Upload pTable as a .csv file",
+          "tooltip": "Lookup table of tableSamples entries, in the output type. Set at node construction; the node has no setParams."
+        }
+      }
+    ],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "planar",
+    "input": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "in_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "output": {
+      "size_formula": "dim0 * dim1 * out_dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "dim1 * out_dtype_size"
+    },
+    "scratch": null,
+    "persistent": null
+  },
+  "tvm": {
+    "op_name": "tisp_table_look_up",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "AUDIOLIB.TISP_tableLookup.tableLookup.TableLookup",
+      "args": {
+        "table_samples": "tableSamples",
+        "min_val": "minVal",
+        "max_val": "maxVal"
+      }
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::AUDIOLIB::Tablelookup",
+    "template_from": "signal_inputs[0].dtype + signal_outputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "build_params",
+      "tunable_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Math",
+    "shapeWidget": "square",
+    "iconWidget": "sineWave",
+    "tooltip": "Nearest-entry table lookup with clamping: a float sample is mapped linearly from [minVal, maxVal] onto the table, an int32 sample is the table index."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_tableLookup/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(srcDataType)",
+        "output_dtype": "sdk_dtype(tableDataType)",
+        "num_channels": "1",
+        "num_samples": "srcSamples",
+        "num_blocks": "numBlocks"
+      }
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {
+        "pTable": {
+          "generator": "range",
+          "min": "minVal",
+          "max": "maxVal"
+        }
+      },
+      "stateful": false
+    }
+  }
+}

@@ -1,0 +1,226 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "threshold_detector",
+  "master_id": 4500,
+  "display_name": "Threshold Detector",
+  "doc_path": "",
+  "library": "dsplib",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input0",
+      "supported_dtypes": [
+        "float32",
+        "float64",
+        "int8",
+        "uint8",
+        "int16",
+        "uint16",
+        "int32",
+        "uint32",
+        "int64",
+        "uint64"
+      ],
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ],
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output0",
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ],
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "dtype": {
+        "mode": "map",
+        "specifier": "input_dtype",
+        "dtype_map": {
+          "int8": "uint8",
+          "uint8": "uint8",
+          "int16": "uint16",
+          "uint16": "uint16",
+          "int32": "uint32",
+          "uint32": "uint32",
+          "int64": "uint64",
+          "uint64": "uint64",
+          "float32": "uint32",
+          "float64": "uint64"
+        }
+      },
+      "gui": {
+        "label": "Out"
+      },
+      "description": "1 where the comparison holds, else 0; unsigned integer of the input's size."
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 1,
+        "name": "Threshold",
+        "parameter_name": "threshold",
+        "dtype": "float32",
+        "default": 0.0,
+        "tunable": {
+          "enabled": true,
+          "param_id": 0
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Scalar every input element is compared with. Held as float32 by TVM and cast to the node's element type."
+        }
+      },
+      {
+        "relay_input_index": 2,
+        "name": "Operation",
+        "parameter_name": "opType",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "==",
+          "1": "!=",
+          "2": "<",
+          "3": "<=",
+          "4": ">",
+          "5": ">="
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 1
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Relational operator: output is 1 where input <op> threshold holds, else 0."
+        }
+      }
+    ],
+    "config_params": [
+      {
+        "name": "Interleaved Layout",
+        "parameter_name": "is_interleaved",
+        "dtype": "int32",
+        "default": 1,
+        "enum": {
+          "0": "Planar",
+          "1": "Interleaved"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "0 = planar [channels, samples], 1 = interleaved [samples, channels]."
+        }
+      }
+    ],
+    "embedded_params": [],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "interleaved",
+    "input": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "in_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "output": {
+      "size_formula": "dim0 * dim1 * out_dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "dim1 * out_dtype_size"
+    },
+    "scratch": null,
+    "persistent": null
+  },
+  "tvm": {
+    "op_name": "tisp_threshold_detector",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "DSPLIB.TISP_thresholdDetector.thresholdDetector.ThresholdDetector",
+      "args": {
+        "dtype": "cpp_type(in_dtype)",
+        "op_type": "opType",
+        "constant": "threshold",
+        "num_rows": "num_channels",
+        "num_cols": "num_samples",
+        "is_interleave": "int(is_interleaved)"
+      }
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::DSPLIB::ThresholdDetector",
+    "template_from": "signal_inputs[0].dtype + signal_outputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "tunable_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Logic",
+    "shapeWidget": "square",
+    "iconWidget": "sineWave",
+    "tooltip": "Compares every input element with a scalar threshold (== != < <= > >=) and outputs 1 where it holds, 0 elsewhere, as the unsigned integer type of the input's size. Threshold and operator are runtime-tunable."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/DSPLIB/TISP_thresholdDetector/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dType)",
+        "num_channels": "inChannels",
+        "num_samples": "inSamples",
+        "num_blocks": "numBlocks",
+        "is_interleaved": "isInterleave",
+        "threshold": "constant",
+        "opType": "opType"
+      }
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "logic_mask",
+      "ranges": {},
+      "stateful": false
+    }
+  }
+}

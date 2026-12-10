@@ -1,0 +1,100 @@
+{
+  "name": "customTdf2CascadePerChannelCoeff",
+  "description": "CustomTdf2CascadePerChannelCoeff node.",
+  "doc_path": "docs/html/operators/customTdf2CascadePerChannelCoeff.html",
+  "id": 600100,
+  "library": "custom",
+  "supported_layouts": [
+    "interleaved"
+  ],
+  "default_layout": null,
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "gui": {
+    "group": "Custom",
+    "icon_widget": "sineWave",
+    "shape_widget": "square"
+  },
+  "inputs": [
+    {
+      "name": "input0",
+      "channels": "num_channels",
+      "block_size": "num_samples",
+      "dtypes": [
+        "float32"
+      ],
+      "description": "interleaved",
+      "size_formula": "num_channels * num_samples * dtype_size",
+      "pitch_formula": "dim1 * dtype_size"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output0",
+      "same_as_input": true,
+      "channels": "num_channels",
+      "block_size": "num_samples",
+      "description": "interleaved",
+      "size_formula": "num_channels * num_samples * dtype_size",
+      "pitch_formula": "dim1 * dtype_size"
+    }
+  ],
+  "states": [
+    {
+      "name": "pBiquadState",
+      "size": "numBands * statePerBiquad * num_channels * 8",
+      "description": "pBiquadState state"
+    },
+    {
+      "name": "pRawCoeffs",
+      "size": "(numBands * coeffCount) * num_channels * dtype_size",
+      "description": "pRawCoeffs state"
+    }
+  ],
+  "scratch": null,
+  "build_time_params": [
+    {
+      "name": "coeffCount",
+      "type": "int32_t",
+      "display_name": "Coefficient Count",
+      "value": 5,
+      "gui_widget": "text_input",
+      "tooltip": "coeffCount"
+    },
+    {
+      "name": "numBands",
+      "type": "int32_t",
+      "display_name": "Number of Bands",
+      "value": 5,
+      "gui_widget": "text_input",
+      "tooltip": "numBands"
+    },
+    {
+      "name": "statePerBiquad",
+      "type": "int32_t",
+      "display_name": "State Per Biquad",
+      "value": 2,
+      "gui_widget": "text_input",
+      "tooltip": "statePerBiquad"
+    }
+  ],
+  "bypass": false,
+  "runtime_params": [],
+  "code": {
+    "includes": "#include <common/TISP_common.hpp>\n#include <common/TISP_bufDesc.hpp>\n#include \"TISP_customTdf2CascadePerChannelCoeff.hpp\"\n#include <cstdio>\n#include <cstring>\n\n#include \"CustomTdf2CascadePerChannelCoeff_Helper.h\"\n",
+    "construction_code": "",
+    "execute_code": "/* Interleaved I/O: width = channels, height = samples per channel */\nconst size_t numChannels = static_cast<size_t>(_in.width);\nconst size_t blockSize   = static_cast<size_t>(_in.height);\nconst size_t numBands    = static_cast<size_t>(_config.numBands);\n\nconst T *pIn    = static_cast<const T *>(_in.pBuf);\nT       *pOut   = static_cast<T *>(_out.pBuf);\nconst T *pCoeff = static_cast<const T *>(_pRawCoeffs.pBuf); /* [band][b0 b1 b2 a1 a2][channel] */\ndouble  *pState = static_cast<double *>(_pBiquadState.pBuf); /* [band][wd1 wd2][channel] */\n\nfor (size_t band = 0U; band < numBands; band++) {\n   const T *pBandCoeff = &pCoeff[band * 5U * numChannels];\n   double  *pBandState = &pState[band * 2U * numChannels];\n   /* Band 0 reads the input; each later band filters the previous band's output in place */\n   const T *pSrc = (band == 0U) ? pIn : pOut;\n\n   for (size_t ch = 0U; ch < numChannels; ch++) {\n      tdf2BiquadInterleaved<T>(pSrc, pOut, pBandCoeff, &pBandState[ch], numChannels, blockSize, ch);\n   }\n}",
+    "uses": []
+  },
+  "library_generation": {
+    "lib_files": {
+      "AM62D": "/home/sivadeep.pr@neurealm.local/ti/dspzeno_sdk_am275x_12_02_00_01/thirdparty/CustomTdf2CascadePerChannelCoeff_Helper/lib/am62dx/libCustomTdf2CascadePerChannelCoeff_Helper.release.a",
+      "AM275": "/home/sivadeep.pr@neurealm.local/ti/dspzeno_sdk_am275x_12_02_00_01/thirdparty/CustomTdf2CascadePerChannelCoeff_Helper/lib/am275x/libCustomTdf2CascadePerChannelCoeff_Helper.release.a"
+    },
+    "header_path": "/home/sivadeep.pr@neurealm.local/ti/dspzeno_sdk_am275x_12_02_00_01/thirdparty/CustomTdf2CascadePerChannelCoeff_Helper/includes",
+    "host_build": false,
+    "host_lib": ""
+  }
+}

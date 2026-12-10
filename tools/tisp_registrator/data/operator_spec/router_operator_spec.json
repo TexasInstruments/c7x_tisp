@@ -1,0 +1,120 @@
+{
+  "name": "router",
+  "id": 800,
+  "library": "audiolib",
+  "description": "Routes selected input channels to output based on a channel index map.",
+  "doc_path": "docs/html/operators/router.html",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "default_layout": "interleaved",
+  "display_name": "Router",
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "gui": {
+    "group": "Signal Routing",
+    "icon_widget": ""
+  },
+  "inputs": [
+    {
+      "name": "input",
+      "channels": "num_channels",
+      "block_size": "num_samples",
+      "dtypes": [
+        "float32",
+        "float64"
+      ],
+      "size_formula": "align_up(num_samples, vec_ele_count) * num_channels * dtype_size if is_interleaved else align_up(num_samples * dtype_size, soc_alignment) * num_channels",
+      "pitch_formula": "num_channels * dtype_size if is_interleaved else align_up(num_samples * dtype_size, soc_alignment)"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output",
+      "same_as_input": false,
+      "channels": "num_out_channels",
+      "block_size": "num_samples",
+      "size_formula": "align_up(num_samples, vec_ele_count) * num_out_channels * dtype_size if is_interleaved else align_up(num_samples * dtype_size, soc_alignment) * num_out_channels",
+      "pitch_formula": "num_out_channels * dtype_size if is_interleaved else input_pitch if num_out_channels == num_channels else align_up(num_samples * dtype_size, soc_alignment)"
+    }
+  ],
+  "states": [],
+  "scratch": "align_up(num_out_channels, vec_ele_count) * num_samples * dtype_size",
+  "scratch_description": "Routing working buffer, num_out_channels rows vector-padded.",
+  "build_time_params": [
+    {
+      "name": "num_out_channels",
+      "type": "int32_t",
+      "display_name": "Output Channels",
+      "value": 8,
+      "gui_widget": "textbox",
+      "tooltip": "Number of output channels. Must equal config.shape[0].",
+      "min": 1,
+      "max": 16
+    }
+  ],
+  "bypass": false,
+  "runtime_params": [
+    {
+      "name": "pChannelIndices",
+      "type": "uint32_t",
+      "display_name": "Channel Map",
+      "array": true,
+      "size": "num_out_channels",
+      "value": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "gui_widget": "table",
+      "tooltip": "Channel routing indices [num_out_channels]. Each entry is an input channel index (0-based). Indices >= num_in_channels produce a muted (zero) output channel."
+    }
+  ],
+  "pyeval": {
+    "model": "AUDIOLIB.TISP_router.router.Router"
+  },
+  "sdk_cases": {
+    "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_router/test_cases_list.csv",
+    "config": {
+      "case_id": "ID",
+      "dtype": "sdk_dtype(dType)",
+      "num_channels": "inChannels",
+      "num_samples": "inSamples",
+      "is_interleaved": "isInterleave",
+      "num_out_channels": "len(outChannels)",
+      "pChannelIndices": "outChannels",
+      "num_blocks": "numBlocks"
+    }
+  },
+  "code": {
+    "includes": "#include \"TISP_AUDIOLIB_common.hpp\"\n#include \"common/AUDIOLIB_bufParams.h\"\n#include <TISP_router.hpp>\n#include <cstdio>\n#include <cstring>\n",
+    "global_definition": "",
+    "construction_code": "/***********************************************************************/\n      /* Initialize data structures required by AUDIOLIB_router from AUDIOLIB */\n      /***********************************************************************/\n\n      AUDIOLIB_router_InitArgs kerInitArgs;\n      kerInitArgs.funcStyle    = AUDIOLIB_FUNCTION_OPTIMIZED;\n      kerInitArgs.isInterleave = _in.isInterleave;\n      kerInitArgs.numOutputs   = static_cast<uint32_t>(_numOutChannels);\n\n      _handle = make_unique_handle<char>(AUDIOLIB_router_getHandleSize(&kerInitArgs));\n\n      if (!_handle) {\n         errorCtx.setMemoryError(\"Router constructor\", \"failed to allocate router handle\");\n      }\n      else {\n         AUDIOLIB_bufParams2D_t bufParamsIn  = TISP_toAudiolibBufParams2D<T>(_in);\n         AUDIOLIB_bufParams2D_t bufParamsOut = TISP_toAudiolibBufParams2D<T>(_out);\n         AUDIOLIB_bufParams1D_t bufParamsChannelIndex;\n\n         // AUDIOLIB_router_init_checkParams requires the index buffer type to match the data type\n         bufParamsChannelIndex.data_type = static_cast<uint32_t>(AUDIOLIB_element_dType<T>::value);\n         bufParamsChannelIndex.dim_x     = static_cast<uint32_t>(_numOutChannels);\n\n         /******************************************************************************/\n         /* Validate parameters before init                                            */\n         /******************************************************************************/\n\n         AUDIOLIB_STATUS status = AUDIOLIB_router_init_checkParams(_handle.get(), &bufParamsIn, &bufParamsChannelIndex,\n                                                                   &bufParamsOut, &kerInitArgs);\n\n         /******************************************************************************/\n         /* Call init function from AUDIOLIB for router to set SE/SA params           */\n         /******************************************************************************/\n\n         if (errorCtx.remapXLIBError(status, \"AUDIOLIB_router_init_checkParams\")) {\n            status = AUDIOLIB_router_init(_handle.get(), &bufParamsIn, &bufParamsChannelIndex, &bufParamsOut,\n                                          &kerInitArgs);\n            if (errorCtx.remapXLIBError(status, \"AUDIOLIB_router_init\")) {\n               applyChannelIndices(_channelIndices, \"Router constructor\", errorCtx);\n            }\n         }\n      }",
+    "execute_code": "AUDIOLIB_router_exec(_handle.get(), _in.pBuf, _out.pBuf, _scratch);",
+    "apply_params_code": "",
+    "uses": [
+      "audiolib"
+    ]
+  },
+  "tolerance": {
+    "lsb": 0,
+    "scale_param": null
+  },
+  "signal_chain": {
+    "category": "standard",
+    "ranges": {},
+    "max_channels": 32
+  }
+}
