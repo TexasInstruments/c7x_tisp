@@ -1,0 +1,9 @@
+ID,dType,widthIn,heightIn,inPitch,outPitch,blockWidth,blockHeight,testPattern,alignStride,AM275 SOC,samplingRate,levelDetector,rmsTime,lookaheadSamples,thresholdDb,deltaDb,holdTime,attackTime,releaseTime,openTime,closeTime,floorGain,signal
+1,float,6400,1,6400,6400,32,1,STATIC,FALSE,yes,48000,0,0.005,144,-40.0,3.0,0.01,0.005,0.005,0.001,0.02,0.01,steps
+2,float,6400,2,6400,6400,32,2,STATIC,FALSE,yes,48000,1,0.005,144,-40.0,3.0,0.01,0.005,0.005,0.001,0.02,0.0,steps
+3,float,6400,2,6400,6400,32,2,STATIC,FALSE,no,48000,2,0.002,144,-40.0,3.0,0.01,0.005,0.005,0.001,0.02,0.01,steps
+4,float,7680,1,7680,7680,32,1,STATIC,FALSE,no,48000,0,0.005,7,-40.0,3.0,0.0,0.001,0.003,0.001,0.001,0.01,chatter
+5,float,5280,3,5280,5280,33,3,STATIC,FALSE,no,44100,1,0.005,100,-35.0,4.0,0.01,0.002,0.002,0.001,0.003,0.0,steps
+6,float,3072,12,3072,3072,48,12,STATIC,FALSE,no,48000,2,0.002,48,-30.0,2.0,0.005,0.002,0.002,0.001,0.001,0.01,steps
+7,float,1600,9,1600,1600,16,9,STATIC,FALSE,no,96000,0,0.005,144,-50.0,6.0,0.002,0.0005,0.0005,0.002,0.002,0.01,steps
+8,float,10560,2,10560,10560,32,2,STATIC,FALSE,no,48000,0,0.005,144,-40.0,3.0,0.01,0.005,0.005,0.001,0.02,0.01,bursts
