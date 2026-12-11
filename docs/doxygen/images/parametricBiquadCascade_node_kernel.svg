@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="360" viewBox="0 0 900 360" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="900" height="360" fill="#ffffff"/>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#475569"/>
+    </marker>
+  </defs>
+
+  <text x="450" y="34" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">ParametricBiquadCascade: block diagram</text>
+
+  <!-- design parameters: constructor defaults, then setParams -->
+  <rect x="20" y="54" width="200" height="84" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+  <text x="120" y="74" text-anchor="middle" font-size="13" font-weight="700" fill="#14532d">constructor defaults</text>
+  <text x="120" y="90" text-anchor="middle" font-size="13" font-weight="700" fill="#14532d">/ setParams</text>
+  <text x="120" y="108" text-anchor="middle" font-size="11" fill="#14532d">kFilterType &#183; kFreq &#183; kGain</text>
+  <text x="120" y="124" text-anchor="middle" font-size="11" fill="#14532d">kQ &#183; kAll, per [set][stage]</text>
+  <line x1="220" y1="96" x2="246" y2="96" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- coefficient design -->
+  <rect x="250" y="54" width="230" height="84" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+  <text x="365" y="74" text-anchor="middle" font-size="14" font-weight="700" fill="#4c1d95">design every stage</text>
+  <text x="365" y="92" text-anchor="middle" font-size="11" fill="#4c1d95">double: RBJ cookbook (2nd order),</text>
+  <text x="365" y="107" text-anchor="middle" font-size="11" fill="#4c1d95">prewarped bilinear (1st order)</text>
+  <text x="365" y="122" text-anchor="middle" font-size="11" fill="#4c1d95">&#8594; float [b0 b1 b2 a1 a2], pole check</text>
+  <line x1="480" y1="96" x2="506" y2="96" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- coefficients handed to the kernel, ramped when smoothingTime > 0 -->
+  <rect x="510" y="54" width="250" height="84" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+  <text x="635" y="74" text-anchor="middle" font-size="14" font-weight="700" fill="#1e3a8a">kernel coefficients</text>
+  <text x="635" y="92" text-anchor="middle" font-size="11" fill="#1e3a8a">smoothingTime &gt; 0: linear ramp to the</text>
+  <text x="635" y="107" text-anchor="middle" font-size="11" fill="#1e3a8a">new design, one step per block</text>
+  <text x="635" y="122" text-anchor="middle" font-size="11" fill="#1e3a8a">(DSPLIB_cascadeBiquadCoeffSmoothing)</text>
+  <line x1="635" y1="138" x2="635" y2="172" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- input -->
+  <rect x="20" y="182" width="140" height="56" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="90" y="207" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Input x</text>
+  <text x="90" y="226" text-anchor="middle" font-size="12" fill="#92400e">interleaved, float</text>
+  <line x1="160" y1="210" x2="196" y2="210" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- cascade of S biquad stages, one kernel call per exec() -->
+  <rect x="200" y="176" width="520" height="68" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+  <rect x="215" y="188" width="110" height="44" rx="6" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+  <text x="270" y="208" text-anchor="middle" font-size="13" font-weight="700" fill="#1e3a8a">biquad 1</text>
+  <text x="270" y="224" text-anchor="middle" font-size="11" fill="#1e3a8a">stage 0</text>
+  <line x1="325" y1="210" x2="351" y2="210" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="355" y="188" width="110" height="44" rx="6" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+  <text x="410" y="208" text-anchor="middle" font-size="13" font-weight="700" fill="#1e3a8a">biquad 2</text>
+  <text x="410" y="224" text-anchor="middle" font-size="11" fill="#1e3a8a">stage 1</text>
+  <line x1="465" y1="210" x2="491" y2="210" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="520" y="215" text-anchor="middle" font-size="18" font-weight="700" fill="#475569">&#8230;</text>
+  <line x1="545" y1="210" x2="571" y2="210" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="575" y="188" width="130" height="44" rx="6" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+  <text x="640" y="208" text-anchor="middle" font-size="13" font-weight="700" fill="#1e3a8a">biquad S</text>
+  <text x="640" y="224" text-anchor="middle" font-size="11" fill="#1e3a8a">stage numStages-1</text>
+  <line x1="720" y1="210" x2="746" y2="210" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- output -->
+  <rect x="750" y="182" width="130" height="56" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="815" y="207" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Output y</text>
+  <text x="815" y="226" text-anchor="middle" font-size="12" fill="#92400e">same layout as x</text>
+
+  <!-- filter state carried across exec() calls -->
+  <path d="M640,244 C640,262 270,262 270,250" fill="none" stroke="#475569" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+  <text x="455" y="276" text-anchor="middle" font-size="12" fill="#64748b">state buffer (numStages &#215; state rows per stage, one column per channel) carried across exec() calls</text>
+
+  <!-- bypass: node-local flag, never sent to the kernel -->
+  <path d="M90,238 L90,306 L815,306 L815,242" fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+  <text x="450" y="300" text-anchor="middle" font-size="12" fill="#64748b"><tspan font-weight="700">kBypass = 1</tspan>, selected in exec(): copy input to output (switching bypass on clears the state)</text>
+
+  <text x="450" y="340" text-anchor="middle" font-size="13" fill="#64748b"><tspan font-weight="700" fill="#4c1d95">biquadForm:</tspan> 1 DF1, 2 DF2, 3 TDF2 (DSPLIB_cascadeBiquad) or 4 high precision state space (DSPLIB_cascadeBiquadHighPrecision, default)</text>
+</svg>
