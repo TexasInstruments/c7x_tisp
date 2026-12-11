@@ -62,6 +62,7 @@
 #include "TISP_isolateNCh.hpp"
 #include "TISP_istft.hpp"
 #include "TISP_limiter.hpp"
+#include "TISP_linkwitzRileyFilter.hpp"
 #include "TISP_log.hpp"
 #include "TISP_logicalComparator.hpp"
 #include "TISP_logicalNOT.hpp"
