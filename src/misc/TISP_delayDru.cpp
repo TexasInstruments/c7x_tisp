@@ -14,6 +14,9 @@
 #if !defined(HOST_EMULATION)
 #include "../superNode/TISP_dmaUtils.hpp"
 #include <kernel/dpl/CacheP.h>
+#if defined(SOC_AM62DX) || defined(SOC_AM62AX)
+#include <kernel/nortos/dpl/c75/CacheP_c75.h>
+#endif
 #endif
 
 namespace TISP {
@@ -382,8 +385,8 @@ template <typename T> void DelayDru<T>::exec() noexcept
       runPreparedTr(_pTrMemRead.get(), ringBase, outBase);
    }
 #if defined(SOC_AM62DX) || defined(SOC_AM62AX)
-   // Snoops are off (errata i2506): drop stale L1D lines of _out before the next node reads it.
-   CacheP_inv(_out.pBuf, static_cast<uint32_t>(_frameBytesTotal), CacheP_TYPE_L1D);
+   // Snoops are off (errata i2506): drop stale L1D lines (global invalidate) before the next node reads _out.
+   CacheP_invL1dAll();
 #endif
 
    _writeOff = (_writeOff + _frameSamples) % _ringSamplesPerCh;
