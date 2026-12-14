@@ -7,6 +7,7 @@
 #include "TISP_ErrorCtxt.hpp"
 #include "TISP_common.hpp"
 #include <cstdint>
+#include <dsplib.h>
 
 namespace TISP {
 

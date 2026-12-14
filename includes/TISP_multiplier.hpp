@@ -19,15 +19,6 @@ namespace DSPLIB {
 /**@{*/
 
 /**
- * @struct MultiplierConfig
- * @brief Construction-time parameters of the @ref Multiplier node.
- */
-struct MultiplierConfig {
-   bool oneChannelOutput = false; /*!< `true`: multiply all channels of all inputs into a single output channel,
-                                       `false`: channel-wise product (or AGC multiply, see @ref Multiplier). */
-};
-
-/**
  * \class Multiplier
  * @brief Provides node-level APIs for the DSPLIB_multiplier kernel from DSPLIB.
  * @tparam T : Supports float and double.
@@ -49,6 +40,15 @@ struct MultiplierConfig {
  * @note Interleaved layout with `oneChannelOutput = true` reads whole tiles of VL rows, so every input buffer must
  *       hold its height rounded up to a multiple of VL rows (see DSPLIB_multiplier.h).
  */
+
+/**
+ * @struct MultiplierConfig
+ * @brief Construction-time parameters of the @ref Multiplier node.
+ */
+struct MultiplierConfig {
+   bool oneChannelOutput = false; /*!< `true`: multiply all channels of all inputs into a single output channel,
+                                       `false`: channel-wise product (or AGC multiply, see @ref Multiplier). */
+};
 
 template <typename T> class Multiplier final : public VirtualOp {
 
