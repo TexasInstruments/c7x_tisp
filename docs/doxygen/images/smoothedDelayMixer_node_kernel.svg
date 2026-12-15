@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1840" height="540" viewBox="0 0 1840 540" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="1840" height="540" fill="#ffffff"/>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#475569"/>
+    </marker>
+  </defs>
+
+  <text x="920" y="34" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">SmoothedDelayMixer: block diagram</text>
+  <text x="920" y="58" text-anchor="middle" font-size="13" fill="#475569">N inputs → M outputs · path p = m · N + i is input i feeding output m · every path has its own delay D_mi and gain G_mi</text>
+
+  <!-- Input / output -->
+  <rect x="30" y="161" width="180" height="104" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="120" y="187" text-anchor="middle" font-size="14" font-weight="700" fill="#92400e">Input x</text>
+  <text x="120" y="211" text-anchor="middle" font-size="12.5" fill="#92400e">N channels × S samples</text>
+  <text x="120" y="230" text-anchor="middle" font-size="12.5" fill="#92400e">float or double</text>
+  <text x="120" y="249" text-anchor="middle" font-size="12.5" fill="#92400e">(non-)interleaved</text>
+  <rect x="1630" y="161" width="180" height="104" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="1720" y="187" text-anchor="middle" font-size="14" font-weight="700" fill="#92400e">Output y</text>
+  <text x="1720" y="211" text-anchor="middle" font-size="12.5" fill="#92400e">M channels × S samples</text>
+  <text x="1720" y="230" text-anchor="middle" font-size="12.5" fill="#92400e">same layout and S as input</text>
+
+  <!-- Delay state -->
+  <rect x="250" y="161" width="220" height="104" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+  <text x="360" y="187" text-anchor="middle" font-size="14" font-weight="700" fill="#115e59">Delay state</text>
+  <text x="360" y="211" text-anchor="middle" font-size="12.5" fill="#115e59">one row per INPUT channel</text>
+  <text x="360" y="230" text-anchor="middle" font-size="12.5" fill="#115e59">mode 0: linear</text>
+  <text x="360" y="249" text-anchor="middle" font-size="12.5" fill="#115e59">mode 1: circular</text>
+  <line x1="210" y1="213" x2="248" y2="213" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Taps -->
+  <rect x="540" y="86" width="240" height="104" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+  <text x="660" y="112" text-anchor="middle" font-size="14" font-weight="700" fill="#115e59">Old tap (per path)</text>
+  <text x="660" y="136" text-anchor="middle" font-size="12.5" fill="#115e59">x_i[n − Dold_mi]</text>
+  <text x="660" y="155" text-anchor="middle" font-size="12.5" fill="#115e59">delay before the change</text>
+  <rect x="540" y="236" width="240" height="104" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+  <text x="660" y="262" text-anchor="middle" font-size="14" font-weight="700" fill="#115e59">New tap (per path)</text>
+  <text x="660" y="286" text-anchor="middle" font-size="12.5" fill="#115e59">x_i[n − Dnew_mi]</text>
+  <text x="660" y="305" text-anchor="middle" font-size="12.5" fill="#115e59">target delay in samples</text>
+  <text x="660" y="324" text-anchor="middle" font-size="12.5" fill="#115e59">0 ≤ D ≤ maxDelay</text>
+  <path d="M470,213 C 505,213 505,138 538,138" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M470,213 C 505,213 505,288 538,288" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Cross-fade -->
+  <rect x="860" y="161" width="300" height="104" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+  <text x="1010" y="187" text-anchor="middle" font-size="14" font-weight="700" fill="#115e59">Cross-fade (per path)</text>
+  <text x="1010" y="211" text-anchor="middle" font-size="12.5" fill="#115e59">fading: x_mi = new + w[n] · (old − new)</text>
+  <text x="1010" y="230" text-anchor="middle" font-size="12.5" fill="#115e59">steady: x_mi[n] = x_i[n − D_mi]</text>
+  <path d="M780,138 C 820,138 820,200 858,200" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M780,288 C 820,288 820,226 858,226" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Fade weight -->
+  <rect x="860" y="330" width="300" height="104" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+  <text x="1010" y="356" text-anchor="middle" font-size="14" font-weight="700" fill="#115e59">Fade weight (shared by all paths)</text>
+  <text x="1010" y="380" text-anchor="middle" font-size="12.5" fill="#115e59">w[−1] = 1,  w[n] = w[n−1] · (1 − kd)</text>
+  <text x="1010" y="399" text-anchor="middle" font-size="12.5" fill="#115e59">kd = 1 − exp(−1 / (fs · smoothingTimeDelay / 1000))</text>
+  <line x1="1010" y1="330" x2="1010" y2="267" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Gain -->
+  <rect x="1200" y="161" width="180" height="104" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+  <text x="1290" y="187" text-anchor="middle" font-size="14" font-weight="700" fill="#115e59">Gain (per path)</text>
+  <text x="1290" y="211" text-anchor="middle" font-size="12.5" fill="#115e59">g_mi[n] · x_mi[n]</text>
+  <line x1="1160" y1="213" x2="1198" y2="213" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Gain smoothing -->
+  <rect x="1200" y="330" width="300" height="104" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+  <text x="1350" y="356" text-anchor="middle" font-size="14" font-weight="700" fill="#115e59">Gain smoothing (one-pole, per path)</text>
+  <text x="1350" y="380" text-anchor="middle" font-size="12.5" fill="#115e59">g[n] = g[n−1] · (1 − kg) + G_mi · kg</text>
+  <text x="1350" y="399" text-anchor="middle" font-size="12.5" fill="#115e59">kg = 1 − exp(−1 / (fs · smoothingTimeGain / 1000))</text>
+  <line x1="1290" y1="330" x2="1290" y2="267" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Sum -->
+  <rect x="1420" y="161" width="170" height="104" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+  <text x="1505" y="187" text-anchor="middle" font-size="14" font-weight="700" fill="#115e59">Sum over inputs</text>
+  <text x="1505" y="211" text-anchor="middle" font-size="12.5" fill="#115e59">y_m[n] =</text>
+  <text x="1505" y="230" text-anchor="middle" font-size="12.5" fill="#115e59">Σ_i g_mi[n] · x_mi[n]</text>
+  <line x1="1380" y1="213" x2="1418" y2="213" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="1590" y1="213" x2="1628" y2="213" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Parameters -->
+  <rect x="540" y="380" width="260" height="124" rx="10" fill="#e0e7ff" stroke="#4f46e5" stroke-width="2"/>
+  <text x="670" y="406" text-anchor="middle" font-size="14" font-weight="700" fill="#3730a3">setParams</text>
+  <text x="670" y="430" text-anchor="middle" font-size="12.5" fill="#3730a3">kDelay → Dnew_mi (N · M, samples)</text>
+  <text x="670" y="449" text-anchor="middle" font-size="12.5" fill="#3730a3">kGain → G_mi (N · M, linear)</text>
+  <text x="670" y="468" text-anchor="middle" font-size="12.5" fill="#3730a3">kSmoothingTimeDelay / Gain (ms)</text>
+  <text x="670" y="487" text-anchor="middle" font-size="12.5" fill="#3730a3">kAll → all of the above</text>
+  <line x1="660" y1="380" x2="660" y2="342" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M800,440 C 830,440 830,382 858,382" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M800,470 C 1180,470 1180,452 1350,452 L1350,436" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="250" y="380" width="220" height="104" rx="10" fill="#e0e7ff" stroke="#4f46e5" stroke-width="2"/>
+  <text x="360" y="406" text-anchor="middle" font-size="14" font-weight="700" fill="#3730a3">Config</text>
+  <text x="360" y="430" text-anchor="middle" font-size="12.5" fill="#3730a3">mode (0: linear, 1: circular)</text>
+  <text x="360" y="449" text-anchor="middle" font-size="12.5" fill="#3730a3">maxDelay (samples, ≤ 48000)</text>
+  <text x="360" y="468" text-anchor="middle" font-size="12.5" fill="#3730a3">fs = samplingRate (Hz)</text>
+  <line x1="360" y1="380" x2="360" y2="267" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <text x="920" y="530" text-anchor="middle" font-size="12" fill="#64748b">default: every path delay 0, gain 1 · a smoothing time of 0 applies new values at the next frame · a delay change set during a fade starts after that fade ends</text>
+</svg>
