@@ -1,0 +1,94 @@
+{
+  "name": "pulseGenerator",
+  "id": 4800,
+  "library": "audiolib",
+  "description": "Generates a periodic rectangular pulse train on one channel: 1.0 for onTime ms of every period, else 0.0.",
+  "doc_path": "docs/html/operators/pulseGenerator.html",
+  "supported_layouts": ["planar"],
+  "default_layout": "planar",
+  "display_name": "Pulse Generator",
+  "supported_devices": ["AM62D", "AM275"],
+  "supported_socs": ["AM62D", "AM275"],
+  "gui": {"group": "Sources", "icon_widget": "sineWave"},
+  "inputs": [],
+  "outputs": [
+    {
+      "name": "output0",
+      "same_as_input": false,
+      "channels": 1,
+      "block_size": "num_samples"
+    }
+  ],
+  "states": [],
+  "scratch": null,
+  "build_time_params": [
+    {
+      "name": "num_samples",
+      "type": "uint32_t",
+      "display_name": "Num Samples",
+      "value": 1024,
+      "gui_widget": "textbox",
+      "tooltip": "Samples in the output frame (one channel).",
+      "min": 1,
+      "max": 65535,
+      "shape_only": true
+    },
+    {
+      "name": "samplingRate",
+      "type": "int32_t",
+      "display_name": "Sampling Rate",
+      "value": 48000,
+      "gui_widget": "textbox",
+      "tooltip": "Sampling rate in Hz, used to convert period and onTime to samples.",
+      "min": 1,
+      "max": 192000
+    }
+  ],
+  "bypass": false,
+  "runtime_params": [
+    {
+      "name": "period",
+      "type": "float",
+      "display_name": "Period",
+      "value": 10.0,
+      "gui_widget": "textbox",
+      "tooltip": "Total period of the pulse in ms, rounded to the nearest sample (at least 1 sample).",
+      "min": 0.0,
+      "max": 10000.0
+    },
+    {
+      "name": "onTime",
+      "type": "float",
+      "display_name": "On Time",
+      "value": 5.0,
+      "gui_widget": "textbox",
+      "tooltip": "Duration of the 1.0 part of each period in ms; onTime >= period gives a constant 1.0.",
+      "min": 0.0,
+      "max": 10000.0
+    },
+    {
+      "name": "isOn",
+      "type": "int32_t",
+      "display_name": "Run",
+      "value": 1,
+      "gui_widget": "dropdown",
+      "choices": {"0": "Stop", "1": "Run"},
+      "tooltip": "1 runs the pulse; 0 finishes the current period, then outputs 0.0."
+    }
+  ],
+  "pyeval": {
+    "model": "AUDIOLIB.TISP_pulseGenerator.pulseGenerator.PulseGenerator"
+  },
+  "sdk_cases": {
+    "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_pulseGenerator/test_cases_list.csv",
+    "where": "changeFrame == -1 and isOnOffFrame == -1 and isOnOnFrame == -1",
+    "config": {
+      "case_id": "ID",
+      "dtype": "sdk_dtype(dType)",
+      "num_samples": "numSamples",
+      "num_blocks": "numBlocks"
+    }
+  },
+  "tolerance": {"lsb": 0, "scale_param": null},
+  "signal_chain": {"category": "standard", "ranges": {}, "stateful": false}
+}

@@ -1,0 +1,282 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "fir",
+  "master_id": 400,
+  "display_name": "FIR Filter",
+  "doc_path": "docs/html/operators/fir.html",
+  "library": "dsplib",
+  "supported_layouts": [
+    "planar"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input",
+      "supported_dtypes": [
+        "float32"
+      ],
+      "shape_spec": {
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output",
+      "shape_spec": {
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 2,
+        "name": "Number of Taps",
+        "parameter_name": "filterSize",
+        "dtype": "uint32",
+        "default": 64,
+        "constraints": {
+          "min": 1,
+          "max": 1000000
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Number of FIR filter taps (filter order + 1), the node's filterSize. The state buffer holds (num_samples + filterSize - 1) samples per channel."
+        },
+        "ctor_field": {
+          "struct": "build"
+        }
+      }
+    ],
+    "config_params": [
+      {
+        "name": "Bypass Mode",
+        "parameter_name": "bypassMode",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "Normal",
+          "1": "Bypass"
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 0
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Bypass mode: 0 applies processing, 1 copies input to output.",
+          "runtime_only": true,
+          "conditional_disable": {
+            "when_value": "1",
+            "disable_params": [
+              "pCoeffs"
+            ]
+          }
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      }
+    ],
+    "embedded_params": [
+      {
+        "relay_input_index": 1,
+        "name": "Filter Coefficients",
+        "parameter_name": "pCoeffs",
+        "dtype": "float32",
+        "shape_spec": "[num_coeff_channels, filterSize]",
+        "derived_axes": {
+          "num_coeff_channels": "max(1, pCoeffs_size // filterSize)"
+        },
+        "allowed_axes": {
+          "num_coeff_channels": [
+            "1",
+            "num_channels"
+          ]
+        },
+        "default": [
+          [
+            1.0
+          ]
+        ],
+        "tunable": {
+          "enabled": true,
+          "param_id": 1
+        },
+        "gui": {
+          "widget": "file_picker",
+          "file_type": "csv",
+          "placeholder": "Upload coeffs as a .csv file",
+          "tooltip": "FIR tap coefficients, filterSize per row: one row shared by every channel, or one row per channel. The rows (num_coeff_channels) are the coefficient count over filterSize, so a flattened CSV row also works; with one row per channel the node gets enableNchCoefs. float32 only. Default is passthrough (single tap = 1.0)."
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      }
+    ],
+    "codegen_params": [
+      {
+        "name": "MMA Acceleration",
+        "parameter_name": "enableMMA",
+        "description": "enableMMA: MMA-based computation, with MMA-padded coefficient rows (off).",
+        "value": false,
+        "type": "bool",
+        "ctor_field": {
+          "struct": "build"
+        }
+      },
+      {
+        "name": "Q Format",
+        "parameter_name": "enableQ",
+        "description": "enableQ: fixed Q format for MMA-based computation on fixed-point MMA SoCs (off).",
+        "value": false,
+        "type": "bool",
+        "ctor_field": {
+          "struct": "build"
+        }
+      },
+      {
+        "name": "Q Value",
+        "parameter_name": "Q",
+        "description": "Q: the Q value for Q-format computation; used only with enableQ (0).",
+        "value": 0,
+        "ctor_field": {
+          "struct": "build"
+        }
+      },
+      {
+        "name": "Per-Channel Coefficients",
+        "parameter_name": "enableNchCoefs",
+        "description": "enableNchCoefs: true when coeffs has one row per input channel (num_coeff_channels equals the channel count dim0), false for one shared row.",
+        "value": "num_coeff_channels == dim0 and dim0 > 1",
+        "type": "bool",
+        "ctor_field": {
+          "struct": "build"
+        }
+      },
+      {
+        "name": "Coefficient Pitch",
+        "parameter_name": "coeffPitchBytes",
+        "description": "coeffPitchBytes: row stride of the coefficient buffer in bytes, filterSize values per row (the pitch DSPLIB_fir_getSizes requires without MMA).",
+        "value": "filterSize * dtype_size",
+        "ctor_field": {
+          "struct": "build"
+        }
+      }
+    ]
+  },
+  "memory": {
+    "default_layout": "planar",
+    "input": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "in_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "output": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "scratch": null,
+    "persistent": {
+      "fir_{instance}_state": {
+        "size_formula": "dim0 * (dim1 + filterSize - 1) * dtype_size",
+        "description": "Per-channel FIR delay line. Each channel row holds (filterSize - 1) history samples prepended to the new num_samples input samples."
+      }
+    }
+  },
+  "tvm": {
+    "op_name": "tisp_fir",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "DSPLIB.TISP_fir.fir.FIR"
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::DSPLIB::Fir",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "states",
+      "build_params",
+      "tunable_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Filters",
+    "shapeWidget": "square",
+    "iconWidget": "sineWave",
+    "tooltip": "Batched FIR filter (causal convolution) over multi-channel planar input. float32 only. State buffer auto-allocated by codegen; coefficients may be shared across channels or per-channel."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/DSPLIB/TISP_fir/test_cases_list.csv",
+      "where": "enableMMA == 0 and enableQ == 0",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dTypeIn)",
+        "num_channels": "batchSize",
+        "num_samples": "dataSize",
+        "pCoeffs": "rng.uniform(-1, 1, (batchSize if enableNChCoefs else 1, filterSize)) / filterSize"
+      }
+    },
+    "tolerance": {
+      "lsb": 4,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {
+        "filterSize": {
+          "generator": "range",
+          "min": 64,
+          "max": 2048
+        },
+        "pCoeffs": {
+          "generator": "operator_specific",
+          "function": "windowed_lowpass",
+          "cutoff": [
+            0.6,
+            0.95
+          ],
+          "dims": {
+            "num_coeff_channels": {
+              "choices": [
+                1,
+                "num_channels"
+              ]
+            }
+          }
+        }
+      },
+      "stateful": true
+    }
+  }
+}

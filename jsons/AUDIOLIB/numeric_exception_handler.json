@@ -1,0 +1,148 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "numeric_exception_handler",
+  "master_id": 5600,
+  "display_name": "Numeric Exception Handler",
+  "doc_path": "",
+  "library": "audiolib",
+  "supported_layouts": [
+    "planar"
+  ],
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input0",
+      "supported_dtypes": [
+        "float32",
+        "float64"
+      ],
+      "shape_spec": {
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output0",
+      "shape_spec": {
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 1,
+        "name": "Replace Value",
+        "parameter_name": "replaceValue",
+        "dtype": "signal_inputs[0].dtype",
+        "default": 0.0,
+        "tunable": {
+          "enabled": true,
+          "param_id": 0
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Finite value written in place of every subnormal, NaN, +Inf and -Inf sample."
+        }
+      }
+    ],
+    "config_params": [],
+    "embedded_params": [],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "planar",
+    "input": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "in_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "output": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "scratch": null,
+    "persistent": null
+  },
+  "tvm": {
+    "op_name": "tisp_numeric_exception_handler",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "AUDIOLIB.TISP_numericExceptionHandler.numericExceptionHandler.NumericExceptionHandler",
+      "args": {
+        "replace_value": "replaceValue"
+      }
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::AUDIOLIB::NumericExceptionHandler",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "tunable_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Misc",
+    "shapeWidget": "square",
+    "iconWidget": "sineWave",
+    "tooltip": "Replaces every sample that is not zero or normal (subnormal, NaN, +Inf, -Inf) by a constant and counts them. float32 or float64; planar layout only."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_numericExceptionHandler/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dType)",
+        "num_channels": "inChannels",
+        "num_samples": "inSamples",
+        "num_blocks": "numBlocks",
+        "replaceValue": "float(sdk_row['replaceValue'])"
+      }
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {},
+      "stateful": true
+    }
+  }
+}

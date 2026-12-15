@@ -1,0 +1,92 @@
+{
+  "name": "bitwise_and_constant",
+  "description": "ANDs every element of an unsigned integer signal with one constant mask. The mask is tunable at runtime.",
+  "doc_path": "",
+  "id": 5900,
+  "library": "dsplib",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "default_layout": "planar",
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "gui": {
+    "group": "Logic",
+    "icon_widget": "sineWave",
+    "shape_widget": "square"
+  },
+  "inputs": [
+    {
+      "name": "input0",
+      "channels": "num_channels",
+      "block_size": "num_samples",
+      "dtypes": [
+        "uint8",
+        "uint16",
+        "uint32",
+        "uint64"
+      ],
+      "size_formula": "num_channels * num_samples * dtype_size",
+      "pitch_formula": "dim1 * dtype_size"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output0",
+      "same_as_input": true,
+      "channels": "num_channels",
+      "block_size": "num_samples",
+      "size_formula": "num_channels * num_samples * dtype_size",
+      "pitch_formula": "dim1 * dtype_size"
+    }
+  ],
+  "states": [],
+  "scratch": null,
+  "build_time_params": [],
+  "bypass": false,
+  "runtime_params": [
+    {
+      "name": "constant",
+      "type": "T",
+      "display_name": "Mask",
+      "value": 0,
+      "gui_widget": "text_input",
+      "tooltip": "Mask ANDed with every element, in the signal's unsigned type (e.g. 0x0F for uint8)."
+    }
+  ],
+  "code": {
+    "construction_code": "",
+    "execute_code": "",
+    "uses": [
+      "dsplib"
+    ]
+  },
+  "library_generation": null,
+  "pyeval": {
+    "model": "DSPLIB.TISP_bitwiseANDConst.bitwiseANDConst.BitwiseANDConst",
+    "args": {
+      "dType": "cpp_type(in_dtype)"
+    }
+  },
+  "sdk_cases": {
+    "csv": "test/TISP_idat_gen/DSPLIB/TISP_bitwiseANDConst/test_cases_list.csv",
+    "config": {
+      "case_id": "ID",
+      "dtype": "sdk_dtype(dType)",
+      "num_channels": "inChannels",
+      "num_samples": "inSamples",
+      "num_blocks": "numBlocks",
+      "is_interleaved": "isInterleave",
+      "constant": "int(sdk_row['constant'], 0)"
+    }
+  },
+  "tolerance": null,
+  "signal_chain": {
+    "category": "logic_mask",
+    "ranges": {},
+    "stateful": false
+  }
+}

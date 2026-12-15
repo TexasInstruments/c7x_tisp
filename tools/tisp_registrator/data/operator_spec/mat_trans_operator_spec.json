@@ -1,0 +1,82 @@
+{
+  "name": "mat_trans",
+  "id": 500,
+  "library": "dsplib",
+  "description": "2D matrix transpose. Output shape is [cols, rows] (input transposed). Supports int8, int16, int32, int64, uint8, uint16, uint32, uint64, float32, float64. Column alignment constraints: int8/uint8 require cols divisible by 4; int16/uint16 require cols divisible by 2.",
+  "doc_path": "docs/html/operators/mat_trans.html",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "default_layout": "interleaved",
+  "display_name": "Matrix Transpose",
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "gui": {
+    "group": "Matrix Operations",
+    "icon_widget": ""
+  },
+  "inputs": [
+    {
+      "name": "input",
+      "channels": "cols",
+      "block_size": "rows",
+      "dtypes": [
+        "float32",
+        "float64"
+      ],
+      "size_formula": "align_up(dim0, vec_ele_count) * dim1 * dtype_size"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output",
+      "same_as_input": false,
+      "channels": "rows",
+      "block_size": "cols",
+      "size_formula": "align_up(out_dim0, vec_ele_count) * out_dim1 * dtype_size",
+      "pitch_formula": "out_dim1 * out_dtype_size"
+    }
+  ],
+  "states": [],
+  "scratch": null,
+  "build_time_params": [],
+  "bypass": false,
+  "runtime_params": [],
+  "pyeval": {
+    "model": "DSPLIB.TISP_matTrans.matTrans.MatTrans"
+  },
+  "sdk_cases": {
+    "csv": "test/TISP_idat_gen/DSPLIB/TISP_matTrans/test_cases_list.csv",
+    "config": {
+      "case_id": "ID",
+      "dtype": "sdk_dtype(dType)",
+      "rows": "dimY",
+      "cols": "dimX"
+    }
+  },
+  "code": {
+    "includes": "#include \"TISP_DSPLIB_common.hpp\"\n#include \"TISP_virtualOp.hpp\"\n#include <TISP_matTrans.hpp>\n#include <cstring>\n",
+    "global_definition": "",
+    "construction_code": "/***********************************************************************/\n      /* Initialize data structures required by DSPLIB_matrTrans from DSPLIB */\n      /***********************************************************************/\n\n      DSPLIB_matTransInitArgs kerInitArgs;\n      kerInitArgs.dimX      = _in.width;\n      kerInitArgs.dimY      = _in.height;\n      kerInitArgs.funcStyle = DSPLIB_FUNCTION_OPTIMIZED;\n\n      _handle = make_unique_handle<char>(DSPLIB_matTrans_getHandleSize(&kerInitArgs));\n\n      if (!_handle) {\n         errorCtx.setMemoryError(\"MatTrans constructor\", \"failed to allocate matTrans handle\");\n      }\n      else {\n         DSPLIB_bufParams2D_t bufParamsIn  = TISP_toDsplibBufParams2D<T>(_in);\n         DSPLIB_bufParams2D_t bufParamsOut = TISP_toDsplibBufParams2D<T>(_out);\n\n         DSPLIB_STATUS status =\n             DSPLIB_matTrans_init_checkParams(_handle.get(), &bufParamsIn, &bufParamsOut, &kerInitArgs);\n\n         /******************************************************************************/\n         /* Call init function from DSPLIB to for matrix transpose to set SE/SA params */\n         /******************************************************************************/\n\n         if (errorCtx.remapXLIBError(status, \"DSPLIB_matTrans_init_checkParams\")) {\n            status = DSPLIB_matTrans_init(_handle.get(), &bufParamsIn, &bufParamsOut, &kerInitArgs);\n            errorCtx.remapXLIBError(status, \"DSPLIB_matTrans_init\");\n         }\n      }",
+    "execute_code": "DSPLIB_matTrans_exec(_handle.get(), _in.pBuf, _out.pBuf);",
+    "apply_params_code": "",
+    "uses": [
+      "dsplib"
+    ]
+  },
+  "tolerance": {
+    "lsb": 0,
+    "scale_param": null
+  },
+  "signal_chain": {
+    "category": "shape_converter",
+    "ranges": {}
+  }
+}

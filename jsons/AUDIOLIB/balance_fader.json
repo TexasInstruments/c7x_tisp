@@ -1,0 +1,391 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "balance_fader",
+  "master_id": 1300,
+  "display_name": "Balance Fader",
+  "doc_path": "docs/html/operators/balance_fader.html",
+  "library": "audiolib",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input",
+      "supported_dtypes": [
+        "float32"
+      ],
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ],
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output",
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ],
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 2,
+        "name": "Left/Right Control",
+        "parameter_name": "balance",
+        "dtype": "float32",
+        "default": 0.0,
+        "constraints": {
+          "min": -1.0,
+          "max": 1.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 1
+        },
+        "gui": {
+          "widget": "slider",
+          "step": 0.1,
+          "tooltip": "Left/Right Control."
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      },
+      {
+        "relay_input_index": 3,
+        "name": "Front/Rear control",
+        "parameter_name": "fade",
+        "dtype": "float32",
+        "default": 0.0,
+        "constraints": {
+          "min": -1.0,
+          "max": 1.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 2
+        },
+        "gui": {
+          "widget": "slider",
+          "step": 0.1,
+          "tooltip": "Front/Rear control"
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      },
+      {
+        "relay_input_index": 4,
+        "name": "LFE balance gain factor",
+        "parameter_name": "lfeBalanceGainFactor",
+        "dtype": "float32",
+        "default": 0.707,
+        "constraints": {
+          "min": 0.0,
+          "max": 1.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 3
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "LFE balance gain factor."
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      },
+      {
+        "relay_input_index": 5,
+        "name": "LFE fader gain factor",
+        "parameter_name": "lfeFaderGainFactor",
+        "dtype": "float32",
+        "default": 0.707,
+        "constraints": {
+          "min": 0.0,
+          "max": 1.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 4
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "LFE fader gain factor."
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      },
+      {
+        "relay_input_index": 6,
+        "name": "Side gain factor",
+        "parameter_name": "sideGainFactor",
+        "dtype": "float32",
+        "default": 0.707,
+        "constraints": {
+          "min": 0.0,
+          "max": 1.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 5
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Side gain factor"
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      },
+      {
+        "relay_input_index": 7,
+        "name": "LFE Balance Mode",
+        "parameter_name": "lfeBalanceMode",
+        "dtype": "int32",
+        "default": 0,
+        "enum": {
+          "0": "UNAFFECTED",
+          "1": "PARTIAL",
+          "2": "FULL"
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 6
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "LFE Balance Mode. 0 - UNAFFECTED, 1 - PARTIAL, 2 - FULL."
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      },
+      {
+        "relay_input_index": 8,
+        "name": "LFE Fader Mode",
+        "parameter_name": "lfeFaderMode",
+        "dtype": "int32",
+        "default": 0,
+        "enum": {
+          "0": "UNAFFECTED",
+          "1": "AVERAGE",
+          "2": "POSITION_BASED",
+          "3": "FULL"
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 7
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "LFE Fader Mode. 0 - UNAFFECTED, 1 - AVERAGE, 2 - POSITION_BASED, 3 - FULL."
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      }
+    ],
+    "config_params": [
+      {
+        "name": "Interleaved Layout",
+        "parameter_name": "is_interleaved",
+        "dtype": "int32",
+        "default": 1,
+        "enum": {
+          "0": "Planar",
+          "1": "Interleaved"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Layout mode flag."
+        }
+      },
+      {
+        "name": "Bypass Mode",
+        "parameter_name": "bypassMode",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "Normal",
+          "1": "Bypass"
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 0
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Bypass mode: 0 applies processing, 1 copies input to output.",
+          "runtime_only": true,
+          "conditional_disable": {
+            "when_value": "1",
+            "disable_params": [
+              "balance",
+              "fade",
+              "pChannelConfig",
+              "lfeBalanceGainFactor",
+              "lfeFaderGainFactor",
+              "sideGainFactor",
+              "lfeBalanceMode",
+              "lfeFaderMode"
+            ]
+          }
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      }
+    ],
+    "embedded_params": [
+      {
+        "relay_input_index": 1,
+        "name": "Channel Configuration",
+        "parameter_name": "pChannelConfig",
+        "dtype": "int32",
+        "shape_spec": "[num_channels]",
+        "default": 0,
+        "enum": {
+          "0": "FRONT_LEFT",
+          "1": "FRONT_LEFT_TREBBLE",
+          "2": "FRONT_LEFT_MID",
+          "3": "FRONT_LEFT_WOOFER",
+          "4": "FRONT_RIGHT",
+          "5": "FRONT_RIGHT_TREBBLE",
+          "6": "FRONT_RIGHT_MID",
+          "7": "FRONT_RIGHT_WOOFER",
+          "8": "FRONT_CENTER",
+          "9": "LOW_FREQUENCY_EFFECTS",
+          "10": "SIDE_LEFT",
+          "11": "SIDE_RIGHT",
+          "12": "REAR_LEFT",
+          "13": "REAR_RIGHT",
+          "14": "TOP_FRONT_LEFT",
+          "15": "TOP_FRONT_RIGHT",
+          "16": "TOP_MIDDLE_LEFT",
+          "17": "TOP_MIDDLE_RIGHT",
+          "18": "TOP_REAR_LEFT",
+          "19": "TOP_REAR_RIGHT",
+          "20": "OVERHEAD"
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 8
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Speaker type for each channel"
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      }
+    ],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "interleaved",
+    "input": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "in_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "output": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "scratch": null,
+    "persistent": {
+      "balance_fader_{instance}_gains": {
+        "size_formula": "(dim1 if is_interleaved else dim0) * dtype_size",
+        "description": "Per-channel balance/fader gains (_pG). Written once at construction by AUDIOLIB_balanceFader_set; read every frame by exec(). MUST be persistent (dedicated address), not shared scratch: an upstream op that reuses kernel_scratch (e.g. delay_n_channel) would otherwise clobber these gains before exec reads them -- see release_12_01_signalChain."
+      }
+    }
+  },
+  "tvm": {
+    "op_name": "tisp_balance_fader",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "AUDIOLIB.TISP_balanceFader.balanceFader.BalanceFader"
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::AUDIOLIB::BalanceFader",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "states",
+      "tunable_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Gains and Levels",
+    "shapeWidget": "square",
+    "iconWidget": "",
+    "tooltip": "Multi-channel balance and fader control with LFE support."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_balanceFader/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dType)",
+        "_layout": "sdk_json('channel_layouts.json')['layouts'][channelLayoutName]",
+        "num_channels": "_layout['numChannels']",
+        "num_samples": "numSamples",
+        "is_interleaved": "isInterleave",
+        "pChannelConfig": "[enum_value('pChannelConfig', s) for s in _layout['speakers']]",
+        "fade": "fader"
+      }
+    },
+    "tolerance": {
+      "lsb": 4,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {},
+      "stateful": false
+    }
+  }
+}

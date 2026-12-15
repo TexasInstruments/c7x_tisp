@@ -1,0 +1,347 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "cascade_biquad",
+  "master_id": 200,
+  "display_name": "Cascade Biquad",
+  "doc_path": "docs/html/operators/cascade_biquad.html",
+  "library": "dsplib",
+  "supported_layouts": [
+    "interleaved"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input",
+      "supported_dtypes": [
+        "float32"
+      ],
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output",
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 2,
+        "name": "Number of Stages",
+        "parameter_name": "numStages",
+        "dtype": "uint32",
+        "default": 1,
+        "constraints": {
+          "min": 1,
+          "max": 250
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Number of cascaded biquad stages (second-order sections)."
+        },
+        "ctor_field": {
+          "struct": "build"
+        }
+      },
+      {
+        "relay_input_index": 3,
+        "name": "Biquad Form",
+        "parameter_name": "biquadForm",
+        "dtype": "uint32",
+        "default": 1,
+        "enum": {
+          "0": "TIF",
+          "1": "DF1",
+          "2": "DF2",
+          "3": "TDF2"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Digital filter topology: TIF, DF1, DF2, or TDF2. Determines state memory and computational stability."
+        },
+        "ctor_field": {
+          "struct": "build"
+        }
+      }
+    ],
+    "config_params": [
+      {
+        "name": "Bypass Mode",
+        "parameter_name": "bypassMode",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "Normal",
+          "1": "Bypass"
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 0
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Bypass mode: 0 applies processing, 1 copies input to output.",
+          "runtime_only": true,
+          "conditional_disable": {
+            "when_value": "1",
+            "disable_params": [
+              "pCoeffs"
+            ]
+          }
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      }
+    ],
+    "embedded_params": [
+      {
+        "relay_input_index": 1,
+        "name": "Filter Coefficients",
+        "parameter_name": "pCoeffs",
+        "dtype": "float32",
+        "shape_spec": "[numStages, 5]",
+        "kernel_layout": "cascade_biquad_kernel",
+        "default": [
+          [
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        "tunable": {
+          "enabled": true,
+          "param_id": 1
+        },
+        "gui": {
+          "widget": "table",
+          "precision": 6,
+          "columns": [
+            "b0",
+            "b1",
+            "b2",
+            "a1",
+            "a2"
+          ],
+          "stageConfigs": [
+            {
+              "parameter_name": "filter_type",
+              "name": "Filter Type",
+              "tooltip": "The shape of the filter (Low Pass, High Pass, Band Pass, Band Stop).",
+              "dtype": "string",
+              "default": "bypass",
+              "enum": {
+                "lowpass": "Low Pass",
+                "highpass": "High Pass",
+                "bandpass": "Band Pass",
+                "bandstop": "Band Stop",
+                "bypass": "ByPass",
+                "custom": "Custom"
+              }
+            },
+            {
+              "parameter_name": "cutoff_freq",
+              "name": "Cutoff Frequency",
+              "tooltip": "Cutoff frequency relative to Nyquist (0.0 to 1.0).",
+              "dtype": "float32",
+              "precision": 2,
+              "default": 0.5,
+              "constraints": {
+                "min": 0.0,
+                "max": 1.0
+              },
+              "visibleIf": {
+                "filter_type": [
+                  "lowpass",
+                  "highpass"
+                ]
+              }
+            },
+            {
+              "parameter_name": "cutoff_freq_low",
+              "name": "Cutoff Frequency (Low)",
+              "tooltip": "Lower cutoff frequency relative to Nyquist (0.0 to 1.0).",
+              "dtype": "float32",
+              "precision": 2,
+              "default": 0.3,
+              "constraints": {
+                "min": 0.0,
+                "max": 1.0
+              },
+              "visibleIf": {
+                "filter_type": [
+                  "bandpass",
+                  "bandstop"
+                ]
+              }
+            },
+            {
+              "parameter_name": "cutoff_freq_high",
+              "name": "Cutoff Frequency (High)",
+              "tooltip": "Upper cutoff frequency relative to Nyquist (0.0 to 1.0).",
+              "dtype": "float32",
+              "precision": 2,
+              "default": 0.7,
+              "constraints": {
+                "min": 0.0,
+                "max": 1.0
+              },
+              "visibleIf": {
+                "filter_type": [
+                  "bandpass",
+                  "bandstop"
+                ]
+              }
+            }
+          ],
+          "grouping": {
+            "mainGroup": "Filter Coefficients",
+            "stageGroup": "Stage"
+          },
+          "tooltip": "Biquad filter coefficients [b0, b1, b2, a1, a2] for each stage. Defaults to a neutral passthrough filter."
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      }
+    ],
+    "codegen_params": [
+      {
+        "name": "Per-Channel Coefficients",
+        "parameter_name": "enableNChCoeffs",
+        "value": "pCoeffs_ndim == 3",
+        "type": "bool",
+        "description": "True when the coefficients are given per channel as [num_channels, numStages, 5]; false for one [numStages, 5] set shared by every channel.",
+        "ctor_field": {
+          "struct": "build"
+        }
+      }
+    ]
+  },
+  "memory": {
+    "default_layout": "interleaved",
+    "input": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "data_pitch_in_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "output": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "data_pitch_out_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "scratch": null,
+    "persistent": {
+      "cascade_biquad_{instance}_state": {
+        "size_formula": "numStages * (4 if biquadForm == 1 else 2) * dim1 * dtype_size",
+        "description": "Per-stage per-channel state variables. DF1: 4 state vars (xd1, xd2, yd1, yd2); DF2/TDF2/TIF: 2 state vars (wd1, wd2). Layout: dim_y = numStages * state_vars_per_stage, dim_x = num_channels."
+      }
+    }
+  },
+  "tvm": {
+    "op_name": "tisp_cascade_biquad",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "DSPLIB.TISP_cascadeBiquad.cascadeBiquad.CascadeBiquad",
+      "args": {
+        "biquadForm": "'DSPLIB_BIQUAD_' + enum_label('biquadForm', biquadForm)",
+        "pCoeffs": "pCoeffs.reshape(numStages, 5) if pCoeffs.ndim == 1 else pCoeffs",
+        "precision": "'fp32'"
+      }
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::DSPLIB::CascadeBiquad",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "states",
+      "build_params",
+      "tunable_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Filters",
+    "shapeWidget": "square",
+    "iconWidget": "sineWave",
+    "tooltip": "An Infinite Impulse Response (IIR) cascade biquad filter. Processes float32 audio using a sequence of second-order sections."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/DSPLIB/TISP_cascadeBiquad/test_cases_list.csv",
+      "where": "testAm275Evm or not (soc == 'AM275' and platform in ('EVM', 'EVM_BUILD'))",
+      "import": "DSPLIB.TISP_cascadeBiquad.cascadeBiquad",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dataType)",
+        "num_channels": "numChannels",
+        "num_samples": "dataSize",
+        "numStages": "numStages",
+        "biquadForm": "enum_value('biquadForm', biquadForm.replace('DSPLIB_BIQUAD_', ''))",
+        "_seed": "np.random.seed(case_seed)",
+        "_inputs": "CascadeBiquad.generate_inputs(sdk_row['dataType'], dataSize, numChannels, numStages, sdk_row['enableNChCoeffs'], sdk_row['biquadForm'], numExecReps)",
+        "pCoeffs": "_inputs[1]",
+        "bypassMode": "bypassMode",
+        "num_blocks": "1 if biquadForm == enum_value('biquadForm', 'TIF') and numStages > 8 and numChannels > 8 else 2",
+        "tolerance": "2 ** -10",
+        "snr_db": 0
+      }
+    },
+    "tolerance": {
+      "lsb": 4,
+      "scale_param": "numStages"
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {
+        "pCoeffs": {
+          "generator": "operator_specific",
+          "function": "peaking_eq",
+          "max_cut_db": 12,
+          "q": [
+            0.5,
+            1.0
+          ],
+          "freq": [
+            0.1,
+            0.9
+          ]
+        }
+      },
+      "stateful": true
+    }
+  }
+}

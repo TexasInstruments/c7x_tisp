@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="380" viewBox="0 0 960 380" font-family="Inter, 'Segoe UI', Roboto, 'Noto Sans', 'Liberation Sans', Arial, sans-serif">
+<rect width="960" height="380" fill="#FFFFFF"/>
+<text x="75" y="30" font-size="11.5" font-weight="600" fill="#57606A">Increasing memory address</text>
+<line x1="75" y1="44" x2="876" y2="44" stroke="#57606A" stroke-width="1.6"/>
+<path d="M885,44 L875,49 L875,39 Z" fill="#57606A"/>
+<rect x="32" y="60" width="896" height="140" rx="10" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1"/>
+<text x="52" y="90" font-size="14" font-weight="600" fill="#1F2328">Interleaved</text>
+<text x="52" y="108" font-size="11.5" fill="#57606A">is_interleaved = 1</text>
+<rect x="83" y="124" width="58" height="34" rx="5" fill="#DBEBF4" stroke="#0072B2" stroke-width="1.4"/>
+<text x="112" y="146" font-size="11.5" text-anchor="middle" fill="#1F2328">c0 n0</text>
+<rect x="147" y="124" width="58" height="34" rx="5" fill="#DBF1EB" stroke="#009E73" stroke-width="1.4"/>
+<text x="176" y="146" font-size="11.5" text-anchor="middle" fill="#1F2328">c1 n0</text>
+<rect x="211" y="124" width="58" height="34" rx="5" fill="#FCF2DB" stroke="#E69F00" stroke-width="1.4"/>
+<text x="240" y="146" font-size="11.5" text-anchor="middle" fill="#1F2328">c2 n0</text>
+<rect x="275" y="124" width="58" height="34" rx="5" fill="#F8ECF3" stroke="#CC79A7" stroke-width="1.4"/>
+<text x="304" y="146" font-size="11.5" text-anchor="middle" fill="#1F2328">c3 n0</text>
+<text x="208" y="182" font-size="11.5" text-anchor="middle" fill="#57606A">sample 0</text>
+<rect x="355" y="124" width="58" height="34" rx="5" fill="#DBEBF4" stroke="#0072B2" stroke-width="1.4"/>
+<text x="384" y="146" font-size="11.5" text-anchor="middle" fill="#1F2328">c0 n1</text>
+<rect x="419" y="124" width="58" height="34" rx="5" fill="#DBF1EB" stroke="#009E73" stroke-width="1.4"/>
+<text x="448" y="146" font-size="11.5" text-anchor="middle" fill="#1F2328">c1 n1</text>
+<rect x="483" y="124" width="58" height="34" rx="5" fill="#FCF2DB" stroke="#E69F00" stroke-width="1.4"/>
+<text x="512" y="146" font-size="11.5" text-anchor="middle" fill="#1F2328">c2 n1</text>
+<rect x="547" y="124" width="58" height="34" rx="5" fill="#F8ECF3" stroke="#CC79A7" stroke-width="1.4"/>
+<text x="576" y="146" font-size="11.5" text-anchor="middle" fill="#1F2328">c3 n1</text>
+<text x="480" y="182" font-size="11.5" text-anchor="middle" fill="#57606A">sample 1</text>
+<rect x="627" y="124" width="58" height="34" rx="5" fill="#DBEBF4" stroke="#0072B2" stroke-width="1.4"/>
+<text x="656" y="146" font-size="11.5" text-anchor="middle" fill="#1F2328">c0 n2</text>
+<rect x="691" y="124" width="58" height="34" rx="5" fill="#DBF1EB" stroke="#009E73" stroke-width="1.4"/>
+<text x="720" y="146" font-size="11.5" text-anchor="middle" fill="#1F2328">c1 n2</text>
+<rect x="755" y="124" width="58" height="34" rx="5" fill="#FCF2DB" stroke="#E69F00" stroke-width="1.4"/>
+<text x="784" y="146" font-size="11.5" text-anchor="middle" fill="#1F2328">c2 n2</text>
+<rect x="819" y="124" width="58" height="34" rx="5" fill="#F8ECF3" stroke="#CC79A7" stroke-width="1.4"/>
+<text x="848" y="146" font-size="11.5" text-anchor="middle" fill="#1F2328">c3 n2</text>
+<text x="752" y="182" font-size="11.5" text-anchor="middle" fill="#57606A">sample 2</text>
+<rect x="32" y="220" width="896" height="140" rx="10" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1"/>
+<text x="52" y="250" font-size="14" font-weight="600" fill="#1F2328">Planar</text>
+<text x="52" y="268" font-size="11.5" fill="#57606A">is_interleaved = 0</text>
+<rect x="75" y="284" width="58" height="34" rx="5" fill="#DBEBF4" stroke="#0072B2" stroke-width="1.4"/>
+<text x="104" y="306" font-size="11.5" text-anchor="middle" fill="#1F2328">c0 n0</text>
+<rect x="139" y="284" width="58" height="34" rx="5" fill="#DBEBF4" stroke="#0072B2" stroke-width="1.4"/>
+<text x="168" y="306" font-size="11.5" text-anchor="middle" fill="#1F2328">c0 n1</text>
+<rect x="203" y="284" width="58" height="34" rx="5" fill="#DBEBF4" stroke="#0072B2" stroke-width="1.4"/>
+<text x="232" y="306" font-size="11.5" text-anchor="middle" fill="#1F2328">c0 n2</text>
+<text x="168" y="342" font-size="11.5" text-anchor="middle" fill="#57606A">channel 0</text>
+<rect x="283" y="284" width="58" height="34" rx="5" fill="#DBF1EB" stroke="#009E73" stroke-width="1.4"/>
+<text x="312" y="306" font-size="11.5" text-anchor="middle" fill="#1F2328">c1 n0</text>
+<rect x="347" y="284" width="58" height="34" rx="5" fill="#DBF1EB" stroke="#009E73" stroke-width="1.4"/>
+<text x="376" y="306" font-size="11.5" text-anchor="middle" fill="#1F2328">c1 n1</text>
+<rect x="411" y="284" width="58" height="34" rx="5" fill="#DBF1EB" stroke="#009E73" stroke-width="1.4"/>
+<text x="440" y="306" font-size="11.5" text-anchor="middle" fill="#1F2328">c1 n2</text>
+<text x="376" y="342" font-size="11.5" text-anchor="middle" fill="#57606A">channel 1</text>
+<rect x="491" y="284" width="58" height="34" rx="5" fill="#FCF2DB" stroke="#E69F00" stroke-width="1.4"/>
+<text x="520" y="306" font-size="11.5" text-anchor="middle" fill="#1F2328">c2 n0</text>
+<rect x="555" y="284" width="58" height="34" rx="5" fill="#FCF2DB" stroke="#E69F00" stroke-width="1.4"/>
+<text x="584" y="306" font-size="11.5" text-anchor="middle" fill="#1F2328">c2 n1</text>
+<rect x="619" y="284" width="58" height="34" rx="5" fill="#FCF2DB" stroke="#E69F00" stroke-width="1.4"/>
+<text x="648" y="306" font-size="11.5" text-anchor="middle" fill="#1F2328">c2 n2</text>
+<text x="584" y="342" font-size="11.5" text-anchor="middle" fill="#57606A">channel 2</text>
+<rect x="699" y="284" width="58" height="34" rx="5" fill="#F8ECF3" stroke="#CC79A7" stroke-width="1.4"/>
+<text x="728" y="306" font-size="11.5" text-anchor="middle" fill="#1F2328">c3 n0</text>
+<rect x="763" y="284" width="58" height="34" rx="5" fill="#F8ECF3" stroke="#CC79A7" stroke-width="1.4"/>
+<text x="792" y="306" font-size="11.5" text-anchor="middle" fill="#1F2328">c3 n1</text>
+<rect x="827" y="284" width="58" height="34" rx="5" fill="#F8ECF3" stroke="#CC79A7" stroke-width="1.4"/>
+<text x="856" y="306" font-size="11.5" text-anchor="middle" fill="#1F2328">c3 n2</text>
+<text x="792" y="342" font-size="11.5" text-anchor="middle" fill="#57606A">channel 3</text>
+</svg>

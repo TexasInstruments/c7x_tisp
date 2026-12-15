@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="194" viewBox="0 0 960 194" font-family="Inter, 'Segoe UI', Roboto, 'Noto Sans', 'Liberation Sans', Arial, sans-serif">
+<rect width="960" height="194" fill="#FFFFFF"/>
+<text x="480" y="28" font-size="11.5" font-weight="600" text-anchor="middle" fill="#57606A">Example: upSampleRatio = 3, phase = 0</text>
+<text x="250" y="74" font-size="11.5" text-anchor="end" fill="#1F2328">input</text>
+<rect x="264" y="50" width="42" height="34" rx="6" fill="#D1E6F1" stroke="#0072B2" stroke-width="1.6"/>
+<text x="285" y="72" font-size="11.5" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace" fill="#1F2328">0</text>
+<rect x="310" y="50" width="42" height="34" rx="6" fill="#D1E6F1" stroke="#0072B2" stroke-width="1.6"/>
+<text x="331" y="72" font-size="11.5" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace" fill="#1F2328">1</text>
+<rect x="356" y="50" width="42" height="34" rx="6" fill="#D1E6F1" stroke="#0072B2" stroke-width="1.6"/>
+<text x="377" y="72" font-size="11.5" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace" fill="#1F2328">2</text>
+<rect x="402" y="50" width="42" height="34" rx="6" fill="#D1E6F1" stroke="#0072B2" stroke-width="1.6"/>
+<text x="423" y="72" font-size="11.5" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace" fill="#1F2328">3</text>
+<text x="250" y="130" font-size="11.5" text-anchor="end" fill="#1F2328">output</text>
+<rect x="264" y="106" width="42" height="34" rx="6" fill="#D1E6F1" stroke="#0072B2" stroke-width="1.6"/>
+<text x="285" y="128" font-size="11.5" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace" fill="#1F2328">x0</text>
+<rect x="310" y="106" width="42" height="34" rx="6" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1.2"/>
+<text x="331" y="128" font-size="11.5" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace" fill="#8C959F"></text>
+<rect x="356" y="106" width="42" height="34" rx="6" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1.2"/>
+<text x="377" y="128" font-size="11.5" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace" fill="#8C959F"></text>
+<rect x="402" y="106" width="42" height="34" rx="6" fill="#D1E6F1" stroke="#0072B2" stroke-width="1.6"/>
+<text x="423" y="128" font-size="11.5" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace" fill="#1F2328">x1</text>
+<rect x="448" y="106" width="42" height="34" rx="6" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1.2"/>
+<text x="469" y="128" font-size="11.5" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace" fill="#8C959F"></text>
+<rect x="494" y="106" width="42" height="34" rx="6" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1.2"/>
+<text x="515" y="128" font-size="11.5" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace" fill="#8C959F"></text>
+<rect x="540" y="106" width="42" height="34" rx="6" fill="#D1E6F1" stroke="#0072B2" stroke-width="1.6"/>
+<text x="561" y="128" font-size="11.5" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace" fill="#1F2328">x2</text>
+<rect x="586" y="106" width="42" height="34" rx="6" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1.2"/>
+<text x="607" y="128" font-size="11.5" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace" fill="#8C959F"></text>
+<rect x="632" y="106" width="42" height="34" rx="6" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1.2"/>
+<text x="653" y="128" font-size="11.5" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace" fill="#8C959F"></text>
+<rect x="678" y="106" width="42" height="34" rx="6" fill="#D1E6F1" stroke="#0072B2" stroke-width="1.6"/>
+<text x="699" y="128" font-size="11.5" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace" fill="#1F2328">x3</text>
+<rect x="724" y="106" width="42" height="34" rx="6" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1.2"/>
+<text x="745" y="128" font-size="11.5" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace" fill="#8C959F"></text>
+<rect x="770" y="106" width="42" height="34" rx="6" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1.2"/>
+<text x="791" y="128" font-size="11.5" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace" fill="#8C959F"></text>
+<text x="480" y="180" font-size="11.5" text-anchor="middle" fill="#57606A">The output has upSampleRatio times as many samples along the sample axis.</text>
+</svg>

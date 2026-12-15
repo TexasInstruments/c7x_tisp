@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="304" viewBox="0 0 960 304" font-family="Inter, 'Segoe UI', Roboto, 'Noto Sans', 'Liberation Sans', Arial, sans-serif">
+<rect width="960" height="304" fill="#FFFFFF"/>
+<rect x="32" y="44" width="72" height="40" rx="8" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1.4"/>
+<text x="68" y="69" font-size="13" text-anchor="middle" fill="#1F2328">in</text>
+<line x1="108" y1="64" x2="149.4" y2="64" stroke="#57606A" stroke-width="1.6"/>
+<path d="M158.4,64 L148.4,69 L148.4,59 Z" fill="#57606A"/>
+<rect x="162.4" y="36" width="140" height="56" rx="8" fill="#FFFFFF" stroke="#0072B2" stroke-width="1.6"/>
+<text x="232.4" y="60" font-size="13" font-weight="600" text-anchor="middle" fill="#1F2328">Stage 0</text>
+<text x="232.4" y="79" font-size="11.5" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace" fill="#57606A">b0 b1 b2 a1 a2</text>
+<line x1="306.4" y1="64" x2="347.8" y2="64" stroke="#57606A" stroke-width="1.6"/>
+<path d="M356.8,64 L346.8,69 L346.8,59 Z" fill="#57606A"/>
+<rect x="360.8" y="36" width="140" height="56" rx="8" fill="#FFFFFF" stroke="#0072B2" stroke-width="1.6"/>
+<text x="430.8" y="60" font-size="13" font-weight="600" text-anchor="middle" fill="#1F2328">Stage 1</text>
+<text x="430.8" y="79" font-size="11.5" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace" fill="#57606A">b0 b1 b2 a1 a2</text>
+<line x1="504.8" y1="64" x2="546.2" y2="64" stroke="#57606A" stroke-width="1.6"/>
+<path d="M555.2,64 L545.2,69 L545.2,59 Z" fill="#57606A"/>
+<text x="579.2" y="69" font-size="13" text-anchor="middle" fill="#8C959F">⋯</text>
+<line x1="603.2" y1="64" x2="644.6" y2="64" stroke="#57606A" stroke-width="1.6"/>
+<path d="M653.6,64 L643.6,69 L643.6,59 Z" fill="#57606A"/>
+<rect x="657.6" y="36" width="140" height="56" rx="8" fill="#FFFFFF" stroke="#0072B2" stroke-width="1.6"/>
+<text x="727.6" y="60" font-size="13" font-weight="600" text-anchor="middle" fill="#1F2328">Stage N−1</text>
+<text x="727.6" y="79" font-size="11.5" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace" fill="#57606A">b0 b1 b2 a1 a2</text>
+<line x1="801.6" y1="64" x2="843" y2="64" stroke="#57606A" stroke-width="1.6"/>
+<path d="M852,64 L842,69 L842,59 Z" fill="#57606A"/>
+<rect x="856" y="44" width="72" height="40" rx="8" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1.4"/>
+<text x="892" y="69" font-size="13" text-anchor="middle" fill="#1F2328">out</text>
+<text x="480" y="116" font-size="11.5" text-anchor="middle" fill="#57606A">N stages (N = num_stages)</text>
+<text x="32" y="152" font-size="13" font-weight="600" fill="#1F2328">Typical responses of a single stage</text>
+<rect x="32" y="168" width="164" height="118" rx="10" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1"/>
+<text x="48" y="194" font-size="13" font-weight="600" fill="#1F2328">Low-pass</text>
+<line x1="48" y1="268" x2="180" y2="268" stroke="#D0D7DE" stroke-width="1"/>
+<path d="M48,218 L112,218 C132,218 144,248 180,266" fill="none" stroke="#0072B2" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="215" y="168" width="164" height="118" rx="10" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1"/>
+<text x="231" y="194" font-size="13" font-weight="600" fill="#1F2328">High-pass</text>
+<line x1="231" y1="268" x2="363" y2="268" stroke="#D0D7DE" stroke-width="1"/>
+<path d="M231,266 C267,248 279,218 299,218 L363,218" fill="none" stroke="#0072B2" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="398" y="168" width="164" height="118" rx="10" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1"/>
+<text x="414" y="194" font-size="13" font-weight="600" fill="#1F2328">Band-pass</text>
+<line x1="414" y1="268" x2="546" y2="268" stroke="#D0D7DE" stroke-width="1"/>
+<path d="M414,266 C454,264 460,218 480,218 C500,218 506,264 546,266" fill="none" stroke="#0072B2" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="581" y="168" width="164" height="118" rx="10" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1"/>
+<text x="597" y="194" font-size="13" font-weight="600" fill="#1F2328">Band-stop</text>
+<line x1="597" y1="268" x2="729" y2="268" stroke="#D0D7DE" stroke-width="1"/>
+<path d="M597,218 C637,218 643,264 663,264 C683,264 689,218 729,218" fill="none" stroke="#0072B2" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="764" y="168" width="164" height="118" rx="10" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1"/>
+<text x="780" y="194" font-size="13" font-weight="600" fill="#1F2328">Pass-through</text>
+<line x1="780" y1="268" x2="912" y2="268" stroke="#D0D7DE" stroke-width="1"/>
+<path d="M780,218 L912,218" fill="none" stroke="#8C959F" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

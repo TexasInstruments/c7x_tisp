@@ -1,0 +1,111 @@
+{
+  "name": "sinusoidGenerator",
+  "id": 4900,
+  "library": "audiolib",
+  "description": "Generates a sine wave on one channel, gliding from startFrequency to targetFrequency over smoothingTime.",
+  "doc_path": "docs/html/operators/sinusoidGenerator.html",
+  "supported_layouts": ["planar"],
+  "default_layout": "planar",
+  "display_name": "Sinusoid Generator",
+  "supported_devices": ["AM62D", "AM275"],
+  "supported_socs": ["AM62D", "AM275"],
+  "gui": {"group": "Sources", "icon_widget": "sineWave"},
+  "inputs": [],
+  "outputs": [
+    {
+      "name": "output0",
+      "same_as_input": false,
+      "channels": 1,
+      "block_size": "num_samples"
+    }
+  ],
+  "states": [],
+  "scratch": null,
+  "build_time_params": [
+    {
+      "name": "num_samples",
+      "type": "uint32_t",
+      "display_name": "Num Samples",
+      "value": 256,
+      "gui_widget": "textbox",
+      "tooltip": "Samples in the output frame (one channel).",
+      "min": 1,
+      "max": 65535,
+      "shape_only": true
+    },
+    {
+      "name": "startPhase",
+      "type": "float",
+      "display_name": "Start Phase",
+      "value": 0.0,
+      "gui_widget": "textbox",
+      "tooltip": "Phase of the first sample, in degrees."
+    },
+    {
+      "name": "smoothingTime",
+      "type": "float",
+      "display_name": "Smoothing Time",
+      "value": 0.0,
+      "gui_widget": "textbox",
+      "tooltip": "Time to glide from startFrequency to targetFrequency, in ms. 0 starts at targetFrequency.",
+      "min": 0.0,
+      "max": 100000.0
+    },
+    {
+      "name": "samplingRate",
+      "type": "int32_t",
+      "display_name": "Sampling Rate",
+      "value": 48000,
+      "gui_widget": "textbox",
+      "tooltip": "Sampling rate in Hz.",
+      "min": 1,
+      "max": 192000
+    },
+    {
+      "name": "executionMode",
+      "type": "uint32_t",
+      "display_name": "Execution Mode",
+      "value": 1,
+      "gui_widget": "dropdown",
+      "choices": {"0": "SCALAR", "1": "VECTOR"},
+      "tooltip": "0: scalar kernel, 1: vector kernel."
+    },
+    {
+      "name": "startFrequency",
+      "type": "float",
+      "display_name": "Start Frequency",
+      "value": 1000.0,
+      "gui_widget": "textbox",
+      "tooltip": "Frequency of the first sample, in Hz. Ignored when smoothingTime is 0.",
+      "min": 0.01,
+      "max": 96000.0
+    },
+    {
+      "name": "targetFrequency",
+      "type": "float",
+      "display_name": "Target Frequency",
+      "value": 1000.0,
+      "gui_widget": "textbox",
+      "tooltip": "Frequency the signal glides to, in Hz.",
+      "min": 0.01,
+      "max": 96000.0
+    }
+  ],
+  "bypass": false,
+  "runtime_params": [],
+  "pyeval": {
+    "model": "AUDIOLIB.TISP_sinusoidGenerator.sinusoidGenerator.SinusoidGenerator"
+  },
+  "sdk_cases": {
+    "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_sinusoidGenerator/test_cases_list.csv",
+    "config": {
+      "case_id": "ID",
+      "dtype": "sdk_dtype(dType)",
+      "num_samples": "numSamples",
+      "num_blocks": "numBlocks",
+      "executionMode": "enum_value('executionMode', executionMode)"
+    }
+  },
+  "tolerance": {"lsb": 0, "scale_param": null},
+  "signal_chain": {"category": "standard", "ranges": {}, "stateful": false}
+}

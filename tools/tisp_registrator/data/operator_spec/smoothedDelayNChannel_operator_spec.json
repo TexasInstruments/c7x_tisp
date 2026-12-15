@@ -1,0 +1,188 @@
+{
+  "name": "smoothedDelayNChannel",
+  "id": 5500,
+  "library": "audiolib",
+  "description": "Per-channel delay in whole samples that cross-fades from the old delay to a new one when a delay changes, so a change never jumps. Linear or circular delay lines; maximum 64 channels.",
+  "doc_path": "docs/html/operators/smoothedDelayNChannel.html",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "default_layout": "interleaved",
+  "display_name": "Smoothed Delay N-Channel",
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "gui": {
+    "group": "Delays",
+    "icon_widget": ""
+  },
+  "inputs": [
+    {
+      "name": "input0",
+      "channels": "num_channels",
+      "block_size": "num_samples",
+      "dtypes": [
+        "float32",
+        "float64"
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output0",
+      "same_as_input": true
+    }
+  ],
+  "states": [
+    {
+      "name": "delay_state",
+      "size": "num_channels * (num_samples + (maxDelaySamples if delayUnit == 0 else maxDelayMs * samplingRate // 1000 + 1)) * dtype_size",
+      "circular": "mode == 1",
+      "circular_size": "num_channels * (max(soc_circular_alignment, pow2_ceil((num_samples + (maxDelaySamples if delayUnit == 0 else maxDelayMs * samplingRate // 1000 + 1)) * dtype_size)) // dtype_size) * dtype_size",
+      "description": "Per-channel delay line, one row per channel. Linear: (num_samples + max delay) elements per row. Circular: a power-of-two ring of at least 512 bytes per row."
+    }
+  ],
+  "scratch": "(align_up(num_samples, 4 * vec_ele_count) + (align_up(num_channels, vec_ele_count) * num_samples if is_interleaved == 1 else 0)) * dtype_size",
+  "scratch_description": "Kernel working buffer: the fade weights of one frame, plus a transposed output frame when interleaved.",
+  "build_time_params": [
+    {
+      "name": "mode",
+      "type": "uint32_t",
+      "display_name": "Delay Mode",
+      "value": 0,
+      "gui_widget": "dropdown",
+      "choices": {
+        "0": "LINEAR",
+        "1": "CIRCULAR"
+      },
+      "tooltip": "Delay line type. 0 = Linear (history shifted every frame, suits short delays); 1 = Circular (power-of-two ring per channel). Same output, different memory and cycles."
+    },
+    {
+      "name": "delayUnit",
+      "type": "uint32_t",
+      "display_name": "Delay Unit",
+      "value": 0,
+      "gui_widget": "dropdown",
+      "choices": {
+        "0": "Samples",
+        "1": "Milliseconds"
+      },
+      "tooltip": "Unit of the max delay and every delay: 0 = samples (uint32 pDelay), 1 = ms (float pDelay)."
+    },
+    {
+      "name": "maxDelaySamples",
+      "type": "uint32_t",
+      "display_name": "Max Delay (samples)",
+      "value": 128,
+      "array": false,
+      "gui_widget": "text_input",
+      "min": 0,
+      "max": 48000,
+      "tooltip": "Longest delay any channel can take, in samples (at most 48000); used when Delay Unit is samples. Sizes the delay state."
+    },
+    {
+      "name": "maxDelayMs",
+      "type": "float",
+      "display_name": "Max Delay (ms)",
+      "value": 0.0,
+      "array": false,
+      "gui_widget": "text_input",
+      "min": 0.0,
+      "max": 1000.0,
+      "tooltip": "Longest delay any channel can take, in ms; used when Delay Unit is ms. In samples it must not exceed 48000."
+    },
+    {
+      "name": "samplingRate",
+      "type": "int32_t",
+      "display_name": "Sampling Rate",
+      "value": 48000,
+      "array": false,
+      "gui_widget": "text_input",
+      "min": 1,
+      "max": 192000,
+      "tooltip": "Sampling rate in Hz; converts smoothingTime to samples."
+    }
+  ],
+  "bypass": true,
+  "runtime_params": [
+    {
+      "name": "pDelay",
+      "type": "uint32_t",
+      "display_name": "Delays",
+      "array": true,
+      "size": "num_channels",
+      "value": 0,
+      "gui_widget": "table",
+      "min": 0,
+      "max": 48000,
+      "tooltip": "Target delay per channel [num_channels] in Delay Unit (uint32 samples or float32 ms), each at most Max Delay. A change cross-fades from the running delay.",
+      "dtype_map_spec": {
+        "mode": "map",
+        "specifier": "delayUnit",
+        "dtype_map": {
+          "0": "uint32",
+          "1": "float32"
+        }
+      }
+    },
+    {
+      "name": "smoothingTime",
+      "type": "float",
+      "display_name": "Smoothing Time (ms)",
+      "array": false,
+      "value": 0.0,
+      "gui_widget": "text_input",
+      "min": 0.0,
+      "max": 10000.0,
+      "tooltip": "Cross-fade time constant in ms (one-pole). 0 applies a new delay at the next frame."
+    }
+  ],
+  "pyeval": {
+    "model": "AUDIOLIB.TISP_smoothedDelayNChannel.smoothedDelayNChannel.SmoothedDelayNChannel"
+  },
+  "sdk_cases": {
+    "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_smoothedDelayNChannel/test_cases_list.csv",
+    "config": {
+      "case_id": "ID",
+      "dtype": "sdk_dtype(dType)",
+      "num_channels": "numChannels",
+      "num_samples": "numSamples",
+      "num_blocks": "numBlocks",
+      "is_interleaved": "interleave",
+      "mode": "mode",
+      "delayUnit": "delayUnit",
+      "maxDelaySamples": "maxDelay if delayUnit == 0 else 0",
+      "maxDelayMs": "maxDelay if delayUnit == 1 else 0.0",
+      "samplingRate": "samplingRate",
+      "smoothingTime": "smoothingTime",
+      "bypassMode": "bypassMode",
+      "pDelay": "delay"
+    }
+  },
+  "code": {
+    "includes": "#include \"TISP_AUDIOLIB_common.hpp\"\n#include \"TISP_virtualOp.hpp\"\n#include \"common/AUDIOLIB_bufParams.h\"\n#include <AUDIOLIB/TISP_AUDIOLIB_types.hpp>\n#include <TISP_smoothedDelayNChannel.hpp>\n#include <cmath>\n#include <cstdio>\n#include <cstring>\n",
+    "global_definition": "",
+    "construction_code": "AUDIOLIB_smoothedDelayNChannel_InitArgs kerInitArgs = {};\n      kerInitArgs.funcStyle    = AUDIOLIB_FUNCTION_OPTIMIZED;\n      kerInitArgs.interleave   = _in.isInterleave;\n      kerInitArgs.mode         = _config.mode;\n      kerInitArgs.samplingRate = _config.samplingRate;\n      kerInitArgs.maxDelay     = _maxDelay;\n\n      _handle =\n          make_unique_handle<char>(static_cast<size_t>(AUDIOLIB_smoothedDelayNChannel_getHandleSize(&kerInitArgs)));\n      if (_handle.get() == nullptr) {\n         errorCtx.setMemoryError(\"SmoothedDelayNChannel constructor\",\n                                 \"failed to allocate smoothedDelayNChannel handle\");\n      }\n      else {\n         AUDIOLIB_bufParams2D_t bufParamsIn    = TISP_toAudiolibBufParams2D<T>(_in);\n         AUDIOLIB_bufParams2D_t bufParamsDelay = TISP_toAudiolibBufParams2D<T>(_state);\n         AUDIOLIB_bufParams2D_t bufParamsOut   = TISP_toAudiolibBufParams2D<T>(_out);\n\n         AUDIOLIB_STATUS status = AUDIOLIB_smoothedDelayNChannel_init_checkParams(\n             _handle.get(), &bufParamsIn, &bufParamsDelay, &bufParamsOut, &kerInitArgs);\n\n         if (errorCtx.remapXLIBError(status, \"AUDIOLIB_smoothedDelayNChannel_init_checkParams\")) {\n            status = AUDIOLIB_smoothedDelayNChannel_init(_handle.get(), &bufParamsIn, &bufParamsDelay, &bufParamsOut,\n                                                         &kerInitArgs);\n            if (errorCtx.remapXLIBError(status, \"AUDIOLIB_smoothedDelayNChannel_init\")) {\n               cleanInternalBuffers();\n            }\n         }\n      }",
+    "execute_code": "AUDIOLIB_smoothedDelayNChannel_exec(_handle.get(), _in.pBuf, _state.pBuf, _out.pBuf, _scratch);",
+    "apply_params_code": "AUDIOLIB_smoothedDelayNChannel_SetArgs kerSetArgs = {};\n   kerSetArgs.delay         = static_cast<uint32_t *>(params.pDelay);\n   kerSetArgs.smoothingTime = params.smoothingTime;\n   errorCtx.remapXLIBError(AUDIOLIB_smoothedDelayNChannel_set(_handle.get(), &kerSetArgs), \"AUDIOLIB_smoothedDelayNChannel_set\");",
+    "uses": [
+      "audiolib"
+    ]
+  },
+  "tolerance": {
+    "lsb": 0,
+    "scale_param": null
+  },
+  "signal_chain": {
+    "category": "standard",
+    "ranges": {},
+    "stateful": true,
+    "max_channels": 64
+  }
+}

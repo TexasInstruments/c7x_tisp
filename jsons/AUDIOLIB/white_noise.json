@@ -1,0 +1,175 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "white_noise",
+  "master_id": 4700,
+  "display_name": "White Noise",
+  "doc_path": "",
+  "library": "audiolib",
+  "supported_layouts": [
+    "planar"
+  ],
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "signal_inputs": [],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output0",
+      "shape_spec": {
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "dtype": {
+        "mode": "fixed",
+        "specifier": "float32"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 0,
+        "name": "Seed",
+        "parameter_name": "seed",
+        "dtype": "uint32",
+        "default": 42,
+        "constraints": {
+          "min": 0,
+          "max": 4294967295
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Initial 32-bit LCG seed of channel 0. Any value, including 0, is valid; other channels follow at fixed spacing."
+        }
+      },
+      {
+        "relay_input_index": 1,
+        "name": "Range",
+        "parameter_name": "range",
+        "dtype": "float32",
+        "default": 1.0,
+        "constraints": {
+          "min": 0.001,
+          "max": 1000.0
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Output noise is in [-range, +range]."
+        }
+      },
+      {
+        "relay_input_index": 2,
+        "name": "Num Channels",
+        "parameter_name": "num_channels",
+        "dtype": "uint32",
+        "default": 1,
+        "constraints": {
+          "min": 1,
+          "max": 65535
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Number of output channels."
+        }
+      },
+      {
+        "relay_input_index": 3,
+        "name": "Num Samples",
+        "parameter_name": "num_samples",
+        "dtype": "uint32",
+        "default": 1024,
+        "constraints": {
+          "min": 1,
+          "max": 65535
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Samples per channel in the output frame."
+        }
+      }
+    ],
+    "config_params": [],
+    "embedded_params": [],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "planar",
+    "input": null,
+    "output": {
+      "size_formula": "out_dim0 * out_dim1 * out_dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "out_dim1 * out_dtype_size"
+    },
+    "scratch": null,
+    "persistent": null
+  },
+  "tvm": {
+    "op_name": "tisp_white_noise",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "AUDIOLIB.TISP_whiteNoise.whiteNoise.WhiteNoise",
+      "args": {
+        "range_val": "range"
+      }
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::AUDIOLIB::Whitenoise",
+    "template_from": "signal_outputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "build_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Sources",
+    "shapeWidget": "square",
+    "iconWidget": "sineWave",
+    "tooltip": "Generates uncorrelated white noise per channel, uniform in [-range, +range]."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_whiteNoise/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dType)",
+        "num_channels": "numChannels",
+        "num_samples": "numSamples",
+        "seed": "seed",
+        "num_blocks": "numBlocks",
+        "range": "range"
+      }
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {},
+      "stateful": false
+    }
+  }
+}

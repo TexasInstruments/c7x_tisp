@@ -1,0 +1,204 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "down_sample",
+  "master_id": 3100,
+  "display_name": "Downsample",
+  "doc_path": "",
+  "library": "audiolib",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input0",
+      "supported_dtypes": [
+        "float32",
+        "float64"
+      ],
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ],
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output0",
+      "shape_spec": {
+        "interleaved": [
+          "(num_samples - phase + downSampleRatio - 1) // downSampleRatio",
+          "num_channels"
+        ],
+        "planar": [
+          "num_channels",
+          "(num_samples - phase + downSampleRatio - 1) // downSampleRatio"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 1,
+        "name": "Down-Sample Ratio",
+        "parameter_name": "downSampleRatio",
+        "dtype": "uint32",
+        "default": 1,
+        "constraints": {
+          "min": 1,
+          "max": 4294967295
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Decimation factor (>= 1). Every downSampleRatio-th sample is kept."
+        }
+      },
+      {
+        "relay_input_index": 2,
+        "name": "Phase",
+        "parameter_name": "phase",
+        "dtype": "uint32",
+        "default": 0,
+        "constraints": {
+          "min": 0,
+          "max": 4294967295
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Input index of the first kept sample. Must satisfy 0 <= phase < downSampleRatio and phase < numSamples."
+        }
+      }
+    ],
+    "config_params": [
+      {
+        "name": "Interleaved Layout",
+        "parameter_name": "is_interleaved",
+        "dtype": "int32",
+        "default": 1,
+        "enum": {
+          "0": "Planar",
+          "1": "Interleaved"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "0 = planar [channels, samples], 1 = interleaved [samples, channels]."
+        }
+      }
+    ],
+    "embedded_params": [],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "interleaved",
+    "input": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "in_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "output": {
+      "size_formula": "(dim1 if is_interleaved else dim0) * ((dim0 if is_interleaved else dim1) - phase + downSampleRatio - 1) // downSampleRatio * dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "out_dim1 * dtype_size"
+    },
+    "scratch": null,
+    "persistent": null
+  },
+  "tvm": {
+    "op_name": "tisp_down_sample",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "AUDIOLIB.TISP_downSample.downSample.DownSample",
+      "args": {
+        "down_sample_ratio": "downSampleRatio",
+        "phase": "phase"
+      }
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::AUDIOLIB::DownSample",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "build_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Multirate",
+    "shapeWidget": "square",
+    "iconWidget": "sineWave",
+    "tooltip": "Keeps every downSampleRatio-th sample along the sample axis, starting at the chosen phase."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_downSample/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dType)",
+        "num_channels": "inChannels",
+        "num_samples": "inSamples",
+        "is_interleaved": "isInterleave",
+        "downSampleRatio": "downSampleRatio",
+        "phase": "phase",
+        "num_blocks": "numBlocks"
+      }
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {
+        "downSampleRatio": {
+          "generator": "choices",
+          "choices": [1, 2, 3, 4, 5, 6, 8, 16],
+          "where": "num_samples % downSampleRatio == 0"
+        },
+        "phase": {
+          "generator": "range",
+          "min": 0,
+          "max": "min(downSampleRatio, num_samples) - 1"
+        }
+      },
+      "stateful": false
+    }
+  }
+}

@@ -1,0 +1,294 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "delay",
+  "master_id": 4600,
+  "display_name": "Delay",
+  "doc_path": "",
+  "library": "audiolib",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input0",
+      "supported_dtypes": [
+        "float32",
+        "float64"
+      ],
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ],
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output0",
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ],
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 1,
+        "name": "Delay Mode",
+        "parameter_name": "mode",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "linear",
+          "1": "circular"
+        },
+        "constraints": {
+          "min": 0,
+          "max": 1
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Delay algorithm. 0 = Linear (shift-register delay line); 1 = Circular (ring-buffer delay line, buffer rows are a power-of-2 number of samples, minimum 512)."
+        }
+      },
+      {
+        "relay_input_index": 2,
+        "name": "Delay Unit",
+        "parameter_name": "delayMode",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "samples",
+          "1": "frames",
+          "2": "msec"
+        },
+        "constraints": {
+          "min": 0,
+          "max": 2
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Unit of delaySize. 0 = samples; 1 = frames (blockDelay, delay = delaySize * num_samples); 2 = msec (delay read from Delay (msec), converted with the sampling rate).",
+          "conditional_disable": [
+            {
+              "when_value": [
+                0,
+                1
+              ],
+              "disable_params": [
+                "delayMs",
+                "samplingRate"
+              ]
+            },
+            {
+              "when_value": 2,
+              "disable_params": [
+                "delaySize"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay_input_index": 3,
+        "name": "Delay Size",
+        "parameter_name": "delaySize",
+        "dtype": "uint32",
+        "default": 0,
+        "constraints": {
+          "min": 0,
+          "max": 4294967295
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "validate": [
+            {
+              "constraints": {
+                "min": 0
+              },
+              "message": "Must be >= 0"
+            }
+          ],
+          "tooltip": "Delay applied to every channel, in samples (in frames when Delay Unit is 1); ignored when Delay Unit is msec."
+        }
+      },
+      {
+        "relay_input_index": 4,
+        "name": "Delay (msec)",
+        "parameter_name": "delayMs",
+        "dtype": "float32",
+        "default": 0.0,
+        "constraints": {
+          "min": 0.0,
+          "max": 1000000.0
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Delay in milliseconds, read only when Delay Unit is msec; converted to floor(delayMs * samplingRate / 1000) samples."
+        }
+      },
+      {
+        "relay_input_index": 5,
+        "name": "Sampling Rate (Hz)",
+        "parameter_name": "samplingRate",
+        "dtype": "float32",
+        "default": 48000.0,
+        "constraints": {
+          "min": 1.0,
+          "max": 192000.0
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Sampling rate in Hz, read only when Delay Unit is msec."
+        }
+      }
+    ],
+    "config_params": [
+      {
+        "name": "Interleaved Layout",
+        "parameter_name": "is_interleaved",
+        "dtype": "int32",
+        "default": 1,
+        "enum": {
+          "0": "Planar",
+          "1": "Interleaved"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Data layout. 0 = planar [channels, samples], 1 = interleaved [samples, channels]."
+        }
+      }
+    ],
+    "embedded_params": [],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "interleaved",
+    "input": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "in_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "output": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "scratch": {
+      "description": "Kernel working buffer, one input frame (dim0 x dim1 elements).",
+      "ptr_key": "scratch_ptr",
+      "size_formula": "dim0 * dim1 * dtype_size"
+    },
+    "persistent": {
+      "delay_{instance}_state": {
+        "size_formula": "(dim1 if is_interleaved else dim0) * (max(soc_circular_alignment, pow2_ceil(((delaySize * (dim0 if is_interleaved else dim1) if delayMode == 1 else (delayMs * samplingRate // 1000 if delayMode == 2 else delaySize)) + (dim0 if is_interleaved else dim1)) * dtype_size)) // dtype_size) * dtype_size if mode == 1 else (dim1 if is_interleaved else dim0) * ((delaySize * (dim0 if is_interleaved else dim1) if delayMode == 1 else (delayMs * samplingRate // 1000 if delayMode == 2 else delaySize)) + (dim0 if is_interleaved else dim1)) * dtype_size",
+        "alignment_formula": "max(soc_circular_alignment, pow2_ceil(((delaySize * (dim0 if is_interleaved else dim1) if delayMode == 1 else (delayMs * samplingRate // 1000 if delayMode == 2 else delaySize)) + (dim0 if is_interleaved else dim1)) * dtype_size)) if mode == 1 else soc_alignment",
+        "description": "Per-channel delay line state, one row per channel. Linear: (delay + num_samples) elements per row. Circular: max(512, next_power_of_2(delay + num_samples)) elements per row."
+      }
+    }
+  },
+  "tvm": {
+    "op_name": "tisp_delay",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "AUDIOLIB.TISP_delay.delay.Delay"
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::AUDIOLIB::Delay",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "states",
+      "scratch",
+      "scratch_bytes",
+      "build_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Delays",
+    "shapeWidget": "square",
+    "iconWidget": "sineWave",
+    "tooltip": "delay"
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_delay/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dType)",
+        "num_channels": "numChannels",
+        "num_samples": "numSamples",
+        "is_interleaved": "interleave",
+        "mode": "mode",
+        "delayMode": "delayMode",
+        "delaySize": "0 if delayMode == 2 else int(delaySize)",
+        "delayMs": "float(delaySize) if delayMode == 2 else 0.0",
+        "samplingRate": "samplingRate",
+        "num_blocks": "numBlocks"
+      }
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {},
+      "stateful": true
+    }
+  }
+}

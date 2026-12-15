@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="346" viewBox="0 0 960 346" font-family="Inter, 'Segoe UI', Roboto, 'Noto Sans', 'Liberation Sans', Arial, sans-serif">
+<rect width="960" height="346" fill="#FFFFFF"/>
+<line x1="204" y1="50" x2="204" y2="290" stroke="#EAEEF2" stroke-width="1"/>
+<text x="204" y="308" font-size="11.5" text-anchor="middle" fill="#8C959F">minVal</text>
+<line x1="804" y1="50" x2="804" y2="290" stroke="#EAEEF2" stroke-width="1"/>
+<text x="804" y="308" font-size="11.5" text-anchor="middle" fill="#8C959F">maxVal</text>
+<line x1="84" y1="245" x2="924" y2="245" stroke="#8C959F" stroke-width="1.2"/>
+<line x1="204" y1="50" x2="204" y2="290" stroke="#8C959F" stroke-width="1.2"/>
+<rect x="84" y="50" width="840" height="240" fill="none" stroke="#D0D7DE" stroke-width="1.2"/>
+<text x="504" y="330" font-size="11.5" text-anchor="middle" fill="#57606A">Input (mapped linearly from [minVal, maxVal] onto the table)</text>
+<text transform="translate(22 170) rotate(-90)" font-size="11.5" text-anchor="middle" fill="#57606A">Table value</text>
+<polyline points="84,230 204,230 279,230 279,192.5 354,192.5 354,215 429,215 429,140 504,140 504,162.5 579,162.5 579,102.5 654,102.5 654,185 729,185 729,125 804,125 924,125" fill="none" stroke="#0072B2" stroke-width="2.4" stroke-linejoin="round"/>
+<line x1="84" y1="16" x2="110" y2="16" stroke="#0072B2" stroke-width="2.4"/>
+<text x="118" y="20" font-size="11.5" fill="#1F2328">nearest table entry, clamped at both ends (example table of 8 entries)</text>
+</svg>

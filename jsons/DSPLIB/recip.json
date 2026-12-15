@@ -1,0 +1,178 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "recip",
+  "master_id": 5000,
+  "display_name": "Recip",
+  "doc_path": "",
+  "library": "dsplib",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input0",
+      "supported_dtypes": [
+        "int16",
+        "float32",
+        "float64"
+      ],
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ],
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output0",
+      "description": "float32/float64: 1/x, same shape as the input. int16: an exponent and a fraction per element, so every row has twice the input's width.",
+      "shape_spec": {
+        "dims": [
+          "num_samples if is_interleaved == 1 else num_channels",
+          "(num_channels if is_interleaved == 1 else num_samples) * (1 if storeStyle == 0 else 2)"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 1,
+        "name": "Store Style",
+        "parameter_name": "storeStyle",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "LINEAR",
+          "1": "HSTACK",
+          "2": "INTERLEAVE"
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Output layout. float32/float64: 0 (LINEAR). int16: 1 (HSTACK: exponents then fractions) or 2 (INTERLEAVE: exponent, fraction pairs)."
+        }
+      }
+    ],
+    "config_params": [
+      {
+        "name": "Interleaved Layout",
+        "parameter_name": "is_interleaved",
+        "dtype": "int32",
+        "default": 1,
+        "enum": {
+          "0": "Planar",
+          "1": "Interleaved"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "0 = planar [channels, samples], 1 = interleaved [samples, channels]."
+        }
+      }
+    ],
+    "embedded_params": [],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "planar",
+    "input": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "in_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "output": {
+      "size_formula": "dim0 * dim1 * (1 if storeStyle == 0 else 2) * dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "out_dim1 * dtype_size"
+    },
+    "scratch": null,
+    "persistent": null
+  },
+  "tvm": {
+    "op_name": "tisp_recip",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "DSPLIB.TISP_recip.recip.Recip",
+      "args": {
+        "dtype": "cpp_type(in_dtype)",
+        "num_rows": "num_samples if is_interleaved else num_channels",
+        "num_cols": "num_channels if is_interleaved else num_samples",
+        "store_style": "storeStyle"
+      }
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::DSPLIB::Recip",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "build_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Math",
+    "shapeWidget": "square",
+    "iconWidget": "sineWave",
+    "tooltip": "Element-wise reciprocal: 1/x for float, or the Q15 exponent and fraction of 1/x for int16."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/DSPLIB/TISP_recip/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dType)",
+        "num_channels": "inChannels",
+        "num_samples": "inSamples",
+        "num_blocks": "numBlocks",
+        "is_interleaved": "isInterleave",
+        "tolerance": 16
+      }
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "input_range": {
+        "exclude_zero": true
+      },
+      "ranges": {},
+      "stateful": false
+    }
+  }
+}

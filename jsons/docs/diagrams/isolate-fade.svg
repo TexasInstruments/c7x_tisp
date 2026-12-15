@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="368" viewBox="0 0 960 368" font-family="Inter, 'Segoe UI', Roboto, 'Noto Sans', 'Liberation Sans', Arial, sans-serif">
+<rect width="960" height="368" fill="#FFFFFF"/>
+<line x1="84" y1="312" x2="924" y2="312" stroke="#EAEEF2" stroke-width="1"/>
+<text x="76" y="316" font-size="11.5" text-anchor="end" fill="#8C959F">0</text>
+<line x1="84" y1="207.7" x2="924" y2="207.7" stroke="#EAEEF2" stroke-width="1"/>
+<text x="76" y="211.7" font-size="11.5" text-anchor="end" fill="#8C959F">0.5</text>
+<line x1="84" y1="103.3" x2="924" y2="103.3" stroke="#EAEEF2" stroke-width="1"/>
+<text x="76" y="107.3" font-size="11.5" text-anchor="end" fill="#8C959F">1</text>
+<rect x="84" y="72" width="840" height="240" fill="none" stroke="#D0D7DE" stroke-width="1.2"/>
+<text x="504" y="352" font-size="11.5" text-anchor="middle" fill="#57606A">Time</text>
+<text transform="translate(22 192) rotate(-90)" font-size="11.5" text-anchor="middle" fill="#57606A">Channel gain</text>
+<polyline points="84,103.3 294,103.3 294,103.3 546,312 924,312" fill="none" stroke="#0072B2" stroke-width="2.4" stroke-linejoin="round"/>
+<line x1="84" y1="16" x2="110" y2="16" stroke="#0072B2" stroke-width="2.4"/>
+<text x="118" y="20" font-size="11.5" fill="#1F2328">channel not isolated, once another channel is isolated</text>
+<polyline points="84,103.3 924,103.3" fill="none" stroke="#009E73" stroke-width="2.4" stroke-linejoin="round" stroke-dasharray="5 4"/>
+<line x1="84" y1="38" x2="110" y2="38" stroke="#009E73" stroke-width="2.4" stroke-dasharray="5 4"/>
+<text x="118" y="42" font-size="11.5" fill="#1F2328">isolated channel</text>
+<line x1="294" y1="72" x2="294" y2="312" stroke="#8C959F" stroke-width="1.2" stroke-dasharray="4 4"/>
+<text x="299" y="86" font-size="11.5" fill="#8C959F">isolate set</text>
+</svg>

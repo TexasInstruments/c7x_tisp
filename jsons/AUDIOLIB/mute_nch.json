@@ -1,0 +1,273 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "mute_nch",
+  "master_id": 600,
+  "display_name": "N-Channel Mute",
+  "doc_path": "docs/html/operators/mute_nch.html",
+  "library": "audiolib",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input",
+      "supported_dtypes": [
+        "float32"
+      ],
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ],
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output",
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ],
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 2,
+        "name": "Sampling Rate",
+        "parameter_name": "samplingRate",
+        "dtype": "int32",
+        "default": 48000,
+        "constraints": {
+          "min": 8000,
+          "max": 192000
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Sampling rate in Hz. Used to convert fade_time (ms) into samples."
+        },
+        "ctor_field": {
+          "struct": "build"
+        }
+      },
+      {
+        "relay_input_index": 3,
+        "name": "Fade Time (ms)",
+        "parameter_name": "fadeTime",
+        "dtype": "float32",
+        "default": 10.0,
+        "constraints": {
+          "min": 0.0,
+          "max": 1000.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 2
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Fade duration in milliseconds. 0 = instant (hard mute/unmute). Applied on every _set call; fixed at construction."
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      },
+      {
+        "relay_input_index": 4,
+        "name": "Fade Type",
+        "parameter_name": "fadeType",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "LINEAR",
+          "1": "SMOOTH",
+          "2": "HARD",
+          "3": "SYMMETRIC"
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 3
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Fade curve shape. 0 = LINEAR (constant-rate ramp), 1 = SMOOTH (first-order exponential), 2 = HARD (instantaneous, ignores fade_time), 3 = SYMMETRIC (linear in dB).",
+          "conditional_disable": {
+            "when_value": "2",
+            "disable_params": [
+              "samplingRate",
+              "fadeTime"
+            ]
+          }
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      }
+    ],
+    "config_params": [
+      {
+        "name": "Interleaved Layout",
+        "parameter_name": "is_interleaved",
+        "dtype": "int32",
+        "default": 1,
+        "enum": {
+          "0": "Planar",
+          "1": "Interleaved"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "0 = planar [channels, samples], 1 = interleaved [samples, channels]."
+        }
+      },
+      {
+        "name": "Bypass Mode",
+        "parameter_name": "bypassMode",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "Normal",
+          "1": "Bypass"
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 0
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Bypass mode: 0 applies processing, 1 copies input to output.",
+          "runtime_only": true,
+          "conditional_disable": {
+            "when_value": "1",
+            "disable_params": [
+              "fadeTime",
+              "fadeType",
+              "pIsMute"
+            ]
+          }
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      }
+    ],
+    "embedded_params": [
+      {
+        "relay_input_index": 1,
+        "name": "Mute Flags",
+        "parameter_name": "pIsMute",
+        "dtype": "uint32",
+        "shape_spec": "[num_channels]",
+        "default": 0,
+        "enum": {
+          "0": "Unmute",
+          "1": "Mute"
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 1
+        },
+        "gui": {
+          "widget": "checkbox",
+          "tooltip": "Per-channel mute flag [num_channels] (uint32). 1 = mute (fade-out), 0 = unmute (fade-in). Each element must be 0 or 1."
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      }
+    ],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "interleaved",
+    "input": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "in_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "output": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "scratch": null,
+    "persistent": null
+  },
+  "tvm": {
+    "op_name": "tisp_mute_nch",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "AUDIOLIB.TISP_muteNCh.muteNCh.MuteNCh"
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::AUDIOLIB::Mutench",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "build_params",
+      "tunable_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Dynamics",
+    "shapeWidget": "square",
+    "iconWidget": "",
+    "tooltip": "Per-channel mute/unmute with optional fade (linear, smooth, or hard). float32 only."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_muteNCh/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dType)",
+        "num_channels": "numChannels",
+        "num_samples": "numSamples",
+        "is_interleaved": "isInterleaved",
+        "fadeType": "enum_value('fadeType', fadeType)",
+        "pIsMute": "isMuted if isinstance(isMuted, list) else [isMuted] * numChannels"
+      }
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {},
+      "stateful": true
+    }
+  }
+}

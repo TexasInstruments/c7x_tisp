@@ -1,0 +1,102 @@
+{
+  "name": "gain_nch_trim",
+  "id": 1500,
+  "library": "audiolib",
+  "description": "Per-channel and master gain applied to multi-channel audio signals.",
+  "doc_path": "docs/html/operators/gain_nch_trim.html",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "default_layout": "interleaved",
+  "display_name": "N-Channel Gain Trim",
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "gui": {
+    "group": "Gains and Levels",
+    "icon_widget": ""
+  },
+  "inputs": [
+    {
+      "name": "input",
+      "channels": "num_channels",
+      "block_size": "num_samples",
+      "dtypes": [
+        "float32",
+        "float64"
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output",
+      "same_as_input": true
+    }
+  ],
+  "states": [],
+  "scratch": null,
+  "build_time_params": [],
+  "bypass": true,
+  "runtime_params": [
+    {
+      "name": "pGains",
+      "type": "T",
+      "display_name": "Channel Gains",
+      "array": true,
+      "size": "num_channels",
+      "value": 1.0,
+      "gui_widget": "table",
+      "tooltip": "Per-channel linear gain values [num_channels].",
+      "min": 0.001,
+      "max": 1000.0
+    },
+    {
+      "name": "pMasterGain",
+      "type": "T",
+      "display_name": "Master Gain",
+      "array": true,
+      "size": 1,
+      "value": 1.0,
+      "tooltip": "Global linear gain applied to all channels.",
+      "min": 0.001,
+      "max": 1000.0
+    }
+  ],
+  "pyeval": {
+    "model": "AUDIOLIB.TISP_gainNChTrim.gainNChTrim.GainNChTrim"
+  },
+  "sdk_cases": {
+    "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_gainNChTrim/test_cases_list.csv",
+    "config": {
+      "case_id": "ID",
+      "dtype": "sdk_dtype(dType)",
+      "num_channels": "inChannels",
+      "num_samples": "inSamples",
+      "is_interleaved": "isInterleave"
+    }
+  },
+  "code": {
+    "includes": "#include \"TISP_AUDIOLIB_common.hpp\"\n#include \"TISP_virtualOp.hpp\"\n#include \"common/AUDIOLIB_bufParams.h\"\n#include <AUDIOLIB/TISP_AUDIOLIB_types.hpp>\n#include <TISP_gainNChTrim.hpp>\n#include <cstring>\n",
+    "global_definition": "",
+    "construction_code": "/***************************************************************************/\n      /* Initialize data structures required by AUDIOLIB_gainNChTrim from AUDIOLIB */\n      /***************************************************************************/\n\n      AUDIOLIB_gainNChTrim_InitArgs kerInitArgs;\n      kerInitArgs.funcStyle    = AUDIOLIB_FUNCTION_OPTIMIZED;\n      kerInitArgs.isInterleave = _in.isInterleave;\n\n      _handle = make_unique_handle<char>(AUDIOLIB_gainNChTrim_getHandleSize(&kerInitArgs));\n\n      if (!_handle) {\n         errorCtx.setMemoryError(\"GainNChTrim constructor\", \"failed to allocate gainNChTrim handle\");\n      }\n      else {\n         AUDIOLIB_bufParams2D_t bufParamsIn  = TISP_toAudiolibBufParams2D<T>(_in);\n         AUDIOLIB_bufParams2D_t bufParamsOut = TISP_toAudiolibBufParams2D<T>(_out);\n         AUDIOLIB_bufParams1D_t bufParamsGain;\n\n         bufParamsGain.data_type = static_cast<uint32_t>(AUDIOLIB_element_dType<T>::value);\n         bufParamsGain.dim_x     = static_cast<uint32_t>(_numChannels);\n\n         /******************************************************************************/\n         /* Validate parameters before init                                            */\n         /******************************************************************************/\n\n         AUDIOLIB_STATUS status = AUDIOLIB_gainNChTrim_init_checkParams(_handle.get(), &bufParamsIn, &bufParamsGain,\n                                                                        &bufParamsOut, &kerInitArgs);\n\n         /******************************************************************************/\n         /* Call init function from AUDIOLIB for gainNChTrim to set SE/SA params       */\n         /******************************************************************************/\n\n         if (errorCtx.remapXLIBError(status, \"AUDIOLIB_gainNChTrim_init_checkParams\")) {\n            status =\n                AUDIOLIB_gainNChTrim_init(_handle.get(), &bufParamsIn, &bufParamsGain, &bufParamsOut, &kerInitArgs);\n            errorCtx.remapXLIBError(status, \"AUDIOLIB_gainNChTrim_init\");\n         }\n      }",
+    "execute_code": "AUDIOLIB_gainNChTrim_exec(_handle.get(), _in.pBuf, _gains, _masterGain, _out.pBuf);",
+    "apply_params_code": "",
+    "uses": [
+      "audiolib"
+    ]
+  },
+  "tolerance": {
+    "lsb": 0,
+    "scale_param": null
+  },
+  "signal_chain": {
+    "category": "standard",
+    "ranges": {}
+  }
+}

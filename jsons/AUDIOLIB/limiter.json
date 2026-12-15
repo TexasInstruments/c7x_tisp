@@ -1,0 +1,256 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "limiter",
+  "master_id": 1400,
+  "display_name": "Limiter",
+  "doc_path": "docs/html/operators/limiter.html",
+  "library": "audiolib",
+  "supported_layouts": [
+    "interleaved"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input",
+      "supported_dtypes": [
+        "float32"
+      ],
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output",
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [],
+    "config_params": [
+      {
+        "name": "Bypass Mode",
+        "parameter_name": "bypassMode",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "Normal",
+          "1": "Bypass"
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 0
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Bypass mode: 0 applies processing, 1 copies input to output.",
+          "runtime_only": true,
+          "conditional_disable": {
+            "when_value": "1",
+            "disable_params": [
+              "pThresholdDb",
+              "pKneeWidthDb",
+              "pAttackCoeffs",
+              "pReleaseCoeffs"
+            ]
+          }
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      }
+    ],
+    "embedded_params": [
+      {
+        "relay_input_index": 1,
+        "name": "Threshold (dB)",
+        "parameter_name": "pThresholdDb",
+        "dtype": "float32",
+        "shape_spec": "[num_channels]",
+        "default": -6.0,
+        "constraints": {
+          "min": -20.0,
+          "max": 0.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 1
+        },
+        "gui": {
+          "widget": "table",
+          "tooltip": "Limiter threshold in dB, one value per channel [num_channels]. Must be <= 0.0 per channel."
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      },
+      {
+        "relay_input_index": 2,
+        "name": "Knee Width (dB)",
+        "parameter_name": "pKneeWidthDb",
+        "dtype": "float32",
+        "shape_spec": "[num_channels]",
+        "default": 6.0,
+        "constraints": {
+          "min": 0.0,
+          "max": 15.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 2
+        },
+        "gui": {
+          "widget": "table",
+          "tooltip": "Soft knee width in dB, one value per channel [num_channels]. 0.0 = hard knee. Must be >= 0.0 per channel."
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      },
+      {
+        "relay_input_index": 3,
+        "name": "Attack Coeff",
+        "parameter_name": "pAttackCoeffs",
+        "dtype": "float32",
+        "shape_spec": "[num_channels]",
+        "default": 0.9,
+        "constraints": {
+          "min": 0.1,
+          "max": 0.9
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 3
+        },
+        "gui": {
+          "widget": "table",
+          "tooltip": "One-pole attack smoothing coefficient, one value per channel [num_channels]. Range [0.0, 1.0]. 0.0 = no smoothing (instant attack), 1.0 = no change (freeze)."
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      },
+      {
+        "relay_input_index": 4,
+        "name": "Release Coeff",
+        "parameter_name": "pReleaseCoeffs",
+        "dtype": "float32",
+        "shape_spec": "[num_channels]",
+        "default": 0.9,
+        "constraints": {
+          "min": 0.1,
+          "max": 0.9
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 4
+        },
+        "gui": {
+          "widget": "table",
+          "tooltip": "One-pole release smoothing coefficient, one value per channel [num_channels]. Range [0.0, 1.0]. 0.0 = no smoothing (instant release), 1.0 = no change (freeze)."
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      }
+    ],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "interleaved",
+    "input": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "in_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "output": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "scratch": {
+      "description": "Scratch buffer for intermediate dB-domain signals. Same shape as input/output.",
+      "ptr_key": "scratch_ptr",
+      "size_formula": "align_up(dim1, vec_ele_count) * dim0 * dtype_size"
+    },
+    "persistent": {
+      "limiter_{instance}_gains": {
+        "size_formula": "dim1 * dtype_size",
+        "description": "Per-channel smoothed gain state (_pG). Written by exec() with the last smoothed gain value from the processed block (1 float per channel)."
+      }
+    }
+  },
+  "tvm": {
+    "op_name": "tisp_limiter",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "AUDIOLIB.TISP_limiter.limiter.Limiter"
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::AUDIOLIB::Limiter",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "states",
+      "scratch",
+      "scratch_bytes",
+      "tunable_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Dynamics",
+    "shapeWidget": "square",
+    "iconWidget": "",
+    "tooltip": "Multi-channel dynamic range limiter with soft knee support. Applies per-sample gain limiting with attack/release smoothing. float32 only. Interleaved layout only."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_limiter/test_cases_list.csv",
+      "config": {
+        "case_id": "testId",
+        "dtype": "sdk_dtype(dataType)",
+        "num_channels": "numChannels",
+        "num_samples": "blockSize"
+      }
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {},
+      "stateful": true
+    }
+  }
+}

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="300" viewBox="0 0 960 300" font-family="Inter, 'Segoe UI', Roboto, 'Noto Sans', 'Liberation Sans', Arial, sans-serif">
+<rect width="960" height="300" fill="#FFFFFF"/>
+<rect x="32" y="24" width="896" height="256" rx="10" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1"/>
+<text x="52" y="54" font-size="14" font-weight="600" fill="#1F2328">Concat</text>
+<text x="52" y="72" font-size="11.5" font-family="'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace" fill="#57606A">num_inputs = 3</text>
+<rect x="250" y="88" width="24" height="17" rx="3" fill="#B2D5E8" stroke="#0072B2" stroke-width="1.2"/>
+<rect x="250" y="108" width="24" height="17" rx="3" fill="#B2D5E8" stroke="#0072B2" stroke-width="1.2"/>
+<rect x="250" y="140" width="24" height="17" rx="3" fill="#B2E2D5" stroke="#009E73" stroke-width="1.2"/>
+<rect x="250" y="160" width="24" height="17" rx="3" fill="#B2E2D5" stroke="#009E73" stroke-width="1.2"/>
+<rect x="250" y="180" width="24" height="17" rx="3" fill="#B2E2D5" stroke="#009E73" stroke-width="1.2"/>
+<rect x="250" y="200" width="24" height="17" rx="3" fill="#B2E2D5" stroke="#009E73" stroke-width="1.2"/>
+<rect x="250" y="232" width="24" height="17" rx="3" fill="#F8E2B2" stroke="#E69F00" stroke-width="1.2"/>
+<rect x="250" y="252" width="24" height="17" rx="3" fill="#F8E2B2" stroke="#E69F00" stroke-width="1.2"/>
+<rect x="710" y="96" width="24" height="17" rx="3" fill="#B2D5E8" stroke="#0072B2" stroke-width="1.2"/>
+<rect x="710" y="116" width="24" height="17" rx="3" fill="#B2D5E8" stroke="#0072B2" stroke-width="1.2"/>
+<rect x="710" y="136" width="24" height="17" rx="3" fill="#B2E2D5" stroke="#009E73" stroke-width="1.2"/>
+<rect x="710" y="156" width="24" height="17" rx="3" fill="#B2E2D5" stroke="#009E73" stroke-width="1.2"/>
+<rect x="710" y="176" width="24" height="17" rx="3" fill="#B2E2D5" stroke="#009E73" stroke-width="1.2"/>
+<rect x="710" y="196" width="24" height="17" rx="3" fill="#B2E2D5" stroke="#009E73" stroke-width="1.2"/>
+<rect x="710" y="216" width="24" height="17" rx="3" fill="#F8E2B2" stroke="#E69F00" stroke-width="1.2"/>
+<rect x="710" y="236" width="24" height="17" rx="3" fill="#F8E2B2" stroke="#E69F00" stroke-width="1.2"/>
+<text x="722" y="268" font-size="11.5" text-anchor="middle" fill="#57606A">out0 · 8 channels</text>
+<text x="238" y="110.5" font-size="12" text-anchor="end" fill="#57606A">in0 · 2 ch</text>
+<path d="M278,106.5 C491.0,106.5 491.0,114.5 695,114.5" fill="none" stroke="#0072B2" stroke-width="1.8"/>
+<path d="M704,114.5 L694,119.5 L694,109.5 Z" fill="#0072B2"/>
+<text x="238" y="182.5" font-size="12" text-anchor="end" fill="#57606A">in1 · 4 ch</text>
+<path d="M278,178.5 C491.0,178.5 491.0,174.5 695,174.5" fill="none" stroke="#009E73" stroke-width="1.8"/>
+<path d="M704,174.5 L694,179.5 L694,169.5 Z" fill="#009E73"/>
+<text x="238" y="254.5" font-size="12" text-anchor="end" fill="#57606A">in2 · 2 ch</text>
+<path d="M278,250.5 C491.0,250.5 491.0,234.5 695,234.5" fill="none" stroke="#E69F00" stroke-width="1.8"/>
+<path d="M704,234.5 L694,239.5 L694,229.5 Z" fill="#E69F00"/>
+</svg>

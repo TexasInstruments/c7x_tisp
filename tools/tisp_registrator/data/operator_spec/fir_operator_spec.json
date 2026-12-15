@@ -1,0 +1,170 @@
+{
+  "name": "fir",
+  "id": 400,
+  "library": "dsplib",
+  "description": "Batched FIR filter (causal convolution) over multi-channel planar input. float32 only. State buffer auto-allocated by codegen; coefficients may be shared across channels or per-channel.",
+  "doc_path": "docs/html/operators/fir.html",
+  "supported_layouts": [
+    "planar"
+  ],
+  "default_layout": "planar",
+  "display_name": "FIR Filter",
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "gui": {
+    "group": "Filters",
+    "icon_widget": "sineWave"
+  },
+  "inputs": [
+    {
+      "name": "input",
+      "channels": "num_channels",
+      "block_size": "num_samples",
+      "dtypes": [
+        "float32"
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output",
+      "same_as_input": true
+    }
+  ],
+  "states": [
+    {
+      "name": "state",
+      "size": "num_channels * (num_samples + filterSize - 1) * dtype_size",
+      "description": "Per-channel FIR delay line. Each channel row holds (filterSize - 1) history samples prepended to the new num_samples input samples."
+    }
+  ],
+  "scratch": null,
+  "build_time_params": [
+    {
+      "name": "filterSize",
+      "type": "uint32_t",
+      "display_name": "Number of Taps",
+      "value": 64,
+      "gui_widget": "textbox",
+      "tooltip": "Number of FIR filter taps (filter order + 1), the node's filterSize. The state buffer holds (num_samples + filterSize - 1) samples per channel.",
+      "min": 1,
+      "max": 1000000
+    },
+    {
+      "name": "enableMMA",
+      "type": "bool",
+      "value": false,
+      "codegen": true,
+      "display_name": "MMA Acceleration",
+      "tooltip": "enableMMA: MMA-based computation, with MMA-padded coefficient rows (off)."
+    },
+    {
+      "name": "enableQ",
+      "type": "bool",
+      "value": false,
+      "codegen": true,
+      "display_name": "Q Format",
+      "tooltip": "enableQ: fixed Q format for MMA-based computation on fixed-point MMA SoCs (off)."
+    },
+    {
+      "name": "Q",
+      "type": "size_t",
+      "value": 0,
+      "codegen": true,
+      "display_name": "Q Value",
+      "tooltip": "Q: the Q value for Q-format computation; used only with enableQ (0)."
+    },
+    {
+      "name": "enableNchCoefs",
+      "type": "bool",
+      "value": "num_coeff_channels == num_channels and num_channels > 1",
+      "codegen": true,
+      "display_name": "Per-Channel Coefficients",
+      "tooltip": "enableNchCoefs: true when coeffs has one row per input channel (num_coeff_channels equals the channel count dim0), false for one shared row."
+    },
+    {
+      "name": "coeffPitchBytes",
+      "type": "size_t",
+      "value": "filterSize * dtype_size",
+      "codegen": true,
+      "display_name": "Coefficient Pitch",
+      "tooltip": "coeffPitchBytes: row stride of the coefficient buffer in bytes, filterSize values per row (the pitch DSPLIB_fir_getSizes requires without MMA)."
+    },
+    {
+      "name": "numCoeffRows",
+      "type": "size_t",
+      "value": "num_coeff_channels",
+      "codegen": true,
+      "display_name": "Coefficient Rows",
+      "tooltip": "numCoeffRows: rows in the coefficient buffer (num_coeff_channels): 1 for one shared row, or the channel count with per-channel coefficients."
+    }
+  ],
+  "bypass": true,
+  "runtime_params": [
+    {
+      "name": "pCoeffs",
+      "type": "T",
+      "display_name": "Filter Coefficients",
+      "array": true,
+      "size": "num_coeff_channels, filterSize",
+      "gui_widget": "file_picker",
+      "tooltip": "FIR tap coefficients, filterSize per row: one row shared by every channel, or one row per channel. The rows (num_coeff_channels) are the coefficient count over filterSize, so a flattened CSV row also works; with one row per channel the node gets enableNchCoefs. float32 only. Default is passthrough (single tap = 1.0).",
+      "placeholder": "Upload coeffs as a .csv file"
+    }
+  ],
+  "pyeval": {
+    "model": "DSPLIB.TISP_fir.fir.FIR"
+  },
+  "sdk_cases": {
+    "csv": "test/TISP_idat_gen/DSPLIB/TISP_fir/test_cases_list.csv",
+    "where": "enableMMA == 0 and enableQ == 0",
+    "config": {
+      "case_id": "ID",
+      "dtype": "sdk_dtype(dTypeIn)",
+      "num_channels": "batchSize",
+      "num_samples": "dataSize",
+      "pCoeffs": "rng.uniform(-1, 1, (batchSize if enableNChCoefs else 1, filterSize)) / filterSize"
+    }
+  },
+  "code": {
+    "includes": "#include \"TISP_DSPLIB_common.hpp\"\n#include \"c7x_scalable.h\"\n#include \"common/DSPLIB_types.h\"\n#include <TISP_fir.hpp>\n#include <cstdio>\n#include <cstring>\n",
+    "global_definition": "",
+    "construction_code": "/***********************************************************************/\n      /* Initialize data structures required by DSPLIB_fir from DSPLIB       */\n      /***********************************************************************/\n\n      DSPLIB_fir_InitArgs kerInitArgs{};\n      kerInitArgs.funcStyle      = DSPLIB_FUNCTION_OPTIMIZED;\n      kerInitArgs.dataSize       = static_cast<int32_t>(_state.width);\n      kerInitArgs.batchSize      = static_cast<int32_t>(_in.height);\n      kerInitArgs.filterSize     = static_cast<int32_t>(_filterSize);\n      kerInitArgs.enableNchCoefs = pConfig->enableNchCoefs ? 1U : 0U;\n      kerInitArgs.enableMMA      = pConfig->enableMMA ? 1U : 0U;\n      kerInitArgs.MMA_SIZE       = static_cast<int32_t>(mmaSize);\n      kerInitArgs.enableQ        = pConfig->enableQ ? 1U : 0U;\n      kerInitArgs.Q              = static_cast<uint32_t>(pConfig->Q);\n\n      _handle = make_unique_handle<char>(DSPLIB_fir_getHandleSize(&kerInitArgs));\n\n      if (!_handle) {\n         errorCtx.setMemoryError(\"Fir constructor\", \"failed to allocate fir handle\");\n      }\n      else {\n         DSPLIB_bufParams2D_t bufParamsState = TISP_toDsplibBufParams2D<T>(_state);\n         DSPLIB_bufParams2D_t bufParamsOut   = TISP_toDsplibBufParams2D<T>(_out);\n         DSPLIB_bufParams2D_t bufParamsFilter;\n\n         bufParamsFilter.data_type = static_cast<uint32_t>(DSPLIB_element_dType<T>::value);\n         bufParamsFilter.dim_x     = static_cast<uint32_t>(_filterSize);\n         bufParamsFilter.dim_y     = static_cast<uint32_t>(_numCoeffRows);\n         bufParamsFilter.stride_y  = static_cast<int32_t>(_coeffPitchBytes);\n\n         /******************************************************************************/\n         /* Validate parameters before init                                            */\n         /******************************************************************************/\n\n         DSPLIB_STATUS status = DSPLIB_fir_getSizes(&kerInitArgs, &bufParamsState, &bufParamsFilter, &bufParamsOut);\n\n         if (errorCtx.remapXLIBError(status, \"DSPLIB_fir_getSizes\")) {\n            // getSizes replaces the coefficient pitch with the padded MMA layout when MMA is enabled\n            if (static_cast<size_t>(bufParamsFilter.stride_y) != _coeffPitchBytes) {\n               errorCtx.setInvalidParameterError(\"Fir constructor\",\n                                                 \"coeffPitchBytes does not match the pitch required by DSPLIB_fir\");\n            }\n            else {\n               status = DSPLIB_fir_init_checkParams(_handle.get(), &bufParamsState, &bufParamsFilter, &bufParamsOut,\n                                                    &kerInitArgs);\n            }\n         }\n\n         /******************************************************************************/\n         /* Call init function from DSPLIB and set SE/SA params                        */\n         /******************************************************************************/\n\n         if (errorCtx.isSuccess() && errorCtx.remapXLIBError(status, \"DSPLIB_fir_init_checkParams\")) {\n            status = DSPLIB_fir_init(_handle.get(), &bufParamsState, &bufParamsFilter, &bufParamsOut, &kerInitArgs);\n\n            if (errorCtx.remapXLIBError(status, \"DSPLIB_fir_init\")) {\n               // input to state: copy the block behind the retained filter history\n               _se0ParamsPre.ELETYPE = c7x::se_eletype<vec>::value;\n               _se0ParamsPre.VECLEN  = c7x::se_veclen<vec>::value;\n               _se0ParamsPre.DIMFMT  = __SE_DIMFMT_2D;\n               _se0ParamsPre.ICNT0   = static_cast<uint32_t>(_in.width);\n               _se0ParamsPre.DIM1    = static_cast<int32_t>(_in.pitchBytes / sizeof(T));\n               _se0ParamsPre.ICNT1   = static_cast<uint32_t>(_in.height);\n\n               _sa0ParamsPre.VECLEN = c7x::sa_veclen<vec>::value;\n               _sa0ParamsPre.DIMFMT = __SA_DIMFMT_2D;\n               _sa0ParamsPre.ICNT0  = static_cast<uint32_t>(_in.width);\n               _sa0ParamsPre.DIM1   = static_cast<int32_t>(_state.pitchBytes / sizeof(T));\n               _sa0ParamsPre.ICNT1  = static_cast<uint32_t>(_in.height);\n\n               // state delay line: move the last filterSize - 1 samples to the front\n               _se0ParamsPost.ELETYPE = c7x::se_eletype<vec>::value;\n               _se0ParamsPost.VECLEN  = c7x::se_veclen<vec>::value;\n               _se0ParamsPost.DIMFMT  = __SE_DIMFMT_2D;\n               _se0ParamsPost.ICNT0   = static_cast<uint32_t>(_filterSize - 1U);\n               _se0ParamsPost.DIM1    = static_cast<int32_t>(_state.pitchBytes / sizeof(T));\n               _se0ParamsPost.ICNT1   = static_cast<uint32_t>(_in.height);\n\n               _sa0ParamsPost.VECLEN = c7x::sa_veclen<vec>::value;\n               _sa0ParamsPost.DIMFMT = __SA_DIMFMT_2D;\n               _sa0ParamsPost.ICNT0  = static_cast<uint32_t>(_filterSize - 1U);\n               _sa0ParamsPost.DIM1   = static_cast<int32_t>(_state.pitchBytes / sizeof(T));\n               _sa0ParamsPost.ICNT1  = static_cast<uint32_t>(_in.height);\n\n               cleanInternalBuffers();\n            }\n         }\n      }",
+    "execute_code": "T *pState = static_cast<T *>(_state.pBuf);\n\n      // copy from input to state\n      TISP_fir_blockCopy2D(static_cast<T *>(_in.pBuf), &pState[_filterSize - 1U], _in.width, _in.height,\n                           _se0ParamsPre, _sa0ParamsPre); // NOLINT(MISRA.PTR.ARITH)\n\n      // execute fir kernel\n      DSPLIB_fir_exec(_handle.get(), _state.pBuf, _coeffs, _out.pBuf);\n\n      // add delay lines to state buffer\n      TISP_fir_blockCopy2D(&pState[_in.width], pState, (_filterSize - 1U), _in.height, _se0ParamsPost,\n                           _sa0ParamsPost); // NOLINT(MISRA.PTR.ARITH)",
+    "apply_params_code": "",
+    "uses": [
+      "dsplib"
+    ]
+  },
+  "tolerance": {
+    "lsb": 4,
+    "scale_param": null
+  },
+  "signal_chain": {
+    "category": "standard",
+    "ranges": {
+      "pCoeffs": {
+        "generator": "operator_specific",
+        "function": "windowed_lowpass",
+        "cutoff": [
+          0.6,
+          0.95
+        ],
+        "dims": {
+          "num_coeff_channels": {
+            "choices": [
+              1,
+              "num_channels"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

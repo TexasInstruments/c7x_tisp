@@ -1,0 +1,212 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "type_convert",
+  "master_id": 100,
+  "display_name": "Type Convert",
+  "doc_path": "docs/html/operators/type_convert.html",
+  "library": "audiolib",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input",
+      "supported_dtypes": [
+        "int16",
+        "int32",
+        "float32",
+        "float64"
+      ],
+      "shape_spec": {
+        "dims": [
+          "rows",
+          "cols"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output",
+      "shape_spec": {
+        "dims": [
+          "rows",
+          "cols"
+        ]
+      },
+      "dtype": {
+        "mode": "parameter",
+        "specifier": "output_dtype",
+        "allowed_dtypes": {
+          "int16": [
+            "float32",
+            "float64"
+          ],
+          "int32": [
+            "float32",
+            "float64"
+          ],
+          "float32": [
+            "int16",
+            "int32"
+          ],
+          "float64": [
+            "int16",
+            "int32"
+          ]
+        },
+        "unspecified_dtype": {
+          "float32": "int32"
+        }
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 1,
+        "name": "Q31 Mode",
+        "parameter_name": "testQ31",
+        "dtype": "uint8",
+        "default": 1,
+        "enum": {
+          "0": "Q23 mode",
+          "1": "Q31 mode"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Q31 test mode flag. 1 = use Q31 (default), 0 = Q23 mode. Used only when int32 is on one side of the conversion; disabled for int16 output."
+        },
+        "ctor_field": {
+          "struct": "build"
+        }
+      }
+    ],
+    "config_params": [
+      {
+        "name": "Output Data Type",
+        "parameter_name": "output_dtype",
+        "dtype": "string",
+        "default": "float32",
+        "enum": {
+          "float64": "double",
+          "float32": "float32",
+          "int32": "int32",
+          "int16": "int16"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Target output data type for type conversion.",
+          "conditional_disable": {
+            "when_value": "int16",
+            "disable_params": [
+              "testQ31"
+            ]
+          }
+        }
+      }
+    ],
+    "embedded_params": [],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "planar",
+    "input": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "in_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "output": {
+      "size_formula": "dim0 * dim1 * out_dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "dim1 * out_dtype_size"
+    },
+    "scratch": null,
+    "persistent": null
+  },
+  "tvm": {
+    "op_name": "tisp_type_convert",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "AUDIOLIB.TISP_typeConversion.typeConversion.TypeConversion"
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::AUDIOLIB::TypeConversion",
+    "template_from": "signal_inputs[0].dtype + signal_outputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "build_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Utilities",
+    "shapeWidget": "square",
+    "iconWidget": "",
+    "tooltip": "Integer-float type conversion. float32\u2194int32 (Q23 or Q31 mode)."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_typeConversion/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(inDType)",
+        "output_dtype": "sdk_dtype(outDType)",
+        "testQ31": "TEST_Q31",
+        "rows": "inChannels",
+        "cols": "inSamples",
+        "tolerance": "32 if 'int' in dtype + output_dtype else None"
+      }
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "dtype_converter",
+      "ranges": {
+        "testQ31": {
+          "generator": "fixed",
+          "value": 1
+        }
+      },
+      "conversions": {
+        "int16": [
+          "float32",
+          "float64"
+        ],
+        "int32": [
+          "float32",
+          "float64"
+        ],
+        "float32": [
+          "int16",
+          "int32"
+        ],
+        "float64": [
+          "int16",
+          "int32"
+        ]
+      },
+      "stateful": false
+    }
+  }
+}
