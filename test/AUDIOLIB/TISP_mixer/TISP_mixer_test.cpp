@@ -139,37 +139,48 @@ void TISP_mixer_perfEst(uint8_t                         isInterleave,
    *archCycles += matTransOperationCycles;
 }
 
-std::unique_ptr<TISP::VirtualOp> TISP_mixer_createKernelObject(TISP::TISP_BufDesc2D *mixerInput,
-                                                               uint32_t                        numInputs,
-                                                               void                           *pCoeff,
-                                                               uint32_t                        widthCoeff,
-                                                               uint32_t                        heightCoeff,
-                                                               uint32_t                        strideCoeff,
-                                                               void                           *pScratch,
-                                                               uint32_t                        heightScratch,
-                                                               void                           *pOut,
-                                                               uint32_t                        widthOut,
-                                                               uint32_t                        heightOut,
-                                                               uint32_t                        strideOut,
-                                                               void                           *pOutTemp,
-                                                               uint32_t                        widthTempOut,
-                                                               uint32_t                        heightTempOut,
-                                                               uint32_t                        strideTempOut,
-                                                               uint32_t                        isInterleave,
-                                                               uint32_t                        sampleDataType,
-                                                               TISP::ErrorCtxt                &errorCtx)
+template <typename T>
+std::unique_ptr<TISP::VirtualOp> TISP_mixer_createKernel(const TISP::TISP_BufDescList &inputs,
+                                                         T                            *pCoeff,
+                                                         size_t                        strideCoeff,
+                                                         void                         *pScratch,
+                                                         size_t                        scratchBytes,
+                                                         void                         *pOut,
+                                                         size_t                        widthOut,
+                                                         size_t                        heightOut,
+                                                         size_t                        strideOut,
+                                                         uint8_t                       isInterleave,
+                                                         TISP::ErrorCtxt              &errorCtx)
+{
+   const TISP::TISP_BufDesc2D     outDesc = {pOut, TISP::ElementDType<T>::value, widthOut, heightOut, strideOut,
+                                             isInterleave};
+   const TISP::TISP_BufDescList   outputs = {&outDesc, 1U};
+
+   return std::make_unique<TISP::AUDIOLIB::Mixer<T>>(&inputs, &outputs, pScratch, scratchBytes, pCoeff,
+                                                     "Mixer", 0, errorCtx);
+}
+
+std::unique_ptr<TISP::VirtualOp> TISP_mixer_createKernelObject(const TISP::TISP_BufDescList &inputs,
+                                                               void                         *pCoeff,
+                                                               size_t                        strideCoeff,
+                                                               void                         *pScratch,
+                                                               size_t                        scratchBytes,
+                                                               void                         *pOut,
+                                                               size_t                        widthOut,
+                                                               size_t                        heightOut,
+                                                               size_t                        strideOut,
+                                                               uint8_t                       isInterleave,
+                                                               uint32_t                      sampleDataType,
+                                                               TISP::ErrorCtxt              &errorCtx)
 {
    if (sampleDataType == AUDIOLIB_FLOAT32) {
-      return std::make_unique<TISP::AUDIOLIB::Mixer<float>>(
-          mixerInput, numInputs, (float *) pCoeff, widthCoeff, heightCoeff, strideCoeff, (float *) pScratch,
-          heightScratch, (float *) pOut, widthOut, heightOut, strideOut, (float *) pOutTemp, widthTempOut,
-          heightTempOut, strideTempOut, isInterleave, errorCtx);
+      return TISP_mixer_createKernel<float>(inputs, static_cast<float *>(pCoeff), strideCoeff, pScratch, scratchBytes,
+                                            pOut, widthOut, heightOut, strideOut, isInterleave, errorCtx);
    }
    else if (sampleDataType == AUDIOLIB_FLOAT64) {
-      return std::make_unique<TISP::AUDIOLIB::Mixer<double>>(
-          mixerInput, numInputs, (double *) pCoeff, widthCoeff, heightCoeff, strideCoeff, (double *) pScratch,
-          heightScratch, (double *) pOut, widthOut, heightOut, strideOut, (double *) pOutTemp, widthTempOut,
-          heightTempOut, strideTempOut, isInterleave, errorCtx);
+      return TISP_mixer_createKernel<double>(inputs, static_cast<double *>(pCoeff), strideCoeff, pScratch,
+                                             scratchBytes, pOut, widthOut, heightOut, strideOut, isInterleave,
+                                             errorCtx);
    }
    else {
       errorCtx.setInvalidParameterError("TISP_mixer_createKernelObject", "unsupported data type for Mixer kernel");
@@ -240,7 +251,11 @@ int TISP_mixer_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
             eleCount = (__C7X_VEC_SIZE_BYTES__ / AUDIOLIB_sizeof(currPrm.dataType));
 
          uint32_t i = 0;
+         const TISP::Types elemType =
+             (currPrm.dataType == AUDIOLIB_FLOAT64) ? TISP::Types::kFloat64 : TISP::Types::kFloat32;
          for (i = 0; i < currPrm.numInput; i++) {
+            mixerInput[i].dataType     = elemType;
+            mixerInput[i].isInterleave = isInterleave;
             if (isInterleave == 1) {
                mixerInput[i].width      = currPrm.inChannels[i]; // Channels
                mixerInput[i].height     = currPrm.inSamples;     // Samples
@@ -274,7 +289,7 @@ int TISP_mixer_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
 
          heightCoeff = currPrm.numOutputChannels;
          widthCoeff  = currPrm.totalInChannels;
-         strideCoeff = currPrm.strideIn0;
+         strideCoeff = widthCoeff * dataSize; // the node requires a dense coefficient matrix
 
          size_t strideInElements      = strideIn / dataSize;
          size_t strideOutElements     = strideOut / dataSize;
@@ -296,6 +311,11 @@ int TISP_mixer_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
          size_t scratchSize = heightScratch * strideOut;
          size_t coeffSize   = heightCoeff * strideCoeff;
 
+         // The node's scratch is dense; the C reference keeps its own strided scratch and temp output
+         const size_t nodeScratchBytes = TISP::AUDIOLIB::Mixer<float>::calcScratchBytes(
+             heightScratch, heightCoeff, currPrm.inSamples, isInterleave == 1) *
+                                         (dataSize / sizeof(float));
+         auto pNodeScratch = myL2Heap.allocate64ByteAligned<uint8_t>(nodeScratchBytes);
          auto pScratch = myL2Heap.allocate64ByteAligned<uint8_t>(numBlocks * scratchSize);
          auto pCoeff   = myL2Heap.allocate64ByteAligned<uint8_t>(coeffSize);
          auto pOut     = myL2Heap.allocate64ByteAligned<uint8_t>(numBlocks * outSizeBytes);
@@ -305,7 +325,8 @@ int TISP_mixer_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
          memset(pOutCn, 0, outSizeBytes);
 
          /* Only run the test if the buffer allocations fit in the heap */
-         if (mixerInput && pOut.get() && pOutCn && pScratch.get() && pCoeff.get() && pOutTemp.get()) {
+         if (mixerInput && pOut.get() && pOutCn && pScratch.get() && pNodeScratch.get() && pCoeff.get() &&
+             pOutTemp.get()) {
             for (size_t n = 0; n < numBlocks; n++) {
 
                if (currPrm.dataType == AUDIOLIB_FLOAT32 || currPrm.dataType == AUDIOLIB_FLOAT64) {
@@ -326,13 +347,10 @@ int TISP_mixer_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
             TI_profile_start(TI_PROFILE_KERNEL_INIT);
 
             TISP::ErrorCtxt errorCtx;
-            auto            k0 = TISP_mixer_createKernelObject(
-                           mixerInput.get(), numInputs, pCoeff.get(), static_cast<uint32_t>(widthCoeff),
-                           static_cast<uint32_t>(heightCoeff), static_cast<uint32_t>(strideCoeff), pScratch.get(),
-                           static_cast<uint32_t>(heightScratch), pOut.get(), static_cast<uint32_t>(widthOut),
-                           static_cast<uint32_t>(heightOut), static_cast<uint32_t>(strideOut), pOutTemp.get(),
-                           static_cast<uint32_t>(widthTempOut), static_cast<uint32_t>(heightTempOut),
-                           static_cast<uint32_t>(strideTempOut), static_cast<uint8_t>(isInterleave), currPrm.dataType, errorCtx);
+            const TISP::TISP_BufDescList inputList = {mixerInput.get(), numInputs};
+            auto                         k0        = TISP_mixer_createKernelObject(
+                inputList, pCoeff.get(), strideCoeff, pNodeScratch.get(), nodeScratchBytes, pOut.get(), widthOut,
+                heightOut, strideOut, isInterleave, currPrm.dataType, errorCtx);
 
             if (!errorCtx.isSuccess()) {
                printf("\nError creating kernel: %s\n", errorCtx.getMessage());

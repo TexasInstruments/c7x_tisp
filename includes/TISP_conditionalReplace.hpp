@@ -18,31 +18,6 @@ namespace DSPLIB {
 /**@{*/
 
 /**
- * @brief Runtime parameter IDs of the @ref ConditionalReplace node for setParams / getParams.
- */
-enum class ConditionalReplaceParamId : uint16_t {
-   kCompareType  = 0, /**< kCompareType: Per-channel comparison: 0 EQ, 1 NE, 2 LT, 3 LE, 4 GT, 5 GE */
-   kConstValue   = 1, /**< kConstValue: Per-channel constant the samples are compared with */
-   kReplaceValue = 2, /**< kReplaceValue: Per-channel value written where the comparison holds */
-   kAll          = 3  /**< kAll: all tunable params as one @ref ConditionalReplaceTunableParams payload */
-};
-
-/**
- * @brief Tunable parameters of the @ref ConditionalReplace node, with their default values.
- *
- * @details Initial values of the runtime parameters and the @ref ConditionalReplaceParamId::kAll payload;
- * required.
- *
- * @tparam T : Node element type.
- */
-template <typename T> struct ConditionalReplaceTunableParams {
-   int32_t *pCompareType =
-       nullptr; /*!< Per-channel comparison: 0 EQ, 1 NE, 2 LT, 3 LE, 4 GT, 5 GE (caller-owned array) */
-   int32_t *pConstValue   = nullptr; /*!< Per-channel constant the samples are compared with (caller-owned array) */
-   int32_t *pReplaceValue = nullptr; /*!< Per-channel value written where the comparison holds (caller-owned array) */
-};
-
-/**
  * \class ConditionalReplace
  * @brief Provides node-level APIs for the DSPLIB_conditionalReplace kernel from DSPLIB.
  * @tparam T : Supports int32_t.
@@ -82,6 +57,31 @@ template <typename T> struct ConditionalReplaceTunableParams {
  *  |   ch0   | 100 | -2 | 100 |
  *  |   ch1   | -1  | -1 | 0   |
  **/
+
+/**
+ * @brief Runtime parameter IDs of the @ref ConditionalReplace node for setParams / getParams.
+ */
+enum class ConditionalReplaceParamId : uint16_t {
+   kCompareType  = 0, /**< kCompareType: Per-channel comparison: 0 EQ, 1 NE, 2 LT, 3 LE, 4 GT, 5 GE */
+   kConstValue   = 1, /**< kConstValue: Per-channel constant the samples are compared with */
+   kReplaceValue = 2, /**< kReplaceValue: Per-channel value written where the comparison holds */
+   kAll          = 3  /**< kAll: all tunable params as one @ref ConditionalReplaceTunableParams payload */
+};
+
+/**
+ * @brief Tunable parameters of the @ref ConditionalReplace node, with their default values.
+ *
+ * @details Initial values of the runtime parameters and the @ref ConditionalReplaceParamId::kAll payload;
+ * required.
+ *
+ * @tparam T : Node element type.
+ */
+template <typename T> struct ConditionalReplaceTunableParams {
+   int32_t *pCompareType =
+       nullptr; /*!< Per-channel comparison: 0 EQ, 1 NE, 2 LT, 3 LE, 4 GT, 5 GE (caller-owned array) */
+   int32_t *pConstValue   = nullptr; /*!< Per-channel constant the samples are compared with (caller-owned array) */
+   int32_t *pReplaceValue = nullptr; /*!< Per-channel value written where the comparison holds (caller-owned array) */
+};
 
 template <typename T> class ConditionalReplace final : public VirtualOp {
 

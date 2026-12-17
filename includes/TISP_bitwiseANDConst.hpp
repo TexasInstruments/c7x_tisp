@@ -18,25 +18,6 @@ namespace DSPLIB {
 /**@{*/
 
 /**
- * @brief Runtime parameter IDs of the @ref BitwiseANDConst node for setParams / getParams.
- */
-enum class BitwiseANDConstParamId : uint16_t {
-   kConstant = 0, /**< kConstant: Mask that is ANDed with every element */
-   kAll      = 1  /**< kAll: all tunable params as one @ref BitwiseANDConstTunableParams payload */
-};
-
-/**
- * @brief Tunable parameters of the @ref BitwiseANDConst node, with their default values.
- *
- * @details Initial values of the runtime parameters and the @ref BitwiseANDConstParamId::kAll payload; required.
- *
- * @tparam T : Node element type.
- */
-template <typename T> struct BitwiseANDConstTunableParams {
-   T constant = 0; /*!< Mask that is ANDed with every element */
-};
-
-/**
  * \class BitwiseANDConst
  * @brief Provides node-level APIs for the DSPLIB_bitwiseANDConst kernel from DSPLIB.
  * @tparam T : Supports uint8_t, uint16_t, uint32_t and uint64_t.
@@ -61,6 +42,25 @@ template <typename T> struct BitwiseANDConstTunableParams {
  *  |     r0     | 0x03 | 0x0C | 0x0F |
  *  |     r1     | 0x0A | 0x05 | 0x00 |
  **/
+
+/**
+ * @brief Runtime parameter IDs of the @ref BitwiseANDConst node for setParams / getParams.
+ */
+enum class BitwiseANDConstParamId : uint16_t {
+   kConstant = 0, /**< kConstant: Mask that is ANDed with every element */
+   kAll      = 1  /**< kAll: all tunable params as one @ref BitwiseANDConstTunableParams payload */
+};
+
+/**
+ * @brief Tunable parameters of the @ref BitwiseANDConst node, with their default values.
+ *
+ * @details Initial values of the runtime parameters and the @ref BitwiseANDConstParamId::kAll payload; required.
+ *
+ * @tparam T : Node element type.
+ */
+template <typename T> struct BitwiseANDConstTunableParams {
+   T constant = 0; /*!< Mask that is ANDed with every element */
+};
 
 template <typename T> class BitwiseANDConst final : public VirtualOp {
 

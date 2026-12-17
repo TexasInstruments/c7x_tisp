@@ -5,6 +5,7 @@
 #include "TISP_AUDIOLIB_common.hpp"
 #include "TISP_virtualOp.hpp"
 #include <TISP_logMelSpectrum.hpp>
+#include "../common/TISP_mel_fbank_gen.hpp"
 
 #include <c7x.h>
 #include <cstdint>
@@ -31,110 +32,155 @@ constexpr double kRsqrtNewtonThreeHalves = 1.5;
 } /* anonymous namespace */
 
 template <typename T>
-LogMelSpectrum<T>::LogMelSpectrum(T         *pX,
-                                  T         *pY,
-                                  T         *pWindow,
-                                  T         *pMel,
-                                  T         *pState,
-                                  T         *pScratch,
-                                  uint32_t   fftSize,
-                                  uint32_t   hopSize,
-                                  uint32_t   numChannels,
-                                  uint32_t   numInputSamples,
-                                  uint32_t   numMelBins,
-                                  T          power,
-                                  T          logOffset,
-                                  ErrorCtxt &errorCtx)
-    : _pX(pX), _pY(pY), _pWindow(pWindow), _pMel(pMel), _pState(pState), _pScratch(pScratch),
-      _pStftScratch(nullptr), _pComplex(nullptr), _pPower(nullptr), _pMelSpec(nullptr),
-      _fftSize(fftSize), _hopSize(hopSize), _numChannels(numChannels), _numInputSamples(numInputSamples),
-      _numMelBins(numMelBins), _numSpecBins((fftSize / 2u) + 1u), _numWindows(0u), _overlapBufSize(0u),
-      _power(power), _logOffset(logOffset)
+LogMelSpectrum<T>::LogMelSpectrum(const TISP_BufDescList                *pInputs,
+                                  const TISP_BufDescList                *pOutputs,
+                                  const TISP_BufDescList                *pStates,
+                                  void                                  *pScratch,
+                                  size_t                                 scratchBytes,
+                                  const LogMelSpectrumConfig            *pConfig,
+                                  const char                            *nodeName,
+                                  uint32_t                               nodeId,
+                                  ErrorCtxt                             &errorCtx)
+    : _pX(nullptr), _pY(nullptr), _pMel(nullptr), _pState(nullptr),
+      _pScratch(static_cast<T *>(pScratch)), _pStftScratch(nullptr), _pComplex(nullptr), _pPower(nullptr),
+      _pMelSpec(nullptr), _fftSize(0u), _hopSize(0u), _numChannels(0u), _numInputSamples(0u), _numMelBins(0u),
+      _numSpecBins(0u), _numWindows(0u), _overlapBufSize(0u), _power(static_cast<T>(0)),
+      _logOffset(static_cast<T>(0)), _computeSpectrum(nullptr)
 {
+   _nodeInfo.setName(nodeName);
+   _nodeInfo.nodeId = nodeId;
+
+   if (pConfig == nullptr) {
+      errorCtx.setNullPointerError("LogMelSpectrum constructor", "build params pointer pConfig is null");
+   }
+   else if (pScratch == nullptr) {
+      errorCtx.setNullPointerError("LogMelSpectrum constructor", "scratch pointer pScratch is null");
+   }
+   else {
+      _fftSize     = pConfig->fftSize;
+      _hopSize     = pConfig->hopSize;
+      _numMelBins  = pConfig->numMelBins;
+      _numSpecBins = (_fftSize / 2u) + 1u;
+      _power       = static_cast<T>(pConfig->power);
+      _logOffset   = static_cast<T>(pConfig->logOffset);
+   }
+
+   // Buffer checks (skipped once an error is set): one input, one output and one overlap state
+   if (TISP_checkBufDescList<T>(pInputs, 1U, 1U, "LogMelSpectrum constructor (inputs)", errorCtx) &&
+       TISP_checkBufDescList<T>(pOutputs, 1U, 1U, "LogMelSpectrum constructor (outputs)", errorCtx) &&
+       TISP_checkBufDescList<T>(pStates, 3U, 3U, "LogMelSpectrum constructor (states)", errorCtx)) {
+      const TISP_BufDesc2D &in  = pInputs->pDesc[0];
+      const TISP_BufDesc2D &out = pOutputs->pDesc[0];
+
+      if ((in.isInterleave != 0U) || (out.isInterleave != 0U)) {
+         errorCtx.setInvalidParameterError("LogMelSpectrum constructor", "input and output must be non-interleaved");
+      }
+      else {
+         _pX             = static_cast<T *>(in.pBuf);
+         _pY             = static_cast<T *>(out.pBuf);
+         _pState         = static_cast<T *>(pStates->pDesc[0].pBuf);
+         _pMel           = static_cast<T *>(pStates->pDesc[2].pBuf);
+         _numChannels    = static_cast<uint32_t>(in.height);
+         _numInputSamples = static_cast<uint32_t>(in.width);
+      }
+   }
+
    /* fill params first so a node that fails validation still reports its configuration */
    (void) snprintf(_nodeInfo.params.data(), _nodeInfo.params.size(),
-                   "fftSize=%u,hopSize=%u,numCh=%u,numInputSamples=%u,numMelBins=%u", fftSize, hopSize, numChannels,
-                   numInputSamples, numMelBins);
+                   "fftSize=%u,hopSize=%u,numCh=%u,numInputSamples=%u,numMelBins=%u,sampleRate=%u,"
+                   "fMin=%g,fMax=%g,melScale=%u,melNorm=%u",
+                   _fftSize, _hopSize, _numChannels, _numInputSamples, _numMelBins,
+                   (pConfig != nullptr) ? pConfig->sampleRate : 0U, (pConfig != nullptr) ? pConfig->fMin : 0.0f,
+                   (pConfig != nullptr) ? pConfig->fMax : 0.0f, (pConfig != nullptr) ? pConfig->melScale : 0U,
+                   (pConfig != nullptr) ? pConfig->melNorm : 0U);
+
+   /* scalar validation */
+   if (errorCtx.isSuccess()) {
+      if (_fftSize == 0u) {
+         errorCtx.setInvalidParameterError("LogMelSpectrum constructor", "fftSize must be greater than zero");
+      }
+      else if ((_fftSize & (_fftSize - 1u)) != 0u) {
+         errorCtx.setInvalidParameterError("LogMelSpectrum constructor", "fftSize must be a power of two");
+      }
+      else if (_hopSize == 0u) {
+         errorCtx.setInvalidParameterError("LogMelSpectrum constructor", "hopSize must be greater than zero");
+      }
+      else if (_hopSize > _fftSize) {
+         errorCtx.setInvalidParameterError("LogMelSpectrum constructor", "hopSize must not exceed fftSize");
+      }
+      else if (_numMelBins == 0u) {
+         errorCtx.setInvalidParameterError("LogMelSpectrum constructor", "numMelBins must be greater than zero");
+      }
+      else if (!(_power > static_cast<T>(0))) {
+         errorCtx.setInvalidParameterError("LogMelSpectrum constructor", "power must be greater than zero");
+      }
+      else if (pConfig->sampleRate == 0u) {
+         errorCtx.setInvalidParameterError("LogMelSpectrum constructor", "sampleRate must be greater than zero");
+      }
+      else if (!(pConfig->fMax > pConfig->fMin)) {
+         errorCtx.setInvalidParameterError("LogMelSpectrum constructor", "fMax must be greater than fMin");
+      }
+      else if ((pConfig->melScale > static_cast<uint32_t>(MelScale::kSlaney)) ||
+               (pConfig->melNorm > static_cast<uint32_t>(MelNorm::kSlaney))) {
+         errorCtx.setInvalidParameterError("LogMelSpectrum constructor", "melScale and melNorm must be 0 or 1");
+      }
+      else if (_numInputSamples < _hopSize) {
+         errorCtx.setInvalidParameterError("LogMelSpectrum constructor", "numInputSamples must be >= hopSize");
+      }
+      else if ((_numInputSamples % _hopSize) != 0u) {
+         errorCtx.setInvalidParameterError("LogMelSpectrum constructor",
+                                           "numInputSamples must be a multiple of hopSize");
+      }
+      else {
+         /* Nothing to do here */
+      }
+   }
+
+   /* derived geometry and descriptor-size checks — only after the scalar params are validated */
+   if (errorCtx.isSuccess()) {
+      _numWindows     = calcNumWindows(_fftSize, _hopSize, _numInputSamples);
+      _overlapBufSize = calcOverlapBufSize(_fftSize, _hopSize, _numInputSamples);
+
+      const size_t stateElems = (pStates->pDesc[0].width * pStates->pDesc[0].height);
+      const size_t needState  = static_cast<size_t>(_numChannels) * _overlapBufSize;
+      const size_t scratchNeed =
+          static_cast<size_t>(calcScratchSize(_fftSize, _hopSize, _numInputSamples, _numMelBins, _numChannels)) *
+          sizeof(T);
+
+      if (pOutputs->pDesc[0].height != _numChannels) {
+         errorCtx.setInvalidParameterError("LogMelSpectrum constructor",
+                                           "output must have one row per input channel");
+      }
+      else if (pOutputs->pDesc[0].width != (static_cast<size_t>(_numWindows) * _numMelBins)) {
+         errorCtx.setInvalidParameterError("LogMelSpectrum constructor",
+                                           "output width must be numWindows * numMelBins");
+      }
+      else if (stateElems < ((needState > 0U) ? needState : 1U)) {
+         errorCtx.setInvalidParameterError("LogMelSpectrum constructor",
+                                           "state buffer is smaller than overlapBufSize * numChannels");
+      }
+      else if ((pStates->pDesc[2].width * pStates->pDesc[2].height) < (static_cast<size_t>(_numSpecBins) * _numMelBins)) {
+         errorCtx.setInvalidParameterError("LogMelSpectrum constructor",
+                                           "mel state buffer is smaller than (fftSize/2+1) * numMelBins");
+      }
+      else if (scratchBytes < scratchNeed) {
+         errorCtx.setInvalidParameterError("LogMelSpectrum constructor",
+                                           "scratchBytes is smaller than calcScratchSize() elements");
+      }
+      else {
+         TISP_setNodeBufParams(&_nodeInfo.bufParams, pInputs, pOutputs);
+      }
+   }
 
    /* bind the spectrum kernel once here so exec() stays branch-free */
-   if (power == static_cast<T>(2)) {
+   if (_power == static_cast<T>(2)) {
       _computeSpectrum = &LogMelSpectrum<T>::computeMagSquared;
    }
-   else if (power == static_cast<T>(1)) {
+   else if (_power == static_cast<T>(1)) {
       _computeSpectrum = &LogMelSpectrum<T>::computeMagnitude;
    }
    else {
       _computeSpectrum = &LogMelSpectrum<T>::computePowerGeneral;
-   }
-
-   /* input validation */
-   if (pX == nullptr) {
-      errorCtx.setNullPointerError("LogMelSpectrum constructor", "input pointer pX is null");
-   }
-   if (pY == nullptr) {
-      errorCtx.setNullPointerError("LogMelSpectrum constructor", "output pointer pY is null");
-   }
-   if (pWindow == nullptr) {
-      errorCtx.setNullPointerError("LogMelSpectrum constructor", "window pointer pWindow is null");
-   }
-   if (pMel == nullptr) {
-      errorCtx.setNullPointerError("LogMelSpectrum constructor", "mel matrix pointer pMel is null");
-   }
-   if (pScratch == nullptr) {
-      errorCtx.setNullPointerError("LogMelSpectrum constructor", "scratch pointer pScratch is null");
-   }
-   if (fftSize == 0u) {
-      errorCtx.setInvalidParameterError("LogMelSpectrum constructor", "fftSize must be greater than zero");
-   }
-   else if ((fftSize & (fftSize - 1u)) != 0u) {
-      errorCtx.setInvalidParameterError("LogMelSpectrum constructor", "fftSize must be a power of two");
-   }
-   if (hopSize == 0u) {
-      errorCtx.setInvalidParameterError("LogMelSpectrum constructor", "hopSize must be greater than zero");
-   }
-   else if (hopSize > fftSize) {
-      errorCtx.setInvalidParameterError("LogMelSpectrum constructor", "hopSize must not exceed fftSize");
-   }
-   if (numChannels == 0u) {
-      errorCtx.setInvalidParameterError("LogMelSpectrum constructor", "numChannels must be greater than zero");
-   }
-   if (numMelBins == 0u) {
-      errorCtx.setInvalidParameterError("LogMelSpectrum constructor", "numMelBins must be greater than zero");
-   }
-   if (power <= static_cast<T>(0)) {
-      errorCtx.setInvalidParameterError("LogMelSpectrum constructor", "power must be greater than zero");
-   }
-   if (numInputSamples == 0u) {
-      errorCtx.setInvalidParameterError("LogMelSpectrum constructor", "numInputSamples must be greater than zero");
-   }
-   else if ((hopSize != 0u) && (numInputSamples < hopSize)) {
-      errorCtx.setInvalidParameterError("LogMelSpectrum constructor", "numInputSamples must be >= hopSize");
-   }
-   if ((hopSize != 0u) && ((numInputSamples % hopSize) != 0u)) {
-      errorCtx.setInvalidParameterError("LogMelSpectrum constructor", "numInputSamples must be a multiple of hopSize");
-   }
-
-   /* derived geometry — only after the scalar params are validated */
-   if (errorCtx.isSuccess()) {
-      _numWindows     = calcNumWindows(fftSize, hopSize, numInputSamples);
-      _overlapBufSize = calcOverlapBufSize(fftSize, hopSize, numInputSamples);
-
-      /* input waveform [numChannels x numInputSamples], output log-mel [numChannels x numWindows x numMelBins] */
-      _nodeInfo.bufParams.inputDataType     = ElementDType<T>::value;
-      _nodeInfo.bufParams.isInputInterleave = 0;
-      _nodeInfo.bufParams.widthIn[0]        = _numInputSamples;
-      _nodeInfo.bufParams.heightIn[0]       = _numChannels;
-      _nodeInfo.bufParams.inPitchBytes[0]   = _numInputSamples * sizeof(T);
-
-      _nodeInfo.bufParams.outputDataType     = ElementDType<T>::value;
-      _nodeInfo.bufParams.isOutputInterleave = 0;
-      _nodeInfo.bufParams.widthOut[0]        = _numWindows * _numMelBins;
-      _nodeInfo.bufParams.heightOut[0]       = _numChannels;
-      _nodeInfo.bufParams.outPitchBytes[0]   = _numWindows * _numMelBins * sizeof(T);
-
-      if ((pState == nullptr) && (_overlapBufSize != 0u)) {
-         errorCtx.setNullPointerError("LogMelSpectrum constructor", "state pointer pState is null");
-      }
    }
 
    if (errorCtx.isSuccess()) {
@@ -160,10 +206,32 @@ LogMelSpectrum<T>::LogMelSpectrum(T         *pX,
       _pPower       = &_pScratch[offPower];
       _pMelSpec     = &_pScratch[offMelSpec];
 
-      /* internal windowing + batched RFFT: pX -> _pComplex (onesided half spectrum).
-       * Stft owns the overlap-state framing (and zero-inits pState). */
-      _stftNode = TISP::make_unique_node<Stft<T>>(_pX, _pComplex, _pWindow, _pState, _pStftScratch, _fftSize, _hopSize,
-                                                  _numChannels, _numInputSamples, true /* onesided */, errorCtx);
+      /* internal windowing + batched RFFT: input -> _pComplex (onesided half spectrum).
+       * Stft owns the overlap-state framing (and zero-inits the state). */
+      const size_t           complexPitch = static_cast<size_t>(_numWindows) * (_fftSize + 2u) * sizeof(T);
+      const TISP_BufDesc2D   stftOut      = {_pComplex, ElementDType<T>::value, complexPitch / sizeof(T),
+                                             _numChannels, complexPitch, 0U};
+      const TISP_BufDescList stftOutputs  = {&stftOut, 1U};
+
+      StftConfig stftConfig;
+      stftConfig.fftSize  = _fftSize;
+      stftConfig.hopSize  = _hopSize;
+      stftConfig.onesided = true;
+      stftConfig.windowType     = pConfig->windowType;
+      stftConfig.windowLength   = pConfig->windowLength;
+      stftConfig.windowAlign    = pConfig->windowAlign;
+      stftConfig.windowPeriodic = pConfig->windowPeriodic;
+
+      /* the Stft owns states 0 (overlap) and 1 (window); state 2 is the mel matrix */
+      const TISP_BufDescList stftStates = {pStates->pDesc, 2U};
+
+      melFbankGen<T>(_pMel, _numSpecBins, _numMelBins, pConfig->sampleRate, static_cast<T>(pConfig->fMin),
+                     static_cast<T>(pConfig->fMax), static_cast<MelScale>(pConfig->melScale),
+                     static_cast<MelNorm>(pConfig->melNorm));
+
+      _stftNode = TISP::make_unique_node<Stft<T>>(pInputs, &stftOutputs, &stftStates, _pStftScratch,
+                                                  static_cast<size_t>(stftElems) * sizeof(T), &stftConfig,
+                                                  "Stft", 0U, errorCtx);
       if (_stftNode == nullptr) {
          errorCtx.setMemoryError("LogMelSpectrum constructor", "failed to allocate Stft node from L2 arena");
       }
@@ -235,30 +303,6 @@ LogMelSpectrum<T>::LogMelSpectrum(T         *pX,
          _saScale.ICNT0  = specElems;
       }
    }
-}
-
-template <typename T>
-LogMelSpectrum<T>::LogMelSpectrum(T          *pX,
-                                  T          *pY,
-                                  T          *pWindow,
-                                  T          *pMel,
-                                  T          *pState,
-                                  T          *pScratch,
-                                  uint32_t    fftSize,
-                                  uint32_t    hopSize,
-                                  uint32_t    numChannels,
-                                  uint32_t    numInputSamples,
-                                  uint32_t    numMelBins,
-                                  T           power,
-                                  T           logOffset,
-                                  const char *nodeName,
-                                  uint32_t    nodeId,
-                                  ErrorCtxt  &errorCtx)
-    : LogMelSpectrum(pX, pY, pWindow, pMel, pState, pScratch, fftSize, hopSize, numChannels, numInputSamples,
-                     numMelBins, power, logOffset, errorCtx)
-{
-   _nodeInfo.setName(nodeName);
-   _nodeInfo.nodeId = nodeId;
 }
 
 /* =========================================================================

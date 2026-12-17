@@ -19,25 +19,6 @@ namespace DSPLIB {
 /**@{*/
 
 /**
- * @brief Runtime parameter IDs of the @ref LogicalComparator node for setParams / getParams.
- */
-enum class LogicalComparatorParamId : uint16_t {
-   kOpType = 0, /**< kOpType: Relational operator */
-   kAll    = 1  /**< kAll: all tunable params as one @ref LogicalComparatorTunableParams payload */
-};
-
-/**
- * @brief Tunable parameters of the @ref LogicalComparator node, with their default values.
- *
- * @details Initial values of the runtime parameters and the @ref LogicalComparatorParamId::kAll payload; required.
- *
- * @tparam Tin : Node element type.
- */
-template <typename Tin> struct LogicalComparatorTunableParams {
-   uint32_t opType = 0U; /*!< Relational operator (0 = EQ, 1 = NE, 2 = LT, 3 = LE, 4 = GT, 5 = GE) */
-};
-
-/**
  * \class LogicalComparator
  * @brief Provides node-level APIs for the DSPLIB_logicalComparator kernel from DSPLIB.
  * @tparam Tin  : Supports int8_t, uint8_t, int16_t, uint16_t, int32_t, uint32_t, int64_t, uint64_t, float and double.
@@ -103,6 +84,25 @@ template <typename Tin> struct LogicalComparatorTunableParams {
  * | opType    | Runtime            | Relational operator, `0` to `5` (table above).                    |
  *
  **/
+
+/**
+ * @brief Runtime parameter IDs of the @ref LogicalComparator node for setParams / getParams.
+ */
+enum class LogicalComparatorParamId : uint16_t {
+   kOpType = 0, /**< kOpType: Relational operator */
+   kAll    = 1  /**< kAll: all tunable params as one @ref LogicalComparatorTunableParams payload */
+};
+
+/**
+ * @brief Tunable parameters of the @ref LogicalComparator node, with their default values.
+ *
+ * @details Initial values of the runtime parameters and the @ref LogicalComparatorParamId::kAll payload; required.
+ *
+ * @tparam Tin : Node element type.
+ */
+template <typename Tin> struct LogicalComparatorTunableParams {
+   uint32_t opType = 0U; /*!< Relational operator (0 = EQ, 1 = NE, 2 = LT, 3 = LE, 4 = GT, 5 = GE) */
+};
 
 template <typename Tin, typename Tout> class LogicalComparator final : public VirtualOp {
 

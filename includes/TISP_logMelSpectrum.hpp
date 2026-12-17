@@ -45,7 +45,7 @@ namespace AUDIOLIB {
  *
  *  @image html logMelSpectrum_pipeline.svg "Processing pipeline: waveform in, log-mel image out" width=900px
  *
- *  Streaming node: `pState` carries the overlap tail across exec() calls, so a
+ *  Streaming node: the state buffer carries the overlap tail across exec() calls, so a
  *  long signal is processed block-by-block. Output layout is
  *  `[numChannels x numWindows x numMelBins]`, frame-major within each channel.
  *
@@ -55,31 +55,53 @@ namespace AUDIOLIB {
  *
  *  **Buffers:**
  *
- *  | Buffer    | Size (floats)                          | Lifetime   |
- *  |-----------|----------------------------------------|------------|
- *  | pX        | numInputSamples * numChannels          | per-block  |
- *  | pY        | numWindows * numMelBins * numChannels  | per-block  |
- *  | pWindow   | fftSize (from TISP::windowGen)         | persistent |
- *  | pMel      | (fftSize/2+1) * numMelBins (from TISP::melFbankGen) | persistent |
- *  | pState    | overlapBufSize * numChannels           | persistent |
- *  | pScratch  | calcScratchSize(...)                   | per-block  |
+ *  | Buffer      | Size (floats)                          | Lifetime   |
+ *  |-------------|----------------------------------------|------------|
+ *  | input       | numInputSamples * numChannels          | per-block  |
+ *  | output      | numWindows * numMelBins * numChannels  | per-block  |
+ *  | state 0     | max(1, overlapBufSize * numChannels), one row | persistent |
+ *  | state 1     | fftSize (window, filled by the node via TISP::windowGen) | persistent |
+ *  | state 2     | (fftSize/2+1) * numMelBins (mel matrix, filled by the node via TISP::melFbankGen) | persistent |
+ *  | scratch     | calcScratchSize(...)                   | per-block  |
  *
  *  @pre fftSize must be a power of two.
  *  @pre hopSize in [1, fftSize].
  *  @pre numInputSamples a positive multiple of hopSize and >= hopSize.
  *  @pre numMelBins > 0, power > 0.
- *  @pre pWindow holds an fftSize-length analysis window; pMel holds an
- *       [(fftSize/2+1) x numMelBins] bin-major mel matrix.
+ *  @pre windowLength <= fftSize and windowType is a valid TISP::WindowType.
+ *  @pre sampleRate > 0, fMax > fMin, melScale and melNorm are valid TISP::MelScale / TISP::MelNorm values.
+ *  @pre Input and output are one non-interleaved buffer each; the input is [numChannels x numInputSamples],
+ *       the output [numChannels x numWindows * numMelBins].
  *
  *  @tparam T  Supports float.
  */
+
+/**
+ * @brief Construction-time (non-tunable) parameters of the @ref LogMelSpectrum node.
+ */
+struct LogMelSpectrumConfig {
+   uint32_t fftSize    = 512U;  /*!< FFT length; a power of two. */
+   uint32_t hopSize    = 160U;  /*!< Hop size in samples, in [1, fftSize]. */
+   uint32_t numMelBins = 64U;   /*!< Number of mel bands. */
+   float    power      = 2.0f;  /*!< Magnitude exponent (1 = magnitude, 2 = power); must be > 0. */
+   float    logOffset  = 1e-6f; /*!< Offset added to the mel spectrogram before the natural log. */
+   uint32_t windowType = 1U;    /*!< TISP::WindowType value of the analysis window; 1 = Hann. */
+   uint32_t windowLength = 0U;  /*!< Window length in samples, at most fftSize; 0 means fftSize. */
+   uint32_t windowAlign  = 0U;  /*!< TISP::WindowAlign value placing a shorter window: 0 = center, 1 = left. */
+   bool     windowPeriodic = true; /*!< `true`: periodic (DFT-even) window, `false`: symmetric. */
+   uint32_t sampleRate = 16000U;   /*!< Sample rate in Hz; sets the mel filterbank's Nyquist (sampleRate / 2). */
+   float    fMin       = 0.0f;     /*!< Lowest mel-band edge in Hz. */
+   float    fMax       = 8000.0f;  /*!< Highest mel-band edge in Hz; must exceed fMin. */
+   uint32_t melScale   = 0U;       /*!< TISP::MelScale value: 0 = HTK, 1 = Slaney. */
+   uint32_t melNorm    = 0U;       /*!< TISP::MelNorm value: 0 = none, 1 = Slaney area normalisation. */
+};
+
 template <typename T> class LogMelSpectrum final : public VirtualOp {
    NodeInfo _nodeInfo; /*!< Node name, parameters, and ID */
 
    T *_pX;      /*!< Input waveform [numChannels x numInputSamples], real */
    T *_pY;      /*!< Output log-mel [numChannels x numWindows x numMelBins], real */
-   T *_pWindow; /*!< Analysis window [fftSize], caller-owned */
-   T *_pMel;    /*!< Mel filterbank [(fftSize/2+1) x numMelBins] bin-major, caller-owned */
+   T *_pMel;    /*!< Mel filterbank [(fftSize/2+1) x numMelBins] bin-major, generated into state buffer 2 */
    T *_pState;  /*!< Overlap state [overlapBufSize x numChannels], caller-owned */
    T *_pScratch; /*!< Scratch base, calcScratchSize() floats, caller-owned, 64-byte aligned */
 
@@ -129,62 +151,31 @@ template <typename T> class LogMelSpectrum final : public VirtualOp {
    /**
     * @brief Creates a LogMelSpectrum node.
     *
-    * @param [in]  pX              : Input waveform [numChannels x numInputSamples]. Initializes @ref _pX.
-    * @param [out] pY              : Output log-mel [numChannels x numWindows x numMelBins]. Initializes @ref _pY.
-    * @param [in]  pWindow         : Analysis window [fftSize] (TISP::windowGen). Initializes @ref _pWindow.
-    * @param [in]  pMel            : Mel filterbank [(fftSize/2+1) x numMelBins] bin-major
-    *                                (TISP::melFbankGen). Initializes @ref _pMel.
-    * @param [in]  pState          : Overlap state [overlapBufSize x numChannels], zero-initialized by the
-    *                                node; may be null only when overlapBufSize is 0. Initializes @ref _pState.
-    * @param [in]  pScratch        : Scratch buffer, calcScratchSize() floats, 64-byte aligned.
-    *                                Initializes @ref _pScratch and the sub-region pointers.
-    * @param [in]  fftSize         : FFT length (power of two). Initializes @ref _fftSize.
-    * @param [in]  hopSize         : Hop size. Initializes @ref _hopSize.
-    * @param [in]  numChannels     : Number of channels. Initializes @ref _numChannels.
-    * @param [in]  numInputSamples : Input samples per channel per exec(). Initializes @ref _numInputSamples.
-    * @param [in]  numMelBins      : Number of mel bands. Initializes @ref _numMelBins.
-    * @param [in]  power           : Magnitude exponent (1.0=magnitude, 2.0=power). Initializes @ref _power.
-    * @param [in]  logOffset       : Offset added before the log. Initializes @ref _logOffset.
-    * @param [in]  errorCtx        : Error context for reporting constructor errors.
-    * 
-    */
-   LogMelSpectrum(T         *pX,
-                  T         *pY,
-                  T         *pWindow,
-                  T         *pMel,
-                  T         *pState,
-                  T         *pScratch,
-                  uint32_t   fftSize,
-                  uint32_t   hopSize,
-                  uint32_t   numChannels,
-                  uint32_t   numInputSamples,
-                  uint32_t   numMelBins,
-                  T          power,
-                  T          logOffset,
-                  ErrorCtxt &errorCtx);
-
-   /**
-    * @brief Creates a LogMelSpectrum node with a name and ID (delegates to the primary constructor).
+    * @param [in] pInputs               : One non-interleaved input buffer [numChannels x numInputSamples].
+    * @param [in] pOutputs              : One non-interleaved output buffer [numChannels x numWindows * numMelBins].
+    * @param [in] pStates               : Three state buffers: [0] overlap state of at least
+    *                                     max(1, overlapBufSize * numChannels) elements (as one row), zeroed by the node;
+    *                                     [1] window buffer of at least fftSize elements, filled by the node;
+    *                                     [2] mel matrix buffer of at least (fftSize/2+1) * numMelBins elements,
+    *                                     bin-major, filled by the node.
+    * @param [in] pScratch              : Scratch buffer, 64-byte aligned.
+    * @param [in] scratchBytes          : Size of @c pScratch in bytes; at least calcScratchSize() * sizeof(T).
+    * @param [in] pConfig               : Construction-time parameters; required.
+    * @param [in] nodeName              : Name of the node
+    * @param [in] nodeId                : ID of the node
+    * @param [in] errorCtx              : Error context for reporting constructor errors
     *
-    * Convenience overload -- same as the primary constructor, but also takes
-    * @c nodeName and @c nodeId.
+    * @throw None
     */
-   LogMelSpectrum(T          *pX,
-                  T          *pY,
-                  T          *pWindow,
-                  T          *pMel,
-                  T          *pState,
-                  T          *pScratch,
-                  uint32_t    fftSize,
-                  uint32_t    hopSize,
-                  uint32_t    numChannels,
-                  uint32_t    numInputSamples,
-                  uint32_t    numMelBins,
-                  T           power,
-                  T           logOffset,
-                  const char *nodeName,
-                  uint32_t    nodeId,
-                  ErrorCtxt  &errorCtx);
+   LogMelSpectrum(const TISP_BufDescList                    *pInputs,
+                  const TISP_BufDescList                    *pOutputs,
+                  const TISP_BufDescList                    *pStates,
+                  void                                      *pScratch,
+                  size_t                                     scratchBytes,
+                  const LogMelSpectrumConfig                *pConfig,
+                  const char                                *nodeName,
+                  uint32_t                                   nodeId,
+                  ErrorCtxt                                 &errorCtx);
 
    /**
     * @brief Set source/destination addresses (SuperNode DMA rebinding). src[0]=pX, dst[0]=pY.

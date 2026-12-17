@@ -1,0 +1,209 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "mixer",
+  "master_id": 6300,
+  "display_name": "Mixer",
+  "doc_path": "",
+  "library": "audiolib",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input",
+      "supported_dtypes": [
+        "float32",
+        "float64"
+      ],
+      "shape_spec": {
+        "is_variadic": true,
+        "total_elements": "num_inputs",
+        "interleaved": [
+          "num_samples",
+          "num_channels[i]"
+        ],
+        "planar": [
+          "num_channels[i]",
+          "num_samples"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output",
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_out_channels"
+        ],
+        "planar": [
+          "num_out_channels",
+          "num_samples"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "axes": {
+    "derived": {
+      "total_in_channels": "sum(num_channels)"
+    }
+  },
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 2,
+        "name": "Input Ports",
+        "parameter_name": "num_inputs",
+        "dtype": "int32",
+        "default": 2,
+        "constraints": {
+          "min": 1,
+          "max": 8
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Number of variadic input ports to mix."
+        }
+      },
+      {
+        "relay_input_index": 3,
+        "name": "Output Channels",
+        "parameter_name": "num_out_channels",
+        "dtype": "int32",
+        "default": 2,
+        "constraints": {
+          "min": 1,
+          "max": 32
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Number of mixed output channels."
+        }
+      }
+    ],
+    "config_params": [
+      {
+        "name": "Interleaved Layout",
+        "parameter_name": "is_interleaved",
+        "dtype": "int32",
+        "default": 1,
+        "enum": {
+          "0": "Planar",
+          "1": "Interleaved"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "0 = planar, 1 = interleaved layout"
+        }
+      }
+    ],
+    "embedded_params": [
+      {
+        "relay_input_index": 1,
+        "name": "Mixer Coefficients",
+        "parameter_name": "pMixerCoeff",
+        "dtype": "signal_inputs[0].dtype",
+        "shape_spec": "[num_out_channels, total_in_channels]",
+        "default": 0.0,
+        "constraints": {
+          "min": -1.0,
+          "max": 1.0
+        },
+        "gui": {
+          "widget": "table",
+          "tooltip": "Mixing matrix [num_out_channels, sum(num_channels)]; row n holds the gains from every input channel to output channel n."
+        }
+      }
+    ],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "interleaved",
+    "input": "per_stream",
+    "output": {
+      "size_formula": "out_dim0 * out_dim1 * dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "out_dim1 * dtype_size"
+    },
+    "scratch": {
+      "description": "Aggregated planar inputs (sum(num_channels) rows of num_samples), 64-byte aligned, plus the planar matMul result when interleaved.",
+      "ptr_key": "scratch_ptr",
+      "size_formula": "align_up(total_in_channels * num_samples * dtype_size, 64) + (num_out_channels * num_samples * dtype_size if is_interleaved else 0)"
+    },
+    "persistent": null
+  },
+  "tvm": {
+    "op_name": "tisp_mixer",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "AUDIOLIB.TISP_mixer.mixer.Mixer"
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::AUDIOLIB::Mixer",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "scratch",
+      "scratch_bytes",
+      "pMixerCoeff_ptr",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Mixers",
+    "shapeWidget": "square",
+    "iconWidget": "",
+    "tooltip": "Mixes N signal inputs into M output channels with a coefficient matrix."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_mixer/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dType)",
+        "num_inputs": "len(inChannels)",
+        "num_channels": "inChannels",
+        "num_out_channels": "numOutputChannels",
+        "num_samples": "inSamples",
+        "is_interleaved": "isInputInterleave",
+        "num_blocks": "numBlocks"
+      }
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {},
+      "stateful": false
+    }
+  }
+}

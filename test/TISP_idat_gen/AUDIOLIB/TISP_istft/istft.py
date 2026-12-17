@@ -1,6 +1,18 @@
 import numpy as np
 import torch
-import scipy.signal
+
+_BLACKMAN_HARRIS = [0.35875, 0.48829, 0.14128, 0.01168]
+
+
+def _torch_window(kind, length, periodic):
+    """float32 window built in float64 (float32 torch windows are off by ~2e-4 rel. near zero, which the ISTFT envelope division amplifies)."""
+    if kind == "blackman_harris":
+        w = torch.signal.windows.general_cosine(length, a=_BLACKMAN_HARRIS, sym=not periodic, dtype=torch.float64)
+    elif kind == "bartlett":
+        w = torch.bartlett_window(length, periodic=False, dtype=torch.float64)  # always symmetric
+    else:
+        w = getattr(torch, kind + "_window")(length, periodic=periodic, dtype=torch.float64)
+    return w.numpy().astype(np.float32)
 
 
 # Maps CSV windowType string to TISP::WindowType enum uint32_t value
@@ -16,79 +28,16 @@ WINDOW_TYPE_ENUM = {
 }
 
 
-class TISP_istft:
-    """ISTFT test data generator class.
-
-    Generates complex spectral input and expected real-sample output for ISTFT
-    test cases.  The reference is the per-frame inverse FFT + synthesis window +
-    overlap-add pipeline that AUDIOLIB_istft_cn implements (NOT torch.istft,
-    which additionally normalizes by the squared-window overlap).  This mirrors
-    the role TISP_stft plays for the forward transform, where torch.stft is the
-    authoritative reference.
-    """
-
-    def __init__(self, fftSize=512, windowLength=None, hopSize=256, numChannels=1, numWindows=4,
-                 onesided=True, numBlocks=1, windowType="hann", align="center", periodic=True):
-        """Initialize ISTFT processor.
-
-        Args:
-            fftSize: FFT size (N)
-            hopSize: Hop size (H)
-            numChannels: Number of channels (M)
-            numWindows: Spectral frames per exec() call (W)
-            onesided: If True, input is half spectrum (N/2+1 bins)
-            numBlocks: Number of blocks (exec() calls)
-            windowType: Window type string (key in WINDOW_TYPE_ENUM)
-        """
-        self.fftSize = fftSize
-        self.windowLength = fftSize if windowLength is None else windowLength
-        self.hopSize = hopSize
-        self.numChannels = numChannels
-        self.numWindows = numWindows
-        self.onesided = onesided
-        self.numBlocks = numBlocks
-        self.windowType = windowType
-        self.align = align
-        self.periodic = periodic
-        # synthesis window: windowLength coefficients, placed (center/left) within fftSize
-        self.window = generate_padded_window(windowType, self.windowLength, fftSize, align, periodic)
-
-        # Compute derived constants (mirrors AUDIOLIB_istft_cn / TISP_istft.cpp)
-        if onesided:
-            self.inBins = fftSize + 2          # (N/2+1) complex pairs = N+2 floats
-        else:
-            self.inBins = 2 * fftSize          # N complex pairs = 2*N floats
-
-        self.overlapBufSize = fftSize - hopSize
-        self.numOutputSamples = numWindows * hopSize
-
-    def exec(self, inputData):
-        """Execute ISTFT on multi-block complex spectral input.
-
-        Args:
-            inputData: complex interleaved float32 array, block-major layout
-                       [numBlocks * numChannels * numWindows * inBins]
-
-        Returns:
-            output: real float32 array
-                    [numBlocks * numChannels * numOutputSamples]
-        """
-        return istft_reference(
-            inputData, self.window, self.fftSize, self.hopSize,
-            self.numChannels, self.numWindows, self.onesided, self.numBlocks
-        )
-
-
 def generate_window(window_type_str, fft_size, periodic=True):
     """Generate a synthesis window as a float32 numpy array.
 
-    Uses the same torch/scipy functions as TISP_stft.generate_window (which
+    Uses the same torch functions as TISP_stft.generate_window (which
     mirror TISP::windowGen()) so the ISTFT reference and the forward STFT
     reference produce bit-identical window coefficients for the same window
     type and symmetry.  periodic=True selects the DFT-even form (denominator N,
-    torch periodic / scipy fftbins=True); periodic=False selects the symmetric
-    form (denominator N-1, torch periodic=False / scipy sym=True).  Bartlett is
-    always symmetric (numpy.bartlett) and ignores periodic.  The synthesis
+    torch periodic); periodic=False selects the symmetric
+    form (denominator N-1, torch periodic=False).  Bartlett is
+    always symmetric (torch.bartlett_window) and ignores periodic.  The synthesis
     window spans the full fftSize frame, so the length argument is fft_size (the
     forward STFT's analysis window may instead be a shorter windowLength,
     center-padded to fftSize).
@@ -96,17 +45,17 @@ def generate_window(window_type_str, fft_size, periodic=True):
     if window_type_str == "rectangular":
         return np.ones(fft_size, dtype=np.float32)
     elif window_type_str == "hann":
-        return torch.hann_window(fft_size, periodic=periodic).numpy().astype(np.float32)
+        return _torch_window("hann", fft_size, periodic)
     elif window_type_str == "hamming":
-        return torch.hamming_window(fft_size, periodic=periodic).numpy().astype(np.float32)
+        return _torch_window("hamming", fft_size, periodic)
     elif window_type_str == "blackman":
-        return torch.blackman_window(fft_size, periodic=periodic).numpy().astype(np.float32)
+        return _torch_window("blackman", fft_size, periodic)
     elif window_type_str == "blackman_harris":
-        return scipy.signal.windows.blackmanharris(fft_size, sym=not periodic).astype(np.float32)
+        return _torch_window("blackman_harris", fft_size, periodic)
     elif window_type_str == "bartlett":
-        return np.bartlett(fft_size).astype(np.float32)
+        return _torch_window("bartlett", fft_size, False)
     elif window_type_str == "sqrt(hann)":
-        hann = torch.hann_window(fft_size, periodic=periodic).numpy().astype(np.float32)
+        hann = _torch_window("hann", fft_size, periodic)
         return np.sqrt(hann).astype(np.float32)
     else:
         raise ValueError("Unknown window type: %s" % window_type_str)
@@ -117,7 +66,7 @@ def generate_padded_window(window_type_str, window_length, fft_size, align="cent
 
     Matches TISP::windowGen()'s placement convention:
       "center" -> pad_left = (fft_size - window_length) // 2  (PyTorch / librosa)
-      "left"   -> pad_left = 0, zeros on the right  (scipy / conv-STFT, e.g. DCCRN)
+      "left"   -> pad_left = 0, zeros on the right  (conv-STFT, e.g. DCCRN)
     When window_length == fft_size the placement is irrelevant.  periodic selects
     DFT-even (True) vs symmetric (False) coefficients.
     """
@@ -262,3 +211,49 @@ def generate_hermitian_input(fft_size, onesided, total_frames, rng):
         x[offset : offset + in_bins] = np.stack([spec.real, spec.imag], axis=1).flatten()
 
     return x
+
+
+# TISP::WindowType value -> WINDOW_TYPE_ENUM key
+_WINDOW_TYPE_NAMES = {v: k for k, v in WINDOW_TYPE_ENUM.items()}
+
+
+class Istft:
+    """Streaming model of the Istft node: one exec() call is one block, [num_channels, numWindows * inBins] planar.
+
+    Per frame: inverse FFT, synthesis window, overlap-add against the state kept from the previous
+    call (zero at the start), then division by the steady-state window envelope. A call returns
+    [num_channels, numWindows * hopSize] samples; numWindows follows the input width.
+    """
+
+    def __init__(self, *, num_channels, fftSize, hopSize, onesided=1, windowType=1, windowLength=0, windowAlign=0,
+                 windowPeriodic=1, **_):
+        self.numChannels = int(num_channels)
+        self.fftSize = int(fftSize)
+        self.hopSize = int(hopSize)
+        self.onesided = bool(onesided)
+        self.inBins = self.fftSize + 2 if self.onesided else 2 * self.fftSize
+        self.overlapBufSize = self.fftSize - self.hopSize
+        n, h = self.fftSize, self.hopSize
+        self.window = generate_padded_window(_WINDOW_TYPE_NAMES[int(windowType)], int(windowLength) or n, n,
+                                             "left" if int(windowAlign) == 1 else "center", bool(windowPeriodic))
+        envelope = np.array([np.sum(self.window[j:n:h] ** 2) for j in range(h)], dtype=np.float32)
+        self.invNorm = envelope + np.float32(1e-8)
+        self.state = np.zeros((self.numChannels, self.overlapBufSize), dtype=np.float32)
+
+    def exec(self, x):
+        x = np.asarray(x, dtype=np.float32).reshape(self.numChannels, -1)
+        n, h, s = self.fftSize, self.hopSize, self.overlapBufSize
+        numWindows = x.shape[1] // self.inBins
+        out = np.zeros((self.numChannels, numWindows * h), dtype=np.float32)
+        for ch in range(self.numChannels):
+            for w in range(numWindows):
+                frame = x[ch, w * self.inBins:(w + 1) * self.inBins]
+                spec = (frame[0::2] + 1j * frame[1::2]).astype(np.complex128)  # double: the envelope division amplifies float32 error
+                t = torch.from_numpy(spec)
+                timeFrame = (torch.fft.irfft(t, n=n) if self.onesided else torch.fft.ifft(t).real).numpy()
+                work = np.zeros(n, dtype=np.float32)
+                work[:s] = self.state[ch]
+                work += timeFrame.astype(np.float32) * self.window
+                out[ch, w * h:(w + 1) * h] = work[:h] / self.invNorm
+                self.state[ch] = work[h:n]
+        return out

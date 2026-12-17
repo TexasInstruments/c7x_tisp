@@ -1,0 +1,444 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "dynamic_range_compressor",
+  "master_id": 6500,
+  "display_name": "Dynamic Range Compressor",
+  "doc_path": "",
+  "library": "audiolib",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input",
+      "supported_dtypes": [
+        "float32"
+      ],
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ],
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output",
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ],
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 1,
+        "name": "Sampling Rate (Hz)",
+        "parameter_name": "samplingRate",
+        "dtype": "int32",
+        "default": 48000,
+        "constraints": {
+          "min": 1,
+          "max": 192000
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Sampling rate of the input in Hz."
+        }
+      },
+      {
+        "relay_input_index": 2,
+        "name": "Level Detector",
+        "parameter_name": "levelDetector",
+        "dtype": "uint32",
+        "default": 2,
+        "enum": {
+          "0": "Block energy",
+          "1": "Peak",
+          "2": "RMS (one-pole)"
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Level of each channel, chosen at construction: 0 = average energy of the frame, 1 = peak magnitude squared and halved, 2 = average energy through a one-pole across frames (time constant rmsTime). A sine of amplitude A reads A^2 / 2 in every mode."
+        }
+      },
+      {
+        "relay_input_index": 3,
+        "name": "RMS Time (s)",
+        "parameter_name": "rmsTime",
+        "dtype": "float32",
+        "default": 0.01,
+        "constraints": {
+          "min": 1e-05,
+          "max": 10.0
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Time constant in seconds of the RMS level detector (used by Level Detector 2 only)."
+        }
+      },
+      {
+        "relay_input_index": 4,
+        "name": "Lookahead (samples)",
+        "parameter_name": "lookaheadSamples",
+        "dtype": "uint32",
+        "default": 240,
+        "constraints": {
+          "min": 1,
+          "max": 192000
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Delay of the audio in samples, so the gain is already down when a loud onset reaches the output. Must be >= the block size (num_samples) and <= the sampling rate."
+        }
+      },
+      {
+        "relay_input_index": 5,
+        "name": "Threshold (dB)",
+        "parameter_name": "thresholdDb",
+        "dtype": "float32",
+        "default": -20.0,
+        "constraints": {
+          "min": -100.0,
+          "max": 20.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 1
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "slider",
+          "step": 0.1,
+          "tooltip": "Threshold of the level in dB (power units: a sine of amplitude A reads 10 log10(A^2 / 2))."
+        }
+      },
+      {
+        "relay_input_index": 6,
+        "name": "Ratio",
+        "parameter_name": "ratio",
+        "dtype": "float32",
+        "default": 4.0,
+        "constraints": {
+          "min": 1.0,
+          "max": 100.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 2
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "slider",
+          "step": 0.1,
+          "tooltip": "Compression ratio above the threshold (1 = no compression)."
+        }
+      },
+      {
+        "relay_input_index": 7,
+        "name": "Knee Width (dB)",
+        "parameter_name": "kneeDb",
+        "dtype": "float32",
+        "default": 0.0,
+        "constraints": {
+          "min": 0.0,
+          "max": 40.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 3
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "slider",
+          "step": 0.1,
+          "tooltip": "Width of the soft knee in dB; 0 is the hard knee."
+        }
+      },
+      {
+        "relay_input_index": 8,
+        "name": "Attack Time (s)",
+        "parameter_name": "attackTime",
+        "dtype": "float32",
+        "default": 0.005,
+        "constraints": {
+          "min": 1e-05,
+          "max": 10.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 4
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Attack time constant of the gain in seconds. The gain steps once per frame, so any time up to num_samples / samplingRate reaches the target within one frame."
+        }
+      },
+      {
+        "relay_input_index": 9,
+        "name": "Release Time (s)",
+        "parameter_name": "releaseTime",
+        "dtype": "float32",
+        "default": 0.05,
+        "constraints": {
+          "min": 1e-05,
+          "max": 10.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 5
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Release time constant of the gain in seconds; one step per frame, as the attack time."
+        }
+      },
+      {
+        "relay_input_index": 10,
+        "name": "Make-up Gain (dB)",
+        "parameter_name": "makeupDb",
+        "dtype": "float32",
+        "default": 0.0,
+        "constraints": {
+          "min": -40.0,
+          "max": 40.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 6
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "slider",
+          "step": 0.1,
+          "tooltip": "Make-up gain in dB applied after the compression."
+        }
+      },
+      {
+        "relay_input_index": 11,
+        "name": "Link Mode",
+        "parameter_name": "linkMode",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "Linked",
+          "1": "Per channel"
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 7
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "0 = one gain from the loudest channel for all channels, 1 = one gain per channel."
+        }
+      }
+    ],
+    "config_params": [
+      {
+        "name": "Interleaved Layout",
+        "parameter_name": "is_interleaved",
+        "dtype": "int32",
+        "default": 1,
+        "enum": {
+          "0": "Planar",
+          "1": "Interleaved"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Data layout. 0 = planar [channels, samples], 1 = interleaved [samples, channels]."
+        }
+      },
+      {
+        "name": "Bypass Mode",
+        "parameter_name": "bypassMode",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "Normal",
+          "1": "Bypass"
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 0
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Bypass mode: 0 applies the compressor, 1 copies the input to the output undelayed (latency drops from lookaheadSamples to 0). Switching bypass on clears the state, so the compressor restarts from silence when bypass is switched off.",
+          "runtime_only": true,
+          "conditional_disable": {
+            "when_value": "1",
+            "disable_params": [
+              "thresholdDb",
+              "ratio",
+              "kneeDb",
+              "attackTime",
+              "releaseTime",
+              "makeupDb",
+              "linkMode"
+            ]
+          }
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      }
+    ],
+    "embedded_params": [],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "interleaved",
+    "input": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "in_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "output": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "scratch": {
+      "description": "Three rows of num_channels values (channel levels, linked levels, linear gains), each rounded up to a vector; interleaved adds the planar copy of the input (num_channels rows of align_up(num_samples)) and the delayNChannelGain scratch (align_up(num_channels) x num_samples).",
+      "ptr_key": "scratch_ptr",
+      "size_formula": "(3 * align_up((dim0 if not is_interleaved else dim1), vec_ele_count) + (((dim0 if not is_interleaved else dim1) * align_up((dim1 if not is_interleaved else dim0), vec_ele_count) + align_up((dim0 if not is_interleaved else dim1), vec_ele_count) * (dim1 if not is_interleaved else dim0)) if is_interleaved else 0)) * dtype_size"
+    },
+    "persistent": {
+      "dynamic_range_compressor_{instance}_delay": {
+        "description": "Lookahead delay line, one power-of-two circular ring per channel holding lookaheadSamples + num_samples elements (at least the kernel's minimum ring), carried from frame to frame.",
+        "size_formula": "(dim0 if not is_interleaved else dim1) * (max(soc_circular_alignment, pow2_ceil((lookaheadSamples + (dim1 if not is_interleaved else dim0)) * dtype_size)) // dtype_size) * dtype_size",
+        "alignment_formula": "max(soc_circular_alignment, pow2_ceil((lookaheadSamples + (dim1 if not is_interleaved else dim0)) * dtype_size))"
+      },
+      "dynamic_range_compressor_{instance}_channelState": {
+        "description": "Per-channel gain state, rows of align_up(num_channels) elements: row 0 gain in dB, row 1 previous linear gain, row 2 RMS level (kRms only; 2 rows otherwise).",
+        "size_formula": "(3 if levelDetector == 2 else 2) * align_up((dim0 if not is_interleaved else dim1), vec_ele_count) * dtype_size"
+      }
+    }
+  },
+  "tvm": {
+    "op_name": "tisp_dynamic_range_compressor",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "AUDIOLIB.TISP_dynamicRangeCompressor.dynamicRangeCompressor.DynamicRangeCompressor"
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::AUDIOLIB::DynamicRangeCompressor",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "states",
+      "scratch",
+      "scratch_bytes",
+      "build_params",
+      "tunable_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Dynamics",
+    "shapeWidget": "square",
+    "iconWidget": "",
+    "tooltip": "Dynamic range compressor with lookahead: the level of each channel (block energy, peak or RMS), optionally linked by the maximum, is compared with a threshold with soft knee and ratio; the gain is smoothed with attack and release once per frame, and applied with make-up gain to the delayed input."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_dynamicRangeCompressor/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dType)",
+        "num_channels": "inChannels",
+        "num_samples": "inSamples",
+        "is_interleaved": "isInterleave",
+        "num_blocks": "numBlocks",
+        "samplingRate": "samplingRate",
+        "levelDetector": "levelDetector",
+        "rmsTime": "rmsTime",
+        "lookaheadSamples": "lookaheadSamples",
+        "thresholdDb": "thresholdDb",
+        "ratio": "ratio",
+        "kneeDb": "kneeDb",
+        "attackTime": "attackTime",
+        "releaseTime": "releaseTime",
+        "makeupDb": "makeupDb",
+        "linkMode": "linkMode"
+      }
+    },
+    "tolerance": {
+      "lsb": 1,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {},
+      "stateful": true
+    }
+  }
+}

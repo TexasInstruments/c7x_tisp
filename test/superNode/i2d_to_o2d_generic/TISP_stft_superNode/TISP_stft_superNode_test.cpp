@@ -13,6 +13,7 @@
 #include "../../../src/superNode/TISP_dmaUtils.hpp"
 #include "TISP_superNode.hpp"
 #include <TISP_stft.hpp>
+#include <algorithm>
 #include <kernel/dpl/CacheP.h>
 
 #if SOC == j722s
@@ -68,7 +69,7 @@ static std::unique_ptr<TISP::SuperNode::superNodeVec> TISP_stft_createSuperNode(
                                                                 void *pOut,
                                                                 void *pInBlock,
                                                                 void *pOutBlock,
-                                                                void *pWindow,
+                                                                void *pWindow, /* window state buffer, filled by the node */
                                                                 void *pState,
                                                                 void *pScratch,
                                                                 uint32_t fftSize,
@@ -81,11 +82,42 @@ static std::unique_ptr<TISP::SuperNode::superNodeVec> TISP_stft_createSuperNode(
                                                                 uint32_t numBlocks,
                                                                 size_t   inPitch,
                                                                 size_t   outPitch,
+                                                                uint32_t windowType,
+                                                                uint32_t windowLength,
+                                                                uint32_t windowAlign,
+                                                                bool     windowPeriodic,
                                                                 TISP::ErrorCtxt &errorCtx)
 {
-   auto k0 = std::make_unique<TISP::AUDIOLIB::Stft<float>>(
-       (float *) pInBlock, (float *) pOutBlock, (float *) pWindow, (float *) pState, (float *) pScratch, fftSize,
-       hopSize, numChannels, numInputSamples, onesided, errorCtx);
+   const size_t stateElems = std::max<size_t>(
+       1U, (size_t) TISP::AUDIOLIB::Stft<float>::calcOverlapBufSize(fftSize, hopSize, numInputSamples) * numChannels);
+   const size_t scratchBytes =
+       (size_t) TISP::AUDIOLIB::Stft<float>::calcScratchSize(fftSize, hopSize, numInputSamples, numChannels) *
+       sizeof(float);
+
+   const TISP::TISP_BufDesc2D inDesc    = {pInBlock, TISP::Types::kFloat32, numInputSamples, numChannels,
+                                           numInputSamples * sizeof(float), 0U};
+   const TISP::TISP_BufDesc2D outDesc   = {pOutBlock, TISP::Types::kFloat32, (size_t) numWindows * outBins,
+                                           numChannels, (size_t) numWindows * outBins * sizeof(float), 0U};
+   const TISP::TISP_BufDesc2D stateDesc = {pState, TISP::Types::kFloat32, stateElems, 1U,
+                                           stateElems * sizeof(float), 0U};
+   const TISP::TISP_BufDescList inputs  = {&inDesc, 1U};
+   const TISP::TISP_BufDescList outputs = {&outDesc, 1U};
+   const size_t               winElems  = fftSize;
+   const TISP::TISP_BufDesc2D winDesc   = {pWindow, TISP::Types::kFloat32, winElems, 1U, winElems * sizeof(float), 0U};
+   const TISP::TISP_BufDesc2D stateDescs[2] = {stateDesc, winDesc};
+   const TISP::TISP_BufDescList states  = {stateDescs, 2U};
+
+   TISP::AUDIOLIB::StftConfig config;
+   config.fftSize  = fftSize;
+   config.hopSize  = hopSize;
+   config.onesided = onesided;
+   config.windowType     = windowType;
+   config.windowLength   = windowLength;
+   config.windowAlign    = windowAlign;
+   config.windowPeriodic = windowPeriodic;
+
+   auto k0 = std::make_unique<TISP::AUDIOLIB::Stft<float>>(&inputs, &outputs, &states, pScratch, scratchBytes,
+                                                           &config, "TISP_stft", 0U, errorCtx);
 
    if (!errorCtx.isSuccess()) {
       printf("\nError creating Stft<float> node: %s\n", errorCtx.getMessage());
@@ -187,7 +219,7 @@ int TISP_stft_superNode_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
       auto pInBlock  = myL2Heap.allocate64ByteAligned<uint8_t>(2u * numInputSamples * numChannels * datasize);
       auto pOutBlock = myL2Heap.allocate64ByteAligned<uint8_t>(2u * numWindows * outBins * numChannels * datasize);
       auto pWindow   = myL2Heap.allocate64ByteAligned<uint8_t>(fftSize * datasize);
-      auto pState    = myL2Heap.allocate64ByteAligned<uint8_t>((size_t) overlapBufSize * numChannels * datasize);
+      auto pState    = myL2Heap.allocate64ByteAligned<uint8_t>(std::max<size_t>(1U, (size_t) overlapBufSize * numChannels) * datasize);
       auto pScratch  = myL2Heap.allocate64ByteAligned<uint8_t>((size_t) scratchSize * datasize);
 
       void *pOut = (void *) ddrBuffer;
@@ -198,11 +230,6 @@ int TISP_stft_superNode_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
 
          TI_profile_start(TI_PROFILE_KERNEL_INIT);
 
-         /* build the analysis window on the host side, exactly as the STFT node test does */
-         TISP::WindowType  winType  = static_cast<TISP::WindowType>(currPrm.windowType);
-         TISP::WindowAlign winAlign = (currPrm.windowAlign == 1u) ? TISP::WindowAlign::kLeft : TISP::WindowAlign::kCenter;
-         bool              periodic = (currPrm.windowPeriodic != 0u);
-         TISP::windowGen<float>((float *) pWindow.get(), fftSize, windowLength, winType, periodic, winAlign);
 
          /* zero overlap state so the first block starts from silence (matches the reference) */
          memset(pState.get(), 0, (size_t) overlapBufSize * numChannels * datasize);
@@ -211,7 +238,8 @@ int TISP_stft_superNode_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
          std::unique_ptr<TISP::SuperNode::superNodeVec> mySuperNodeVec = TISP_stft_createSuperNode(
              (void *) currPrm.staticIn, pOut, pInBlock.get(), pOutBlock.get(), pWindow.get(), pState.get(),
              pScratch.get(), fftSize, hopSize, numChannels, numInputSamples, onesided, numWindows, outBins, numBlocks,
-             inPitch, outPitch, errorCtx);
+             inPitch, outPitch, currPrm.windowType, windowLength, currPrm.windowAlign,
+             currPrm.windowPeriodic != 0u, errorCtx);
 
          if (!errorCtx.isSuccess()) {
             printf("\nError creating supernode: %s\n", errorCtx.getMessage());

@@ -6,7 +6,10 @@
 
 #include "TISP_ErrorCtxt.hpp"
 #include "TISP_common.hpp"
+#include <array>
 #include <cstddef>
+#include <cstdint>
+#include <memory>
 
 namespace TISP {
 
@@ -104,12 +107,14 @@ namespace AUDIOLIB {
  *
  *  | Parameter      | Description                                                    |
  *  |----------------|----------------------------------------------------------------|
- *  | numInputs      | Number of input audio sources (K)                              |
- *  | heightScratch  | Total input channels across all inputs (M = sum of all Ch)     |
- *  | widthCoeff     | Must equal heightScratch (total input channels M)              |
- *  | heightCoeff    | Number of output channels (P)                                  |
- *  | widthOut       | Number of samples per channel (N)                              |
- *  | heightOut      | Number of output channels (P)                                  |
+ *  | numInputs      | Number of input descriptors (K)                                |
+ *  | totalInChannels| Total input channels across all inputs (M = sum of all Ch)     |
+ *  | coefficients   | [P x M] matrix, P = number of output channels                  |
+ *  | samples        | Samples per channel (N), equal for every input and the output  |
+ *
+ * <b>Scratch layout</b> (one region, see @ref calcScratchBytes): the aggregated inputs, planar
+ * `[M x N]` at a dense row pitch of `N * sizeof(T)`, then (interleaved only, 64-byte aligned) the
+ * planar matMul result `[P x N]`.
  *
  * <b>Example (Planar Mode, isInterleave=0):</b>
  *
@@ -163,122 +168,74 @@ namespace AUDIOLIB {
  */
 template <typename T> class Mixer final : public VirtualOp {
 
-   size_t                    _numInputs;        /*!< Number of input sources. */
-   TISP_BufDesc2D           *_pX;               /*!< Pointer to input descriptors array. */
-   T                        *_pY;               /*!< Pointer to output buffer. */
-   T                        *_pYTemp;           /*!< Pointer to temporary output buffer for interleaving. */
-   T                        *_pCoeff;           /*!< Pointer to mixing coefficient matrix. */
-   T                        *_pScratch;         /*!< Pointer to scratch buffer for aggregated inputs. */
-   std::unique_ptr<void*[]> _inputPtrs;        /*!< Array of pointers to input buffers. */
-   TISP::HandlePtr<char>   _handle;           /*!< Handle to AUDIOLIB_inputAggregator kernel. */
-   TISP::HandlePtr<char>   _handleMatMul;     /*!< Handle for DSPLIB matrix multiplication. */
-   TISP::HandlePtr<char>   _handleInterleave; /*!< Handle for DSPLIB interleave operation. */
-
-   size_t _widthOut;
-   size_t _heightOut;
-   size_t _strideOut;
-
-   size_t _widthOutTemp;
-   size_t _heightOutTemp;
-   size_t _strideOutTemp;
-
-   size_t _widthCoeff;
-   size_t _heightCoeff;
-   size_t _strideCoeff;
-   size_t _heightScratch;
-
-   bool __isInterleave;
+   NodeInfo                                       _nodeInfo;          /*!< Node name, parameters, buffer params, and ID */
+   size_t                                         _numInputs;         /*!< Number of input sources. */
+   std::array<TISP_BufDesc2D, kMaxSrcAddr>        _in;                /*!< Input buffer descriptors; setAddr rebinds pBuf */
+   TISP_BufDesc2D                                 _out;               /*!< Output buffer descriptor; setAddr rebinds pBuf */
+   T                                             *_pY;                /*!< Output buffer. */
+   T                                             *_pYTemp;            /*!< Planar matMul result (interleaved only), inside the scratch. */
+   const T                                       *_pCoeff;           /*!< Mixing coefficient matrix, caller-owned. */
+   T                                             *_pScratch;          /*!< Aggregated inputs [totalInChannels x samples], start of the scratch. */
+   std::array<void *, kMaxSrcAddr>                _inputPtrs;         /*!< Input buffer pointers handed to the aggregator. */
+   TISP::HandlePtr<char>                          _handle;            /*!< Handle to AUDIOLIB_inputAggregator kernel. */
+   TISP::HandlePtr<char>                          _handleMatMul;      /*!< Handle for DSPLIB matrix multiplication. */
+   TISP::HandlePtr<char>                          _handleInterleave;  /*!< Handle for DSPLIB interleave operation. */
+   bool                                           _isInterleave;      /*!< True when the input and output are interleaved. */
 
    void (Mixer::*_execImpl)() noexcept; /*!< Function pointer bound at construction time for zero-overhead exec. */
 
    void _execNonInterleaved() noexcept;
    void _execInterleaved() noexcept;
 
-   NodeInfo _nodeInfo; /*!< Node name, parameters, and ID */
-
  public:
    /**
-    * @brief Creates an AUDIOLIB_mixer node.
+    * @brief Creates a Mixer node.
     *
-    * This constructor initializes a node for the AUDIOLIB_mixer kernel that
-    * mixes multiple audio input sources into specified output channels using
-    * a coefficient matrix.
+    * @param [in] pInputs               : 1 to @ref kMaxSrcAddr input buffers, one per source, with the same layout and
+    *                                     sample count; interleaved: [samples x channels], else [channels x samples].
+    * @param [in] pOutputs              : One output buffer in the same layout, with one channel per mixer output.
+    * @param [in] pScratch              : Scratch buffer, 64-byte aligned (see @ref calcScratchBytes).
+    * @param [in] scratchBytes          : Size of @c pScratch in bytes; at least calcScratchBytes().
+    * @param [in] pMixerCoeff           : Caller-owned [numOutChannels x totalInChannels] coefficient matrix with a
+    *                                     dense row pitch of totalInChannels * sizeof(T); required, must outlive the node.
+    * @param [in] nodeName              : Name of the node
+    * @param [in] nodeId                : ID of the node
+    * @param [in] errorCtx              : Error context for reporting constructor errors
     *
-    * @param [in]  pX             : Pointer to array of input descriptors.
-    *                               Initializes @ref _pX.
-    * @param [in]  numInputs      : Number of input audio sources.
-    * @param [in]  pMixerCoeff    : Pointer to mixing coefficient matrix [heightCoeff x widthCoeff].
-    * @param [in]  widthCoeff     : Width of coefficient matrix (total input channels).
-    * @param [in]  heightCoeff    : Height of coefficient matrix (number of output channels).
-    * @param [in]  strideCoeff    : Stride of coefficient matrix in bytes.
-    * @param [in]  pScratch       : Pointer to scratch buffer for intermediate aggregated data.
-    * @param [in]  heightScratch  : Height of scratch buffer (total input channels).
-    * @param [out] pOut           : Pointer to output buffer.
-    *                               Initializes @ref _pY.
-    * @param [in]  widthOut       : Width of output (number of samples).
-    * @param [in]  heightOut      : Height of output (number of output channels).
-    * @param [in]  strideOut      : Stride of output buffer in bytes.
-    * @param [in]  pOutTemp       : Pointer to temporary output buffer (for interleaved output).
-    * @param [in]  widthOutTemp   : Width of temporary output.
-    * @param [in]  heightOutTemp  : Height of temporary output.
-    * @param [in]  strideOutTemp  : Stride of temporary output buffer in bytes.
-    * @param [in]  isInterleave   : Data format flag:
-    *                             - `0`: Planar (Channels x Samples).
-    *                             - `1`: Interleaved (Samples x Channels).
-    * @param [in]  errorCtx       : Error context for reporting constructor errors
-    *
+    * @throw None
     */
-   Mixer(TISP_BufDesc2D *pX,
-         size_t          numInputs,
-         T              *pMixerCoeff,
-         size_t          widthCoeff,
-         size_t          heightCoeff,
-         size_t          strideCoeff,
-         T              *pScratch,
-         size_t          heightScratch,
-         T              *pOut,
-         size_t          widthOut,
-         size_t          heightOut,
-         size_t          strideOut,
-         T              *pOutTemp,
-         size_t          widthOutTemp,
-         size_t          heightOutTemp,
-         size_t          strideOutTemp,
-         size_t          isInterleave,
-         ErrorCtxt      &errorCtx);
+   Mixer(const TISP_BufDescList          *pInputs,
+         const TISP_BufDescList          *pOutputs,
+         void                            *pScratch,
+         size_t                           scratchBytes,
+         const T                         *pMixerCoeff,
+         const char                      *nodeName,
+         uint32_t                         nodeId,
+         ErrorCtxt                       &errorCtx);
 
    /**
-    * @brief Creates an AUDIOLIB_mixer node with a name and ID
+    * @brief Scratch size in bytes a Mixer node needs.
     *
-    * Convenience overload -- same as the primary constructor, but also takes
-    * @c nodeName and @c nodeId.
+    * @details `alignUp(totalInChannels * numSamples * sizeof(T), 64)` plus, when interleaved,
+    *          `numOutChannels * numSamples * sizeof(T)`.
+    *
+    * @param [in] totalInChannels : Sum of the channel counts of all inputs.
+    * @param [in] numOutChannels  : Number of output channels.
+    * @param [in] numSamples      : Samples per channel.
+    * @param [in] isInterleave    : `1` when the input and output are interleaved.
+    *
+    * @retval size_t : Scratch size in bytes.
     */
-   Mixer(TISP_BufDesc2D *pX,
-         size_t          numInputs,
-         T              *pMixerCoeff,
-         size_t          widthCoeff,
-         size_t          heightCoeff,
-         size_t          strideCoeff,
-         T              *pScratch,
-         size_t          heightScratch,
-         T              *pOut,
-         size_t          widthOut,
-         size_t          heightOut,
-         size_t          strideOut,
-         T              *pOutTemp,
-         size_t          widthOutTemp,
-         size_t          heightOutTemp,
-         size_t          strideOutTemp,
-         size_t          isInterleave,
-         const char     *nodeName,
-         uint32_t        nodeId,
-         ErrorCtxt      &errorCtx);
+   static size_t calcScratchBytes(size_t totalInChannels,
+                                  size_t numOutChannels,
+                                  size_t numSamples,
+                                  bool   isInterleave) noexcept;
 
    /**
     * @brief Get the address of an input buffer
     *
     * Buffer Address Mapping:
-    * - index 0 to _numInputs-1: _pX[index].pBuf (input array)
+    * - index 0 to _numInputs-1: _in[index].pBuf (input descriptors)
     *
     * @param[in]  index : Index of the input buffer (0 to _numInputs-1)
     * @retval     void* : Pointer to the input buffer, or nullptr if the index is invalid
@@ -299,7 +256,7 @@ template <typename T> class Mixer final : public VirtualOp {
    /**
     * @brief Get the number of input buffers
     *
-    * @retval    size_t : The number of input buffers (_numInputs: _pX)
+    * @retval    size_t : The number of input buffers (_numInputs)
     */
    size_t getNumInputs() const noexcept override;
 

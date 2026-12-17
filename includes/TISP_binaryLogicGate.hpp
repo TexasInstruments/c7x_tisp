@@ -19,25 +19,6 @@ namespace DSPLIB {
 /**@{*/
 
 /**
- * @brief Runtime parameter IDs of the @ref BinaryLogicGate node for setParams / getParams.
- */
-enum class BinaryLogicGateParamId : uint16_t {
-   kOpType = 0, /**< kOpType: Bitwise operator applied to every element pair */
-   kAll    = 1  /**< kAll: all tunable params as one @ref BinaryLogicGateTunableParams payload */
-};
-
-/**
- * @brief Tunable parameters of the @ref BinaryLogicGate node, with their default values.
- *
- * @details Initial values of the runtime parameters and the @ref BinaryLogicGateParamId::kAll payload; required.
- *
- * @tparam T : Node element type.
- */
-template <typename T> struct BinaryLogicGateTunableParams {
-   uint32_t opType = 0U; /*!< Bitwise operator applied to every element pair (0 = AND, 1 = OR, 2 = XOR) */
-};
-
-/**
  * \class BinaryLogicGate
  * @brief Provides node-level APIs for the DSPLIB_binaryLogicGate kernel from DSPLIB.
  * @tparam T : Supports uint8_t, uint16_t, uint32_t and uint64_t.
@@ -75,6 +56,25 @@ template <typename T> struct BinaryLogicGateTunableParams {
  *  |     r0     | 0xF0 | 0x0F | 0x0F |
  *  |     r1     | 0x0A | 0x05 | 0x00 |
  **/
+
+/**
+ * @brief Runtime parameter IDs of the @ref BinaryLogicGate node for setParams / getParams.
+ */
+enum class BinaryLogicGateParamId : uint16_t {
+   kOpType = 0, /**< kOpType: Bitwise operator applied to every element pair */
+   kAll    = 1  /**< kAll: all tunable params as one @ref BinaryLogicGateTunableParams payload */
+};
+
+/**
+ * @brief Tunable parameters of the @ref BinaryLogicGate node, with their default values.
+ *
+ * @details Initial values of the runtime parameters and the @ref BinaryLogicGateParamId::kAll payload; required.
+ *
+ * @tparam T : Node element type.
+ */
+template <typename T> struct BinaryLogicGateTunableParams {
+   uint32_t opType = 0U; /*!< Bitwise operator applied to every element pair (0 = AND, 1 = OR, 2 = XOR) */
+};
 
 template <typename T> class BinaryLogicGate final : public VirtualOp {
 

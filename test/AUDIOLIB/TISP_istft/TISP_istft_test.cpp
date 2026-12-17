@@ -114,7 +114,8 @@ int TISP_istft_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
       /* allocate from l2 heap (element count, not bytes — allocator multiplies by sizeof(T)) */
       auto pX       = myL2Heap.allocate64ByteAligned<float>(inputSize);
       auto pY       = myL2Heap.allocate64ByteAligned<float>(outputSize);
-      auto pWindow  = myL2Heap.allocate64ByteAligned<float>(windowSize);
+      auto pWindow  = myL2Heap.allocate64ByteAligned<float>(windowSize); /* reference window for the cn model */
+      auto pWinNode = myL2Heap.allocate64ByteAligned<float>(windowSize); /* node-generated window (state 1) */
       auto pOlaBuf  = myL2Heap.allocate64ByteAligned<float>(olaBufSize > 0u ? olaBufSize : 1u);
       auto pScratch = myL2Heap.allocate64ByteAligned<float>(scratchSize);
 
@@ -124,7 +125,7 @@ int TISP_istft_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
 
       currentTestFail = 0;
 
-      if (pX.get() && pY.get() && pWindow.get() && pOlaBuf.get() && pScratch.get()) {
+      if (pX.get() && pY.get() && pWindow.get() && pWinNode.get() && pOlaBuf.get() && pScratch.get()) {
 
          /* generate synthesis window at runtime (power=1.0).
           * windowAlign: 0 = center-padded (PyTorch/librosa); 1 = left-aligned (scipy/conv-STFT)
@@ -142,9 +143,31 @@ int TISP_istft_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
          TI_profile_start(TI_PROFILE_KERNEL_INIT);
 
          TISP::ErrorCtxt errorCtx;
-         auto            istftNode = std::make_unique<TISP::AUDIOLIB::Istft<float>>(
-             (float *) pX.get(), (float *) pY.get(), (float *) pWindow.get(), (float *) pOlaBuf.get(),
-             (float *) pScratch.get(), fftSize, hopSize, numChannels, numWindows, onesided, "TISP_istft",
+         const size_t               stateElems = (olaBufSize > 0u) ? olaBufSize : 1u;
+         const TISP::TISP_BufDesc2D inDesc     = {pX.get(), TISP::Types::kFloat32, (size_t) numWindows * inBins,
+                                                  numChannels, (size_t) numWindows * inBins * sizeof(float), 0U};
+         const TISP::TISP_BufDesc2D outDesc    = {pY.get(), TISP::Types::kFloat32, numOutputSamples, numChannels,
+                                                  numOutputSamples * sizeof(float), 0U};
+         const TISP::TISP_BufDesc2D stateDesc  = {pOlaBuf.get(), TISP::Types::kFloat32, stateElems, 1U,
+                                                  stateElems * sizeof(float), 0U};
+         const TISP::TISP_BufDescList inputs   = {&inDesc, 1U};
+         const TISP::TISP_BufDescList outputs  = {&outDesc, 1U};
+         const TISP::TISP_BufDesc2D   winDesc  = {pWinNode.get(), TISP::Types::kFloat32, windowSize, 1U,
+                                                  windowSize * sizeof(float), 0U};
+         const TISP::TISP_BufDesc2D   stateDescs[2] = {stateDesc, winDesc};
+         const TISP::TISP_BufDescList states   = {stateDescs, 2U};
+
+         TISP::AUDIOLIB::IstftConfig config;
+         config.fftSize  = fftSize;
+         config.hopSize  = hopSize;
+         config.onesided = onesided;
+         config.windowType     = currPrm.windowType;
+         config.windowLength   = windowLength;
+         config.windowAlign    = windowAlign;
+         config.windowPeriodic = windowPeriodic;
+
+         auto istftNode = std::make_unique<TISP::AUDIOLIB::Istft<float>>(
+             &inputs, &outputs, &states, pScratch.get(), scratchSize * sizeof(float), &config, "TISP_istft",
              currPrm.testID, errorCtx);
 
          TI_profile_stop();

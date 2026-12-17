@@ -24,7 +24,7 @@ import TISP_utils
 import file_io
 import argparse
 
-from stft import TISP_stft, WINDOW_TYPE_ENUM, generate_window, stft_reference_torch
+from stft import Stft, WINDOW_TYPE_ENUM
 
 # Maps CSV windowAlign string to the C-side enum (0=center-padded, 1=left-aligned)
 WINDOW_ALIGN_ENUM = {"center": 0, "left": 1}
@@ -188,54 +188,25 @@ def gen_test_case_header_file(testCase):
 
     np.random.seed(42 + testId)
 
-    # generate window (periodic vs symmetric per CSV, matching TISP::windowGen)
-    window = generate_window(windowTypeStr, windowLength, windowPeriodic)
+    stft = Stft(
+        num_channels=numChannels,
+        num_input_samples=numInputSamples,
+        fftSize=fftSize,
+        hopSize=hopSize,
+        onesided=int(onesided),
+        windowType=WINDOW_TYPE_ENUM[windowTypeStr],
+        windowLength=windowLength,
+        windowAlign=1 if windowAlignStr == "left" else 0,
+        windowPeriodic=int(windowPeriodic),
+    )
+    numWindows = stft.numWindows
 
-    # compute derived constants
-    n = fftSize
-    h = hopSize
-    f = numInputSamples
-    firstFrameWindows = (f - n) // h + 1
-    overlapBufSize = f - firstFrameWindows * h
-    numWindows = (overlapBufSize + f - n) // h + 1
-
-    if onesided:
-        outBins = n + 2
-    else:
-        outBins = 2 * n
-
-    # generate random input: numBlocks * F * M floats (block-major layout)
-    inputLen = numBlocks * numInputSamples * numChannels
-    x = np.random.uniform(-1.0, 1.0, inputLen).astype(np.float32)
-
-    # compute expected output: numBlocks * W * outBins * M floats (block-major)
-    outputLen = numBlocks * numWindows * outBins * numChannels
-    y = np.zeros(outputLen, dtype=np.float32)
-
-    blockInputSize = numInputSamples * numChannels
-    blockOutputSize = numWindows * outBins * numChannels
-
-    for chIdx in range(numChannels):
-        # gather all blocks for this channel into one contiguous signal
-        xFullCh = np.zeros(numBlocks * numInputSamples, dtype=np.float32)
-        for blockIdx in range(numBlocks):
-            srcOffset = blockIdx * blockInputSize + chIdx * numInputSamples
-            xFullCh[blockIdx * numInputSamples : (blockIdx + 1) * numInputSamples] = (
-                x[srcOffset : srcOffset + numInputSamples]
-            )
-
-        # run torch.stft on full multi-block signal (returns numBlocks * W frames)
-        yFullCh = stft_reference_torch(
-            xFullCh, window, fftSize, windowLength, hopSize, numInputSamples, onesided, windowAlignStr
-        )
-
-        # split output into blocks and place in block-major layout
-        for blockIdx in range(numBlocks):
-            srcOffset = blockIdx * numWindows * outBins
-            dstOffset = blockIdx * blockOutputSize + chIdx * numWindows * outBins
-            y[dstOffset : dstOffset + numWindows * outBins] = (
-                yFullCh[srcOffset : srcOffset + numWindows * outBins]
-            )
+    # block-major layout: [block][channel][samples]; one exec() per block
+    x = np.random.uniform(-1.0, 1.0, numBlocks * numChannels * numInputSamples).astype(np.float32)
+    blockIn = numChannels * numInputSamples
+    y = np.concatenate(
+        [stft.exec(x[b * blockIn : (b + 1) * blockIn]).reshape(-1) for b in range(numBlocks)]
+    )
 
     headerFileName = "staticRefCase" + str(testId) + ".h"
     file_io.write_header_file(x, y, testCase, headerFileName)

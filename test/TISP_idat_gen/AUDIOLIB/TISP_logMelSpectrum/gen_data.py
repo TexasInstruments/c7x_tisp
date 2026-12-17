@@ -31,7 +31,6 @@ import numpy as np
 import csv
 import torch
 import torchaudio
-import scipy.signal
 import argparse
 
 sys.path.append("../../common")
@@ -39,7 +38,7 @@ import TISP_utils
 import file_io
 
 from logMelSpectrum import (
-    TISP_logMelSpectrum,
+    LogMelSpectrum,
     WINDOW_TYPE_ENUM,
     MEL_SCALE_ENUM,
 )
@@ -252,34 +251,31 @@ def gen_test_case_header_file(testCase):
 
     np.random.seed(42 + testId)
 
-    # Build the processor; it owns derived geometry (numWindows, overlapBufSize)
-    # and the mel filterbank, matching the C kernel's parameter-driven setup.
-    proc = TISP_logMelSpectrum(
+    proc = LogMelSpectrum(
+        num_channels=numChannels,
+        num_input_samples=numInputSamples,
         fftSize=fftSize,
-        windowLength=windowLength,
         hopSize=hopSize,
-        numChannels=numChannels,
-        numInputSamples=numInputSamples,
         numMelBins=numMelBins,
-        sampleRate=sampleRate,
-        fMin=fMin,
-        fMax=fMax,
         power=power,
         logOffset=logOffset,
-        melScale=melScale,
-        norm=(None if melNorm == "none" else melNorm),
-        numBlocks=numBlocks,
-        windowType=windowTypeStr,
-        align=windowAlignStr,
-        periodic=windowPeriodic,
+        windowType=WINDOW_TYPE_ENUM[windowTypeStr],
+        windowLength=windowLength,
+        windowAlign=1 if windowAlignStr == "left" else 0,
+        windowPeriodic=windowPeriodic,
+        sampleRate=sampleRate,
+        fMin=fMin,
+        fMax=sampleRate / 2.0 if fMax is None else fMax,
+        melScale=MEL_SCALE_ENUM[melScale],
+        melNorm=1 if melNorm == "slaney" else 0,
     )
 
-    # random input: numBlocks * F * M floats (block-major, channel-contiguous)
-    inputLen = numBlocks * numInputSamples * numChannels
-    x = np.random.uniform(-1.0, 1.0, inputLen).astype(np.float32)
-
-    # expected output: numBlocks * numWindows * numMelBins * numChannels floats
-    y = proc.exec(x).astype(np.float32)
+    # block-major layout: [block][channel][samples]; one exec() per block
+    x = np.random.uniform(-1.0, 1.0, numBlocks * numChannels * numInputSamples).astype(np.float32)
+    blockIn = numChannels * numInputSamples
+    y = np.concatenate(
+        [proc.exec(x[b * blockIn : (b + 1) * blockIn]).reshape(-1) for b in range(numBlocks)]
+    ).astype(np.float32)
 
     headerFileName = "staticRefCase" + str(testId) + ".h"
     file_io.write_header_file(x, y, testCase, headerFileName)

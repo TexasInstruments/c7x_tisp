@@ -22,8 +22,7 @@ along the width):
 The flattened (C-order) arrays written to the header are therefore
 [ch0 row][ch1 row]..., i.e. channel-major with blocks along the row.
 
-Reference math is torch.stft(center=False) via the local stft.py (identical to
-AUDIOLIB/TISP_stft).  Window coefficients are produced on target by
+Reference math is the AUDIOLIB/TISP_stft Stft class (torch.stft, center=False).  Window coefficients are produced on target by
 TISP::windowGen(); only the windowType / windowAlign / windowPeriodic enum
 values are baked into the idat.
 
@@ -76,8 +75,9 @@ import numpy as np
 sys.path.append("../../../common")
 import TISP_utils
 
+sys.path.append("../../../AUDIOLIB/TISP_stft")  # base kernel model
 import file_io
-from stft import WINDOW_TYPE_ENUM, generate_window, stft_reference_torch
+from stft import Stft, WINDOW_TYPE_ENUM
 
 # Maps CSV windowAlign string to the C-side enum (0 = center-padded, 1 = left-aligned)
 WINDOW_ALIGN_ENUM = {"center": 0, "left": 1}
@@ -234,8 +234,7 @@ def gen_test_case_header_file(testCase):
 
     input  : numChannels rows x (F*numBlocks) cols, row c = concatenated blocks
     output : numChannels rows x (W*outBins*numBlocks) cols
-    Each channel's full (zero-state + numBlocks*F) signal is run through
-    torch.stft, yielding numBlocks*W frames -- the streaming-equivalent result.
+    Stft.exec is called once per block, carrying the overlap state across blocks.
     """
     testId = int(testCase["ID"])
     fftSize = testCase["fftSize"]
@@ -251,22 +250,19 @@ def gen_test_case_header_file(testCase):
 
     np.random.seed(42 + testId)
 
-    window = generate_window(windowTypeStr, windowLength, windowPeriodic)
-    numWindows, outBins = derived_dims(fftSize, hopSize, numInputSamples, onesided)
-
-    rowInLen = numInputSamples * numBlocks
-    rowOutLen = numWindows * outBins * numBlocks
+    model = Stft(
+        num_channels=numChannels, num_input_samples=numInputSamples, fftSize=fftSize, hopSize=hopSize,
+        onesided=int(onesided), windowType=WINDOW_TYPE_ENUM[windowTypeStr], windowLength=windowLength,
+        windowAlign=WINDOW_ALIGN_ENUM[windowAlignStr], windowPeriodic=int(windowPeriodic),
+    )
+    numWindows, outBins = model.numWindows, model.outBins
 
     # channel-major rows; blocks tiled along the row width
-    x = np.random.uniform(-1.0, 1.0, (numChannels, rowInLen)).astype(np.float32)
-    y = np.zeros((numChannels, rowOutLen), dtype=np.float32)
-
-    for chIdx in range(numChannels):
-        # per-channel signal is already the contiguous [block0 F | block1 F | ...] row
-        y[chIdx, :] = stft_reference_torch(
-            x[chIdx, :], window, fftSize, windowLength, hopSize,
-            numInputSamples, onesided, windowAlignStr
-        )
+    x = np.random.uniform(-1.0, 1.0, (numChannels, numInputSamples * numBlocks)).astype(np.float32)
+    # exec() is one block: input [numChannels, F] -> output [numChannels, W*outBins], state carried across calls
+    y = np.concatenate(
+        [model.exec(x[:, b * numInputSamples:(b + 1) * numInputSamples]) for b in range(numBlocks)], axis=1
+    ).astype(np.float32)
 
     headerFileName = "staticRefCase" + str(testId) + ".h"
     # flatten C-order -> [ch0 row][ch1 row]... (matches the I2dToO2dDiffDims walk)

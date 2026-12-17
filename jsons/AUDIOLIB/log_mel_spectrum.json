@@ -1,0 +1,411 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "log_mel_spectrum",
+  "master_id": 6200,
+  "display_name": "Log Mel Spectrum",
+  "doc_path": "",
+  "library": "audiolib",
+  "supported_layouts": [
+    "planar"
+  ],
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "x",
+      "description": "Real input waveform block, [num_channels, num_input_samples] planar. num_input_samples must be a multiple of hopSize and at least hopSize.",
+      "supported_dtypes": [
+        "float32"
+      ],
+      "shape_spec": {
+        "planar": [
+          "num_channels",
+          "num_input_samples"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "y",
+      "description": "Log-mel spectrogram, [num_channels, numWindows * numMelBins].",
+      "shape_spec": {
+        "planar": [
+          "num_channels",
+          "(((num_input_samples - ((num_input_samples - fftSize) // hopSize + 1) * hopSize if num_input_samples >= fftSize else fftSize - hopSize) + num_input_samples - fftSize) // hopSize + 1) * numMelBins"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 1,
+        "name": "FFT Size",
+        "parameter_name": "fftSize",
+        "dtype": "uint32",
+        "default": 512,
+        "constraints": {
+          "min": 2,
+          "max": 65536
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "FFT length N, a power of two. Must be >= hopSize."
+        }
+      },
+      {
+        "relay_input_index": 2,
+        "name": "Hop Size",
+        "parameter_name": "hopSize",
+        "dtype": "uint32",
+        "default": 160,
+        "constraints": {
+          "min": 1,
+          "max": 65536
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Hop size H in samples. Must be > 0, <= fftSize, and divide num_input_samples."
+        }
+      },
+      {
+        "relay_input_index": 3,
+        "name": "Mel Bins",
+        "parameter_name": "numMelBins",
+        "dtype": "uint32",
+        "default": 64,
+        "constraints": {
+          "min": 1,
+          "max": 1024
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Number of mel bands in the output."
+        }
+      },
+      {
+        "relay_input_index": 4,
+        "name": "Magnitude Power",
+        "parameter_name": "power",
+        "dtype": "float32",
+        "default": 2.0,
+        "constraints": {
+          "min": 0.01,
+          "max": 8.0
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Exponent on the STFT magnitude: 1 = magnitude, 2 = power. Must be > 0."
+        }
+      },
+      {
+        "relay_input_index": 5,
+        "name": "Log Offset",
+        "parameter_name": "logOffset",
+        "dtype": "float32",
+        "default": 1e-06,
+        "constraints": {
+          "min": 0.0,
+          "max": 1.0
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Offset added to the mel spectrogram before the natural log."
+        }
+      },
+      {
+        "relay_input_index": 6,
+        "name": "Window Type",
+        "parameter_name": "windowType",
+        "dtype": "uint32",
+        "default": 1,
+        "enum": {
+          "0": "Rectangular",
+          "1": "Hann",
+          "2": "Hamming",
+          "3": "Blackman",
+          "4": "Blackman-Harris",
+          "5": "Bartlett",
+          "6": "Sqrt(Hann)"
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Window function generated inside the node (periodic cosine forms follow torch/scipy)."
+        }
+      },
+      {
+        "relay_input_index": 7,
+        "name": "Window Length",
+        "parameter_name": "windowLength",
+        "dtype": "uint32",
+        "default": 0,
+        "constraints": {
+          "min": 0,
+          "max": 65536
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Window length in samples; 0 uses fftSize. Must be <= fftSize; a shorter window is zero-padded to fftSize."
+        }
+      },
+      {
+        "relay_input_index": 8,
+        "name": "Window Alignment",
+        "parameter_name": "windowAlign",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "Center",
+          "1": "Left"
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Placement of a window shorter than fftSize: Center (torch.stft / librosa) or Left (zeros on the right)."
+        }
+      },
+      {
+        "relay_input_index": 9,
+        "name": "Window Periodic",
+        "parameter_name": "windowPeriodic",
+        "dtype": "uint32",
+        "default": 1,
+        "enum": {
+          "0": "Symmetric",
+          "1": "Periodic"
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "1 = periodic (DFT-even, denominator N), 0 = symmetric (denominator N-1). Bartlett is always symmetric."
+        }
+      },
+      {
+        "relay_input_index": 10,
+        "name": "Sample Rate (Hz)",
+        "parameter_name": "sampleRate",
+        "dtype": "uint32",
+        "default": 16000,
+        "constraints": {
+          "min": 1,
+          "max": 192000
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Audio sample rate; the mel filterbank spans fMin to fMax of this rate (Nyquist = sampleRate / 2)."
+        }
+      },
+      {
+        "relay_input_index": 11,
+        "name": "Min Frequency (Hz)",
+        "parameter_name": "fMin",
+        "dtype": "float32",
+        "default": 0.0,
+        "constraints": {
+          "min": 0.0,
+          "max": 96000.0
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Lowest mel-band edge in Hz."
+        }
+      },
+      {
+        "relay_input_index": 12,
+        "name": "Max Frequency (Hz)",
+        "parameter_name": "fMax",
+        "dtype": "float32",
+        "default": 8000.0,
+        "constraints": {
+          "min": 1.0,
+          "max": 96000.0
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Highest mel-band edge in Hz; must exceed fMin and be at most sampleRate / 2."
+        }
+      },
+      {
+        "relay_input_index": 13,
+        "name": "Mel Scale",
+        "parameter_name": "melScale",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "HTK",
+          "1": "Slaney"
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Hz to mel warping, as torchaudio melscale_fbanks mel_scale."
+        }
+      },
+      {
+        "relay_input_index": 14,
+        "name": "Mel Norm",
+        "parameter_name": "melNorm",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "None",
+          "1": "Slaney"
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Filter area normalisation: none, or Slaney (unit-area filters)."
+        }
+      }
+    ],
+    "config_params": [],
+    "embedded_params": [],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "planar",
+    "uses_fft": true,
+    "input": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "in_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "output": {
+      "size_formula": "out_dim0 * out_dim1 * dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "out_dim1 * dtype_size"
+    },
+    "scratch": {
+      "description": "Four aligned regions: the internal STFT's scratch, its half spectrum (frames x (fftSize + 2)), the power spectrogram (frames x (fftSize / 2 + 1)) and the mel spectrogram (frames x numMelBins); frames = num_channels * numWindows.",
+      "ptr_key": "scratch_ptr",
+      "size_formula": "(align_up((align_up((num_channels if ((((num_input_samples - ((num_input_samples - fftSize) // hopSize + 1) * hopSize if num_input_samples >= fftSize else fftSize - hopSize) + num_input_samples - fftSize) // hopSize + 1) == 1 and num_channels > 1) else (((num_input_samples - ((num_input_samples - fftSize) // hopSize + 1) * hopSize if num_input_samples >= fftSize else fftSize - hopSize) + num_input_samples - fftSize) // hopSize + 1)) * fftSize, vec_ele_count) + max((num_channels if ((((num_input_samples - ((num_input_samples - fftSize) // hopSize + 1) * hopSize if num_input_samples >= fftSize else fftSize - hopSize) + num_input_samples - fftSize) // hopSize + 1) == 1 and num_channels > 1) else (((num_input_samples - ((num_input_samples - fftSize) // hopSize + 1) * hopSize if num_input_samples >= fftSize else fftSize - hopSize) + num_input_samples - fftSize) // hopSize + 1)) * fftSize, (num_input_samples - ((num_input_samples - fftSize) // hopSize + 1) * hopSize if num_input_samples >= fftSize else fftSize - hopSize) + num_input_samples)), vec_ele_count) + align_up((num_channels * (((num_input_samples - ((num_input_samples - fftSize) // hopSize + 1) * hopSize if num_input_samples >= fftSize else fftSize - hopSize) + num_input_samples - fftSize) // hopSize + 1)) * (fftSize + 2), vec_ele_count) + align_up((num_channels * (((num_input_samples - ((num_input_samples - fftSize) // hopSize + 1) * hopSize if num_input_samples >= fftSize else fftSize - hopSize) + num_input_samples - fftSize) // hopSize + 1)) * (fftSize // 2 + 1), vec_ele_count) + align_up((num_channels * (((num_input_samples - ((num_input_samples - fftSize) // hopSize + 1) * hopSize if num_input_samples >= fftSize else fftSize - hopSize) + num_input_samples - fftSize) // hopSize + 1)) * numMelBins, vec_ele_count)) * dtype_size"
+    },
+    "persistent": {
+      "log_mel_spectrum_{instance}_state": {
+        "description": "Unconsumed-tail overlap history of the internal STFT, overlapBufSize samples per channel (zero at start).",
+        "size_formula": "max(1, num_channels * (num_input_samples - ((num_input_samples - fftSize) // hopSize + 1) * hopSize if num_input_samples >= fftSize else fftSize - hopSize)) * dtype_size"
+      },
+      "log_mel_spectrum_{instance}_window": {
+        "description": "Analysis window, fftSize elements, generated once in the constructor from the window parameters.",
+        "size_formula": "fftSize * dtype_size"
+      },
+      "log_mel_spectrum_{instance}_mel": {
+        "description": "Mel filterbank, (fftSize / 2 + 1) x numMelBins, bin-major, generated once in the constructor from the mel parameters.",
+        "size_formula": "(fftSize // 2 + 1) * numMelBins * dtype_size"
+      }
+    }
+  },
+  "tvm": {
+    "op_name": "tisp_log_mel_spectrum",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "AUDIOLIB.TISP_logMelSpectrum.logMelSpectrum.LogMelSpectrum"
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::AUDIOLIB::LogMelSpectrum",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "states",
+      "scratch",
+      "scratch_bytes",
+      "build_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Transforms",
+    "shapeWidget": "square",
+    "iconWidget": "spectrum",
+    "tooltip": "Streaming log-mel spectrogram (planar, float32): windowed batched real FFT against the unconsumed-tail overlap state, |.|^power, mel filterbank matrix multiply, then natural log of the result plus logOffset. numWindows frames per channel, numMelBins values each."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_logMelSpectrum/test_cases_list.csv",
+      "where": "numInputSamples <= 24000",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dType)",
+        "num_channels": "numChannels",
+        "num_input_samples": "numInputSamples",
+        "num_blocks": "numBlocks",
+        "windowType": "enum_value('windowType', windowType)",
+        "windowLength": "windowLength",
+        "windowAlign": "0 if windowAlign == 'center' else 1",
+        "windowPeriodic": "1 if str(windowPeriodic).upper() == 'TRUE' else 0",
+        "sampleRate": "sampleRate",
+        "fMin": "fMin",
+        "fMax": "float(fMax) if str(fMax).strip() else sampleRate / 2",
+        "melScale": "0 if melScale == 'htk' else 1",
+        "melNorm": "0 if melNorm == 'none' else 1",
+        "snr_db": 60
+      }
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    }
+  }
+}

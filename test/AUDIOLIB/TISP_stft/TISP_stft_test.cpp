@@ -23,6 +23,7 @@
 #include <kernel/dpl/HwiP.h>
 #endif
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -107,7 +108,7 @@ int TISP_stft_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
       size_t inputSize   = (size_t) numChannels * numInputSamples;
       size_t outputSize  = (size_t) numChannels * numWindows * outBins;
       size_t windowSize  = fftSize;
-      size_t stateSize   = (size_t) overlapBufSize * numChannels;
+      size_t stateSize   = std::max<size_t>(1U, (size_t) overlapBufSize * numChannels);
       size_t scratchSize = TISP::AUDIOLIB::Stft<float>::calcScratchSize(fftSize, hopSize, numInputSamples, numChannels);
 
       float totalMemKB =
@@ -116,7 +117,8 @@ int TISP_stft_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
       /* allocate from l2 heap (element count, not bytes — allocator multiplies by sizeof(T)) */
       auto pX       = myL2Heap.allocate64ByteAligned<float>(inputSize);
       auto pY       = myL2Heap.allocate64ByteAligned<float>(outputSize);
-      auto pWindow  = myL2Heap.allocate64ByteAligned<float>(windowSize);
+      auto pWindow  = myL2Heap.allocate64ByteAligned<float>(windowSize); /* reference window for the cn model */
+      auto pWinNode = myL2Heap.allocate64ByteAligned<float>(windowSize); /* node-generated window (state 1) */
       auto pState   = myL2Heap.allocate64ByteAligned<float>(stateSize);
       auto pScratch = myL2Heap.allocate64ByteAligned<float>(scratchSize);
 
@@ -126,7 +128,7 @@ int TISP_stft_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
 
       currentTestFail = 0;
 
-      if (pX.get() && pY.get() && pWindow.get() && (stateSize == 0 || pState.get()) && pScratch.get()) {
+      if (pX.get() && pY.get() && pWindow.get() && pWinNode.get() && (stateSize == 0 || pState.get()) && pScratch.get()) {
 
          /* generate window at runtime (power=1.0).
           * windowAlign: 0 = center-padded (PyTorch/librosa convention);
@@ -146,9 +148,30 @@ int TISP_stft_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
          TI_profile_start(TI_PROFILE_KERNEL_INIT);
 
          TISP::ErrorCtxt errorCtx;
-         auto            stftNode = TISP::make_unique_node<TISP::AUDIOLIB::Stft<float>>(
-             (float *) pX.get(), (float *) pY.get(), (float *) pWindow.get(), (float *) pState.get(),
-             (float *) pScratch.get(), fftSize, hopSize, numChannels, numInputSamples, onesided, "TISP_stft",
+         const TISP::TISP_BufDesc2D inDesc    = {pX.get(), TISP::Types::kFloat32, numInputSamples, numChannels,
+                                                 numInputSamples * sizeof(float), 0U};
+         const TISP::TISP_BufDesc2D outDesc   = {pY.get(), TISP::Types::kFloat32, (size_t) numWindows * outBins,
+                                                 numChannels, (size_t) numWindows * outBins * sizeof(float), 0U};
+         const TISP::TISP_BufDesc2D stateDesc = {pState.get(), TISP::Types::kFloat32, stateSize, 1U,
+                                                 stateSize * sizeof(float), 0U};
+         const TISP::TISP_BufDescList inputs  = {&inDesc, 1U};
+         const TISP::TISP_BufDescList outputs = {&outDesc, 1U};
+         const TISP::TISP_BufDesc2D   winDesc = {pWinNode.get(), TISP::Types::kFloat32, windowSize, 1U,
+                                                 windowSize * sizeof(float), 0U};
+         const TISP::TISP_BufDesc2D   stateDescs[2] = {stateDesc, winDesc};
+         const TISP::TISP_BufDescList states  = {stateDescs, 2U};
+
+         TISP::AUDIOLIB::StftConfig config;
+         config.fftSize  = fftSize;
+         config.hopSize  = hopSize;
+         config.onesided = onesided;
+         config.windowType     = currPrm.windowType;
+         config.windowLength   = windowLength;
+         config.windowAlign    = windowAlign;
+         config.windowPeriodic = windowPeriodic;
+
+         auto stftNode = TISP::make_unique_node<TISP::AUDIOLIB::Stft<float>>(
+             &inputs, &outputs, &states, pScratch.get(), scratchSize * sizeof(float), &config, "TISP_stft",
              currPrm.testID, errorCtx);
 
          TI_profile_stop();

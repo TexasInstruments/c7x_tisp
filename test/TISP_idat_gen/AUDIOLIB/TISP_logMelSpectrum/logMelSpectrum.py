@@ -43,7 +43,19 @@ bit-exactly (it differs at the first frame and drops the trailing frame).
 import numpy as np
 import torch
 import torchaudio
-import scipy.signal
+
+_BLACKMAN_HARRIS = [0.35875, 0.48829, 0.14128, 0.01168]
+
+
+def _torch_window(kind, length, periodic):
+    """float32 window built in float64 (float32 torch windows are off by ~2e-4 rel. near zero, which the ISTFT envelope division amplifies)."""
+    if kind == "blackman_harris":
+        w = torch.signal.windows.general_cosine(length, a=_BLACKMAN_HARRIS, sym=not periodic, dtype=torch.float64)
+    elif kind == "bartlett":
+        w = torch.bartlett_window(length, periodic=False, dtype=torch.float64)  # always symmetric
+    else:
+        w = getattr(torch, kind + "_window")(length, periodic=periodic, dtype=torch.float64)
+    return w.numpy().astype(np.float32)
 
 
 # Maps CSV windowType string to TISP::WindowType enum uint32_t value.
@@ -67,8 +79,8 @@ MEL_SCALE_ENUM = {
 
 # Authoritative parameter presets for the two target models.  Both are the SAME
 # torchaudio.transforms.MelSpectrogram call (see torch_log_mel) with center=True;
-# only the kwargs differ.  These keys are a subset of the TISP_logMelSpectrum
-# constructor kwargs, so ``TISP_logMelSpectrum(**VGGISH_CONFIG, ...)`` works too.
+# only the kwargs differ.  These keys are a subset of the LogMelSpectrum
+# constructor kwargs, so ``LogMelSpectrum(**VGGISH_CONFIG, ...)`` works too.
 VGGISH_CONFIG = dict(   # audioai-vggish/utils/audio_processing.py
     fftSize=1024, windowLength=1024, hopSize=512, numMelBins=64,
     sampleRate=16000, fMin=0.0, fMax=None, power=2.0, logOffset=1e-9,
@@ -93,136 +105,6 @@ _TORCH_WINDOW_FN = {
 }
 
 
-class TISP_logMelSpectrum:
-    """Log-mel spectrogram test data generator.
-
-    Generates input (waveform) and expected output (log-mel spectrogram) for
-    logMelSpectrum test cases, using torch.stft + torchaudio mel filterbank as
-    the reference implementation.
-    """
-
-    def __init__(self, fftSize=512, windowLength=400, hopSize=160,
-                 numChannels=1, numInputSamples=1600, numMelBins=64,
-                 sampleRate=16000, fMin=125.0, fMax=7500.0, power=1.0,
-                 logOffset=1e-3, melScale="htk", norm=None,
-                 numBlocks=1, windowType="hann", align="center",
-                 periodic=True):
-        """Initialise the log-mel spectrogram processor.
-
-        Args:
-            fftSize:         FFT size (N).
-            windowLength:    Analysis window length (<= fftSize).
-            hopSize:         Hop size (H).
-            numChannels:     Number of channels (M).
-            numInputSamples: Single-block input size (F).
-            numMelBins:      Number of mel bands in the output (nMels).
-            sampleRate:      Audio sample rate in Hz.
-            fMin:            Lower edge of the lowest mel band, Hz.
-            fMax:            Upper edge of the highest mel band, Hz.
-            power:           Exponent on the STFT magnitude (1.0=magnitude, 2.0=power).
-            logOffset:       Offset added before the log (log(mel + logOffset)).
-            melScale:        "htk" or "slaney" mel-frequency warping.
-            norm:            None or "slaney" filterbank area normalisation.
-            numBlocks:       Number of streaming blocks.
-            windowType:      Window type string (key in WINDOW_TYPE_ENUM).
-            align:           "center" or "left" window placement inside fftSize.
-            periodic:        DFT-even (True) vs symmetric (False) window.
-
-        This processor is streaming-only (unconsumed-tail overlap model, matching
-        the TISP Stft node and the LogMelSpectrum kernel).  Reflect-pad "center"
-        alignment is intentionally not modelled here: it is a whole-clip concept
-        the caller handles off-device.  ``torch_log_mel`` (below) is kept as the
-        host-only ground truth for the real center=True model features.
-        """
-        self.fftSize = fftSize
-        self.windowLength = windowLength
-        self.hopSize = hopSize
-        self.numChannels = numChannels
-        self.numInputSamples = numInputSamples
-        self.numMelBins = numMelBins
-        self.sampleRate = sampleRate
-        self.fMin = fMin
-        self.fMax = fMax
-        self.power = power
-        self.logOffset = logOffset
-        self.melScale = melScale
-        self.norm = norm
-        self.numBlocks = numBlocks
-        self.windowType = windowType
-        self.align = align
-        self.periodic = periodic
-        self.window = generate_window(windowType, windowLength, periodic)
-
-        # torchaudio treats f_max=None as sampleRate/2 (Nyquist).  audioai-vggish
-        # does not pass f_max, so resolve None the same way here.
-        if self.fMax is None:
-            self.fMax = sampleRate / 2.0
-
-        # number of unique (onesided) spectrogram bins feeding the mel matrix
-        self.numSpectrogramBins = fftSize // 2 + 1
-
-        # mel filterbank: (numSpectrogramBins, numMelBins), reused across frames
-        self.melMatrix = mel_filterbank(
-            self.numSpectrogramBins, numMelBins, sampleRate,
-            fMin, self.fMax, melScale, norm
-        )
-
-        # Derived STFT frame count: streaming unconsumed-tail overlap model,
-        # identical formula to TISP_stft/stft.py.
-        n = fftSize
-        h = hopSize
-        f = numInputSamples
-        firstFrameWindows = (f - n) // h + 1
-        self.overlapBufSize = f - firstFrameWindows * h
-        self.numWindows = (self.overlapBufSize + f - n) // h + 1
-
-        # log-mel output has numMelBins real values per frame (vs outBins for STFT)
-        self.outMel = numMelBins
-
-    def exec(self, inputData):
-        """Execute log-mel spectrogram on multi-block, multi-channel input.
-
-        Args:
-            inputData: Input signal [numBlocks * numInputSamples * numChannels]
-                       in block-major, channel-contiguous layout.
-
-        Returns:
-            output: log-mel spectrogram
-                    [numBlocks * numWindows * numMelBins * numChannels]
-                    in the same block-major, channel-contiguous layout.
-        """
-        blockInputSize = self.numInputSamples * self.numChannels
-        blockOutputSize = self.numWindows * self.outMel * self.numChannels
-        outputLen = self.numBlocks * blockOutputSize
-        output = np.zeros(outputLen, dtype=np.float32)
-
-        for chIdx in range(self.numChannels):
-            # gather all blocks for this channel into one contiguous signal
-            xFullCh = np.zeros(self.numBlocks * self.numInputSamples, dtype=np.float32)
-            for blockIdx in range(self.numBlocks):
-                srcOffset = blockIdx * blockInputSize + chIdx * self.numInputSamples
-                xFullCh[blockIdx * self.numInputSamples:(blockIdx + 1) * self.numInputSamples] = (
-                    inputData[srcOffset:srcOffset + self.numInputSamples]
-                )
-
-            # full-signal log-mel spectrogram -> (numBlocks * numWindows, numMelBins)
-            yFullCh = log_mel_reference(
-                xFullCh, self.window, self.melMatrix, self.fftSize,
-                self.windowLength, self.hopSize, self.numInputSamples,
-                self.power, self.logOffset, self.align
-            )
-
-            # split into blocks and place in block-major layout
-            for blockIdx in range(self.numBlocks):
-                srcOffset = blockIdx * self.numWindows * self.outMel
-                dstOffset = blockIdx * blockOutputSize + chIdx * self.numWindows * self.outMel
-                output[dstOffset:dstOffset + self.numWindows * self.outMel] = (
-                    yFullCh[srcOffset:srcOffset + self.numWindows * self.outMel]
-                )
-
-        return output
-
-
 def generate_window(window_type_str, window_length, periodic=True):
     """Generate a window as a float32 numpy array.
 
@@ -233,17 +115,17 @@ def generate_window(window_type_str, window_length, periodic=True):
     if window_type_str == "rectangular":
         return np.ones(window_length, dtype=np.float32)
     elif window_type_str == "hann":
-        return torch.hann_window(window_length, periodic=periodic).numpy().astype(np.float32)
+        return _torch_window("hann", window_length, periodic)
     elif window_type_str == "hamming":
-        return torch.hamming_window(window_length, periodic=periodic).numpy().astype(np.float32)
+        return _torch_window("hamming", window_length, periodic)
     elif window_type_str == "blackman":
-        return torch.blackman_window(window_length, periodic=periodic).numpy().astype(np.float32)
+        return _torch_window("blackman", window_length, periodic)
     elif window_type_str == "blackman_harris":
-        return scipy.signal.windows.blackmanharris(window_length, sym=not periodic).astype(np.float32)
+        return _torch_window("blackman_harris", window_length, periodic)
     elif window_type_str == "bartlett":
-        return np.bartlett(window_length).astype(np.float32)
+        return _torch_window("bartlett", window_length, False)
     elif window_type_str == "sqrt(hann)":
-        hann = torch.hann_window(window_length, periodic=periodic).numpy().astype(np.float32)
+        hann = _torch_window("hann", window_length, periodic)
         return np.sqrt(hann).astype(np.float32)
     else:
         raise ValueError("Unknown window type: %s" % window_type_str)
@@ -461,3 +343,48 @@ if __name__ == "__main__":
     print()
     _report_streaming_gap("audioai-vggish", VGGISH_CONFIG)
     _report_streaming_gap("yamnet-audioset", YAMNET_CONFIG)
+
+
+class LogMelSpectrum:
+    """Streaming model of the LogMelSpectrum node: one exec() call is one block, [num_channels, num_input_samples].
+
+    Per call: one-sided STFT against the unconsumed tail kept from the previous call (zero at the
+    start), |.|^power, mel filterbank, log(. + logOffset). Returns [num_channels, numWindows * numMelBins].
+    """
+
+    def __init__(self, *, num_channels, num_input_samples, fftSize, hopSize, numMelBins, power, logOffset,
+                 windowType=1, windowLength=0, windowAlign=0, windowPeriodic=True,
+                 sampleRate=16000, fMin=0.0, fMax=8000.0, melScale=0, melNorm=0, **_):
+        self.numChannels = int(num_channels)
+        self.numInputSamples = int(num_input_samples)
+        self.fftSize = int(fftSize)
+        self.hopSize = int(hopSize)
+        self.numMelBins = int(numMelBins)
+        self.power = np.float32(power)
+        self.logOffset = np.float32(logOffset)
+        n, h, f = self.fftSize, self.hopSize, self.numInputSamples
+        self.overlapBufSize = f - ((f - n) // h + 1) * h if f >= n else n - h
+        self.numWindows = (self.overlapBufSize + f - n) // h + 1
+        names = ["rectangular", "hann", "hamming", "blackman", "blackman_harris", "bartlett", "sqrt(hann)"]
+        wl = int(windowLength) or n
+        self.window = place_window(generate_window(names[int(windowType)], wl, bool(windowPeriodic)), n,
+                                   "left" if int(windowAlign) == 1 else "center")
+        self.mel = mel_filterbank(n // 2 + 1, self.numMelBins, int(sampleRate), float(fMin), float(fMax),
+                                  "slaney" if int(melScale) == 1 else "htk",
+                                  "slaney" if int(melNorm) == 1 else None).astype(np.float32)
+        self.state = np.zeros((self.numChannels, self.overlapBufSize), dtype=np.float32)
+
+    def exec(self, x):
+        x = np.asarray(x, dtype=np.float32).reshape(self.numChannels, self.numInputSamples)
+        n, h, s = self.fftSize, self.hopSize, self.overlapBufSize
+        out = np.zeros((self.numChannels, self.numWindows * self.numMelBins), dtype=np.float32)
+        for ch in range(self.numChannels):
+            padded = np.concatenate([self.state[ch], x[ch]])
+            spec = torch.stft(torch.from_numpy(padded), n_fft=n, hop_length=h, win_length=n,
+                              window=torch.from_numpy(self.window), center=False, return_complex=True,
+                              onesided=True).T[: self.numWindows]
+            magnitude = spec.abs().numpy().astype(np.float32) ** self.power
+            logMel = np.log(magnitude @ self.mel + self.logOffset).astype(np.float32)
+            out[ch] = logMel.reshape(-1)
+            self.state[ch] = padded[padded.size - s:] if s else self.state[ch]
+        return out

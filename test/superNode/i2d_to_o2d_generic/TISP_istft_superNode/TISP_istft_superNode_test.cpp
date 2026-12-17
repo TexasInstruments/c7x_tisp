@@ -13,6 +13,7 @@
 #include "../../../src/superNode/TISP_dmaUtils.hpp"
 #include "TISP_superNode.hpp"
 #include <TISP_istft.hpp>
+#include <algorithm>
 #include <kernel/dpl/CacheP.h>
 
 #if SOC == j722s
@@ -57,7 +58,7 @@ static TISP::SuperNode::superNodeVec *TISP_istft_createSuperNode(void *pIn,
                                                                  void *pOut,
                                                                  void *pInBlock,
                                                                  void *pOutBlock,
-                                                                 void *pWindow,
+                                                                 void *pWindow, /* window state buffer, filled by the node */
                                                                  void *pOlaBuf,
                                                                  void *pScratch,
                                                                  uint32_t fftSize,
@@ -69,11 +70,41 @@ static TISP::SuperNode::superNodeVec *TISP_istft_createSuperNode(void *pIn,
                                                                  uint32_t numBlocks,
                                                                  size_t   inPitch,
                                                                  size_t   outPitch,
+                                                                 uint32_t windowType,
+                                                                 uint32_t windowLength,
+                                                                 uint32_t windowAlign,
+                                                                 bool     windowPeriodic,
                                                                  TISP::ErrorCtxt &errorCtx)
 {
-   auto k0 = std::make_unique<TISP::AUDIOLIB::Istft<float>>(
-       (float *) pInBlock, (float *) pOutBlock, (float *) pWindow, (float *) pOlaBuf, (float *) pScratch, fftSize,
-       hopSize, numChannels, numWindows, onesided, errorCtx);
+   const size_t stateElems =
+       std::max<size_t>(1U, (size_t) TISP::AUDIOLIB::Istft<float>::calcOlaBufSize(fftSize, hopSize) * numChannels);
+   const size_t scratchBytes =
+       (size_t) TISP::AUDIOLIB::Istft<float>::calcScratchSize(fftSize, numWindows, numChannels) * sizeof(float);
+
+   const TISP::TISP_BufDesc2D inDesc    = {pInBlock, TISP::Types::kFloat32, (size_t) numWindows * inBins, numChannels,
+                                           (size_t) numWindows * inBins * sizeof(float), 0U};
+   const TISP::TISP_BufDesc2D outDesc   = {pOutBlock, TISP::Types::kFloat32, (size_t) numWindows * hopSize,
+                                           numChannels, (size_t) numWindows * hopSize * sizeof(float), 0U};
+   const TISP::TISP_BufDesc2D stateDesc = {pOlaBuf, TISP::Types::kFloat32, stateElems, 1U,
+                                           stateElems * sizeof(float), 0U};
+   const TISP::TISP_BufDescList inputs  = {&inDesc, 1U};
+   const TISP::TISP_BufDescList outputs = {&outDesc, 1U};
+   const size_t               winElems  = fftSize;
+   const TISP::TISP_BufDesc2D winDesc   = {pWindow, TISP::Types::kFloat32, winElems, 1U, winElems * sizeof(float), 0U};
+   const TISP::TISP_BufDesc2D stateDescs[2] = {stateDesc, winDesc};
+   const TISP::TISP_BufDescList states  = {stateDescs, 2U};
+
+   TISP::AUDIOLIB::IstftConfig config;
+   config.fftSize  = fftSize;
+   config.hopSize  = hopSize;
+   config.onesided = onesided;
+   config.windowType     = windowType;
+   config.windowLength   = windowLength;
+   config.windowAlign    = windowAlign;
+   config.windowPeriodic = windowPeriodic;
+
+   auto k0 = std::make_unique<TISP::AUDIOLIB::Istft<float>>(&inputs, &outputs, &states, pScratch, scratchBytes,
+                                                            &config, "TISP_istft", 0U, errorCtx);
 
    if (!errorCtx.isSuccess()) {
       printf("\nError creating Istft<float> node: %s\n", errorCtx.getMessage());
@@ -173,7 +204,7 @@ int TISP_istft_superNode_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
       auto pInBlock  = myL2Heap.allocate64ByteAligned<uint8_t>(2u * numWindows * inBins * numChannels * datasize);
       auto pOutBlock = myL2Heap.allocate64ByteAligned<uint8_t>(2u * numWindows * hopSize * numChannels * datasize);
       auto pWindow   = myL2Heap.allocate64ByteAligned<uint8_t>(fftSize * datasize);
-      auto pOlaBuf   = myL2Heap.allocate64ByteAligned<uint8_t>((size_t) overlapBufSize * numChannels * datasize);
+      auto pOlaBuf   = myL2Heap.allocate64ByteAligned<uint8_t>(std::max<size_t>(1U, (size_t) overlapBufSize * numChannels) * datasize);
       auto pScratch  = myL2Heap.allocate64ByteAligned<uint8_t>((size_t) scratchSize * datasize);
 
       void *pOut = (void *) ddrBuffer;
@@ -184,11 +215,6 @@ int TISP_istft_superNode_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
 
          TI_profile_start(TI_PROFILE_KERNEL_INIT);
 
-         /* build the synthesis window on the host side, exactly as the ISTFT node test does */
-         TISP::WindowType  winType  = static_cast<TISP::WindowType>(currPrm.windowType);
-         TISP::WindowAlign winAlign = (currPrm.windowAlign == 1u) ? TISP::WindowAlign::kLeft : TISP::WindowAlign::kCenter;
-         bool              periodic = (currPrm.windowPeriodic != 0u);
-         TISP::windowGen<float>((float *) pWindow.get(), fftSize, windowLength, winType, periodic, winAlign);
 
          /* zero OLA state so the first block starts from silence (matches the reference) */
          memset(pOlaBuf.get(), 0, (size_t) overlapBufSize * numChannels * datasize);
@@ -197,7 +223,7 @@ int TISP_istft_superNode_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
          TISP::SuperNode::superNodeVec *mySuperNodeVec = TISP_istft_createSuperNode(
              (void *) currPrm.staticIn, pOut, pInBlock.get(), pOutBlock.get(), pWindow.get(), pOlaBuf.get(),
              pScratch.get(), fftSize, hopSize, numChannels, numWindows, onesided, inBins, numBlocks, inPitch, outPitch,
-             errorCtx);
+             currPrm.windowType, windowLength, currPrm.windowAlign, currPrm.windowPeriodic != 0u, errorCtx);
 
          if (!errorCtx.isSuccess()) {
             printf("\nError creating supernode: %s\n", errorCtx.getMessage());
