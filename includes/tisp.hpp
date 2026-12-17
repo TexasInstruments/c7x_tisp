@@ -8,6 +8,7 @@
 #include "TISP_absoluteValue.hpp"
 #include "TISP_acos.hpp"
 #include "TISP_addConstant.hpp"
+#include "TISP_adder.hpp"
 #include "TISP_addNCh.hpp"
 #include "TISP_agc.hpp"
 #include "TISP_asin.hpp"

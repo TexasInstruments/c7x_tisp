@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="420" viewBox="0 0 900 420" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="900" height="420" fill="#ffffff"/>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#475569"/>
+    </marker>
+  </defs>
+
+  <text x="450" y="34" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">Adder: block diagram</text>
+
+  <!-- inputs -->
+  <rect x="20" y="70" width="150" height="50" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="95" y="91" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Input 0</text>
+  <text x="95" y="108" text-anchor="middle" font-size="12" fill="#92400e">C0 channels</text>
+  <rect x="20" y="135" width="150" height="50" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="95" y="156" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Input 1</text>
+  <text x="95" y="173" text-anchor="middle" font-size="12" fill="#92400e">C1 channels</text>
+  <text x="95" y="208" text-anchor="middle" font-size="18" font-weight="700" fill="#92400e">&#8942;</text>
+  <rect x="20" y="220" width="150" height="50" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="95" y="241" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Input N&#8722;1</text>
+  <text x="95" y="258" text-anchor="middle" font-size="12" fill="#92400e">N &#8804; kMaxSrcAddr</text>
+
+  <line x1="170" y1="95" x2="298" y2="165" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="170" y1="160" x2="298" y2="175" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="170" y1="245" x2="298" y2="190" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- sum -->
+  <rect x="300" y="130" width="210" height="100" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+  <text x="405" y="156" text-anchor="middle" font-size="14" font-weight="700" fill="#1e3a8a">DSPLIB_adder</text>
+  <text x="405" y="180" text-anchor="middle" font-size="12" fill="#1e3a8a">y = x&#8320; + x&#8321; + &#8943; + x&#8345;&#8331;&#8321;</text>
+  <text x="405" y="200" text-anchor="middle" font-size="11" fill="#1e3a8a">same layout for all buffers</text>
+  <text x="405" y="216" text-anchor="middle" font-size="11" fill="#1e3a8a">integers wrap on overflow</text>
+  <line x1="510" y1="180" x2="567" y2="180" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- output -->
+  <rect x="570" y="140" width="150" height="80" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+  <text x="645" y="168" text-anchor="middle" font-size="15" font-weight="700" fill="#14532d">Output y</text>
+  <text x="645" y="188" text-anchor="middle" font-size="12" fill="#14532d">one buffer</text>
+  <text x="645" y="205" text-anchor="middle" font-size="12" fill="#14532d">no overlap with inputs</text>
+
+  <!-- modes -->
+  <text x="450" y="306" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">Mode selected by AdderConfig</text>
+
+  <rect x="40" y="322" width="250" height="80" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+  <text x="165" y="344" text-anchor="middle" font-size="13" font-weight="700" fill="#4c1d95">Element-wise</text>
+  <text x="165" y="362" text-anchor="middle" font-size="11" fill="#4c1d95">oneChannelOutput = false</text>
+  <text x="165" y="377" text-anchor="middle" font-size="11" fill="#4c1d95">oneValueOutput = false</text>
+  <text x="165" y="393" text-anchor="middle" font-size="11" fill="#4c1d95">output has C channels</text>
+
+  <rect x="325" y="322" width="250" height="80" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+  <text x="450" y="344" text-anchor="middle" font-size="13" font-weight="700" fill="#4c1d95">One channel</text>
+  <text x="450" y="362" text-anchor="middle" font-size="11" fill="#4c1d95">oneChannelOutput = true</text>
+  <text x="450" y="377" text-anchor="middle" font-size="11" fill="#4c1d95">sum over all channels of all inputs</text>
+  <text x="450" y="393" text-anchor="middle" font-size="11" fill="#4c1d95">inputs may differ in channel count</text>
+
+  <rect x="610" y="322" width="250" height="80" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+  <text x="735" y="344" text-anchor="middle" font-size="13" font-weight="700" fill="#4c1d95">One value</text>
+  <text x="735" y="362" text-anchor="middle" font-size="11" fill="#4c1d95">oneValueOutput = true</text>
+  <text x="735" y="377" text-anchor="middle" font-size="11" fill="#4c1d95">1x1 output: sum of every element</text>
+  <text x="735" y="393" text-anchor="middle" font-size="11" fill="#4c1d95">equal channel counts unless one-channel</text>
+</svg>

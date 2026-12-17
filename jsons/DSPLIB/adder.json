@@ -1,0 +1,223 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "adder",
+  "master_id": 6800,
+  "display_name": "Adder",
+  "doc_path": "",
+  "library": "dsplib",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input",
+      "supported_dtypes": [
+        "int8",
+        "uint8",
+        "int16",
+        "uint16",
+        "int32",
+        "uint32",
+        "int64",
+        "uint64",
+        "float32",
+        "float64"
+      ],
+      "shape_spec": {
+        "is_variadic": true,
+        "total_elements": "num_inputs",
+        "interleaved": [
+          "num_samples",
+          "num_channels[i]"
+        ],
+        "planar": [
+          "num_channels[i]",
+          "num_samples"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output",
+      "shape_spec": {
+        "interleaved": [
+          "out_samples",
+          "out_channels"
+        ],
+        "planar": [
+          "out_channels",
+          "out_samples"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "axes": {
+    "derived": {
+      "out_channels": "1 if (oneChannelOutput or oneValueOutput) else num_channels[0]",
+      "out_samples": "1 if oneValueOutput else num_samples"
+    }
+  },
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 1,
+        "name": "Input Ports",
+        "parameter_name": "num_inputs",
+        "dtype": "int32",
+        "default": 2,
+        "constraints": {
+          "min": 1,
+          "max": 8
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Number of variadic input ports."
+        }
+      },
+      {
+        "relay_input_index": 2,
+        "name": "One Channel Output",
+        "parameter_name": "oneChannelOutput",
+        "dtype": "bool",
+        "default": 0,
+        "enum": {
+          "0": "Off",
+          "1": "On"
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "On: sum all channels of all inputs into one output channel."
+        }
+      },
+      {
+        "relay_input_index": 3,
+        "name": "One Value Output",
+        "parameter_name": "oneValueOutput",
+        "dtype": "bool",
+        "default": 0,
+        "enum": {
+          "0": "Off",
+          "1": "On"
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "On: 1x1 output holding the sum of every element of every input."
+        }
+      }
+    ],
+    "config_params": [
+      {
+        "name": "Interleaved Layout",
+        "parameter_name": "is_interleaved",
+        "dtype": "int32",
+        "default": 1,
+        "enum": {
+          "0": "Planar",
+          "1": "Interleaved"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "0 = planar [channels, samples], 1 = interleaved [samples, channels]; inputs and output share the layout."
+        }
+      }
+    ],
+    "embedded_params": [],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "interleaved",
+    "input": "per_stream",
+    "output": {
+      "size_formula": "out_dim0 * out_dim1 * dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "out_dim1 * dtype_size"
+    },
+    "scratch": null,
+    "persistent": null
+  },
+  "tvm": {
+    "op_name": "tisp_adder",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "DSPLIB.TISP_adder.adder.Adder",
+      "args": {
+        "dType": "cpp_type(in_dtype)",
+        "isInterleave": "is_interleaved",
+        "inChannels": "[int(i.shape[1 if is_interleaved else 0]) for i in inputs]",
+        "inSamples": "int(inputs[0].shape[0 if is_interleaved else 1])"
+      }
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::DSPLIB::Adder",
+    "template_from": "signal_inputs[0].dtype",
+    "config_templated": false,
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "build_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Math",
+    "shapeWidget": "square",
+    "iconWidget": "sineWave",
+    "tooltip": "Sums up to 8 inputs element-wise, or into one channel or one value. Integer types wrap on overflow."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/DSPLIB/TISP_adder/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dType)",
+        "num_inputs": "len(inChannels)",
+        "num_channels": "inChannels",
+        "num_samples": "inSamples",
+        "is_interleaved": "isInterleave",
+        "oneChannelOutput": "oneChannelOutput",
+        "oneValueOutput": "oneValueOutput"
+      }
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {},
+      "stateful": false
+    }
+  }
+}
