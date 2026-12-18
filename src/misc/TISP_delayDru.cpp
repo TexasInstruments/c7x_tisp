@@ -67,7 +67,7 @@ DelayDru<T>::DelayDru(const TISP_BufDescList *pInputs,
                       uint32_t                nodeId,
                       ErrorCtxt              &errorCtx)
     : _in{}, _out{}, _ring{}, _frameSamples(0), _numChannels(0), _maxDelay(0),
-      _ringSamplesPerCh(0), _ringBytesPerCh(0), _writeOff(0), _frameBytes(0), _frameBytesTotal(0)
+      _uniformDelay(false), _ringSamplesPerCh(0), _ringMask(0), _ringBytesPerCh(0), _writeOff(0), _frameBytes(0), _frameBytesTotal(0)
 {
    _nodeInfo.setName(nodeName);
    _nodeInfo.nodeId = nodeId;
@@ -127,11 +127,19 @@ DelayDru<T>::DelayDru(const TISP_BufDescList *pInputs,
          _frameSamples = frameSamples;
          _numChannels  = numChannels;
 
+         // All-equal delays share one read offset, so exec() can read every channel with a single
+         // SYNC_2D TR. With one channel the per-channel TR is already a single transfer.
+         bool allEqual = true;
          for (size_t ch = 0; ch < numChannels; ch++) {
             if (pConfig->pDelaySamples[ch] > _maxDelay) { // NOLINT(MISRA.PTR.ARITH)
                _maxDelay = pConfig->pDelaySamples[ch];    // NOLINT(MISRA.PTR.ARITH)
             }
+            if (pConfig->pDelaySamples[ch] != pConfig->pDelaySamples[0]) { // NOLINT(MISRA.PTR.ARITH)
+               allEqual = false;
+            }
          }
+         _uniformDelay = (numChannels > 1U) && allEqual;
+         _pExec        = _uniformDelay ? &DelayDru::execUniform : &DelayDru::execPerChannel;
          if (state.pitchBytes != ringBytes(frameSamples, _maxDelay, numChannels)) {
             errorCtx.setInvalidParameterError("DelayDru constructor",
                                               "ring state pitchBytes must equal ringBytes(frameSamples, maxDelay)");
@@ -147,6 +155,7 @@ DelayDru<T>::DelayDru(const TISP_BufDescList *pInputs,
       }
 
       _ringSamplesPerCh = nextPow2(frameSamples + static_cast<size_t>(_maxDelay));
+      _ringMask         = _ringSamplesPerCh - 1U; // power of two, so '& _ringMask' == '% _ringSamplesPerCh' (no remull call)
       _ringBytesPerCh   = _ringSamplesPerCh * sizeof(T);
       _frameBytes       = frameSamples * sizeof(T);
       _frameBytesTotal  = numChannels * _frameBytes;
@@ -232,14 +241,20 @@ DelayDru<T>::DelayDru(const TISP_BufDescList *pInputs,
          std::memset(&_tpWriteInTail, 0, sizeof(_tpWriteInTail)); // unused; sicnt0==0 skips it in exec()
       }
 
-      // ---- Read-out: one SYNC_1D per channel per frame — icnt0=frameBytes, no tiling.
-      // Mirrors PoC App_setupReadTrCh. Same rationale as write-in: no bulk+tail split,
-      // so the CIRC1 wrap base stays within the target channel's ring even when
-      // readByteOff sits near the ring end. Channel-agnostic (only ioPointers differ
-      // per channel), so this single template is reused for every channel, every frame.
+      // ---- Read-out, icnt0=frameBytes, no tiling. Same rationale as write-in: no bulk+tail
+      // split, so the CIRC1 wrap base stays within the target channel's ring even when
+      // readByteOff sits near the ring end.
+      //  - Per-channel delays (mirrors PoC App_setupReadTrCh): one SYNC_1D per channel per
+      //    frame. Channel-agnostic (only ioPointers differ per channel), so this single
+      //    template is reused for every channel, every frame.
+      //  - Uniform delay: every channel reads at the same readOff, so one SYNC_2D (icnt1 =
+      //    numChannels) reads them all, mirroring the write-in. The channel stride on the
+      //    source is ringBytesPerCh, an exact multiple of circSize1, so each channel's wrap
+      //    base stays within its own ring for any readOff.
       {
          std::memset(&_tpReadOutBulk, 0, sizeof(_tpReadOutBulk));
-         _tpReadOutBulk.syncType = DMAUTILSAUTOINC3D_SYNC_1D; // 1 active dim: icnt0
+         _tpReadOutBulk.syncType = _uniformDelay ? DMAUTILSAUTOINC3D_SYNC_2D  // icnt0,icnt1
+                                                 : DMAUTILSAUTOINC3D_SYNC_1D; // icnt0
          _tpReadOutBulk.dmaDfmt  = DMAUTILSAUTOINC3D_DFMT_NONE;
 
          _tpReadOutBulk.circProp.circDir       = DMAUTILSAUTOINC3D_CIRCDIR_SRC;
@@ -250,19 +265,21 @@ DelayDru<T>::DelayDru(const TISP_BufDescList *pInputs,
          _tpReadOutBulk.circProp.addrModeIcnt2 = DMAUTILSAUTOINC3D_ADDR_LINEAR;
          _tpReadOutBulk.circProp.addrModeIcnt3 = DMAUTILSAUTOINC3D_ADDR_LINEAR;
 
+         const uint16_t readChannels = _uniformDelay ? static_cast<uint16_t>(numChannels) : 1U;
+
          _tpReadOutBulk.transferDim.sicnt0 = static_cast<uint16_t>(_frameBytes);
-         _tpReadOutBulk.transferDim.sicnt1 = 1U;
+         _tpReadOutBulk.transferDim.sicnt1 = readChannels;
          _tpReadOutBulk.transferDim.sicnt2 = 1U;
          _tpReadOutBulk.transferDim.sicnt3 = 1U;
-         _tpReadOutBulk.transferDim.sdim1  = 0;
+         _tpReadOutBulk.transferDim.sdim1  = _uniformDelay ? static_cast<int32_t>(_ringBytesPerCh) : 0; // channel stride on src (ring blocks)
          _tpReadOutBulk.transferDim.sdim2  = 0;
          _tpReadOutBulk.transferDim.sdim3  = 0;
 
          _tpReadOutBulk.transferDim.dicnt0 = static_cast<uint16_t>(_frameBytes);
-         _tpReadOutBulk.transferDim.dicnt1 = 1U;
+         _tpReadOutBulk.transferDim.dicnt1 = readChannels;
          _tpReadOutBulk.transferDim.dicnt2 = 1U;
          _tpReadOutBulk.transferDim.dicnt3 = 1U;
-         _tpReadOutBulk.transferDim.ddim1  = 0;
+         _tpReadOutBulk.transferDim.ddim1  = _uniformDelay ? static_cast<int32_t>(_frameBytes) : 0;    // channel stride on dst (planar, contiguous)
          _tpReadOutBulk.transferDim.ddim2  = 0;
          _tpReadOutBulk.transferDim.ddim3  = 0;
 
@@ -353,63 +370,117 @@ template <typename T> void DelayDru<T>::runPreparedTr(uint8_t *trMem, const void
 #endif
 
 // ─────────────────────────────────────────────────────────────────────────────
-// exec — one frame: write-in (circular DST) then one read-out per channel
-// (circular SRC), then advance the ring write offset. Only the moving
-// pointers (and the writeOff/readOff they depend on) are computed here — all
-// descriptor structure was built once in the constructor.
+// exec — one frame. The pipeline (execUniform or execPerChannel) was selected once
+// in the constructor from the delay values, so there is no per-frame branching on
+// the delay layout. Both run: write-in (circular DST), read-out (circular SRC),
+// then advance the ring write offset. Only the moving pointers (and the
+// writeOff/readOff they depend on) are computed per frame — all descriptor
+// structure was built once in the constructor.
 // ─────────────────────────────────────────────────────────────────────────────
 
-template <typename T> void DelayDru<T>::exec() noexcept
+template <typename T> void DelayDru<T>::exec() noexcept { (this->*_pExec)(); }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// execUniform — equal delay on every channel: all channels share one readOff, so
+// the read-out is a single SYNC_2D TR (src stride ringBytesPerCh, dst stride
+// frameBytes), mirroring the write-in.
+// ─────────────────────────────────────────────────────────────────────────────
+
+template <typename T> void DelayDru<T>::execUniform() noexcept
 {
+   const size_t readOff = (_writeOff + _ringSamplesPerCh - _delaySamples[0]) & _ringMask;
+
 #if !defined(HOST_EMULATION)
    // The DRU reads/writes _in/_out (L2SRAM) directly and the ring is non-cacheable DDR.
    // _in needs no maintenance (L1D is write-through on AM62A/D); _out is invalidated after
    // read-out on AM62A/D, where the errata i2506 workaround disables L1D snoops.
-   uint8_t *pInBytes  = static_cast<uint8_t *>(_in.pBuf);
-   uint8_t *pOutBytes = static_cast<uint8_t *>(_out.pBuf);
+   uint8_t *pInBytes   = static_cast<uint8_t *>(_in.pBuf);
+   uint8_t *pOutBytes  = static_cast<uint8_t *>(_out.pBuf);
+   uint8_t *pRingBytes = static_cast<uint8_t *>(_ring.pBuf);
 
    // ---- Write-in first: single SYNC_2D TR, all channels. Must precede read-out so delays
    // shorter than a frame read the current frame's samples; ring >= frame + maxDelay
    // guarantees it never overwrites samples still to be read. ----
-   const size_t writeByteOff = _writeOff * sizeof(T);
-   uint8_t *pRingBytes = static_cast<uint8_t *>(_ring.pBuf);
-   runPreparedTr(_pTrMem.get(), pInBytes, pRingBytes + writeByteOff);
+   runPreparedTr(_pTrMem.get(), pInBytes, pRingBytes + (_writeOff * sizeof(T)));
 
-   // ---- Read-out: one SYNC_1D TR per channel, only pointers move per frame. ----
-   for (size_t c = 0; c < _numChannels; c++) {
-      const size_t readOff     = (_writeOff + _ringSamplesPerCh - _delaySamples[c]) % _ringSamplesPerCh;
-      const size_t readByteOff = readOff * sizeof(T);
-      uint8_t     *ringBase    = pRingBytes + (_chRingSampOff[c] * sizeof(T)) + readByteOff;
-      uint8_t     *outBase     = pOutBytes + (c * _frameBytes);
+   // ---- Read-out: single SYNC_2D TR, all channels. ----
+   runPreparedTr(_pTrMemRead.get(), pRingBytes + (readOff * sizeof(T)), pOutBytes);
 
-      runPreparedTr(_pTrMemRead.get(), ringBase, outBase);
-   }
 #if defined(SOC_AM62DX) || defined(SOC_AM62AX)
    // Snoops are off (errata i2506): drop stale L1D lines (global invalidate) before the next node reads _out.
    CacheP_invL1dAll();
 #endif
-
-   _writeOff = (_writeOff + _frameSamples) % _ringSamplesPerCh;
 #else
    // HOST_EMULATION: CPU ring model — same math as the PoC's App_delayReference,
    // running directly on the caller-allocated pRingDdr heap buffer. _chRingSampOff[c]
    // (precomputed in the ctor) gives each channel's ring base in samples.
    T *ring = static_cast<T *>(_ring.pBuf);
    for (size_t c = 0; c < _numChannels; c++) {
+      T       *chRing = ring + _chRingSampOff[c];
+      const T *chIn   = static_cast<const T *>(_in.pBuf) + (c * _frameSamples);
+      T       *chOut  = static_cast<T *>(_out.pBuf) + (c * _frameSamples);
+
+      for (size_t n = 0; n < _frameSamples; n++) {
+         chRing[(_writeOff + n) & _ringMask] = chIn[n];
+      }
+      for (size_t n = 0; n < _frameSamples; n++) {
+         chOut[n] = chRing[(readOff + n) & _ringMask];
+      }
+   }
+#endif
+
+   _writeOff = (_writeOff + _frameSamples) & _ringMask;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// execPerChannel — per-channel delays: each channel has its own readOff, so the
+// read-out is one SYNC_1D TR per channel.
+// ─────────────────────────────────────────────────────────────────────────────
+
+template <typename T> void DelayDru<T>::execPerChannel() noexcept
+{
+#if !defined(HOST_EMULATION)
+   // Cache notes as in execUniform().
+   uint8_t *pInBytes   = static_cast<uint8_t *>(_in.pBuf);
+   uint8_t *pOutBytes  = static_cast<uint8_t *>(_out.pBuf);
+   uint8_t *pRingBytes = static_cast<uint8_t *>(_ring.pBuf);
+
+   // ---- Write-in first: single SYNC_2D TR, all channels (ordering rationale as in execUniform()). ----
+   runPreparedTr(_pTrMem.get(), pInBytes, pRingBytes + (_writeOff * sizeof(T)));
+
+   // ---- Read-out: one SYNC_1D TR per channel, only pointers move per frame. ----
+   for (size_t c = 0; c < _numChannels; c++) {
+      const size_t readOff     = (_writeOff + _ringSamplesPerCh - _delaySamples[c]) & _ringMask;
+      const size_t readByteOff = readOff * sizeof(T);
+      uint8_t     *ringBase    = pRingBytes + (_chRingSampOff[c] * sizeof(T)) + readByteOff;
+      uint8_t     *outBase     = pOutBytes + (c * _frameBytes);
+
+      runPreparedTr(_pTrMemRead.get(), ringBase, outBase);
+   }
+
+#if defined(SOC_AM62DX) || defined(SOC_AM62AX)
+   // Snoops are off (errata i2506): drop stale L1D lines (global invalidate) before the next node reads _out.
+   CacheP_invL1dAll();
+#endif
+#else
+   // HOST_EMULATION: CPU ring model, per-channel readOff (see execUniform()).
+   T *ring = static_cast<T *>(_ring.pBuf);
+   for (size_t c = 0; c < _numChannels; c++) {
       T           *chRing  = ring + _chRingSampOff[c];
       const T     *chIn    = static_cast<const T *>(_in.pBuf) + (c * _frameSamples);
       T           *chOut   = static_cast<T *>(_out.pBuf) + (c * _frameSamples);
-      const size_t readOff = (_writeOff + _ringSamplesPerCh - _delaySamples[c]) % _ringSamplesPerCh;
+      const size_t readOff = (_writeOff + _ringSamplesPerCh - _delaySamples[c]) & _ringMask;
 
       for (size_t n = 0; n < _frameSamples; n++) {
-         chRing[(_writeOff + n) % _ringSamplesPerCh] = chIn[n];
+         chRing[(_writeOff + n) & _ringMask] = chIn[n];
       }
       for (size_t n = 0; n < _frameSamples; n++) {
-         chOut[n] = chRing[(readOff + n) % _ringSamplesPerCh];
+         chOut[n] = chRing[(readOff + n) & _ringMask];
       }
    }
-   _writeOff = (_writeOff + _frameSamples) % _ringSamplesPerCh;
 #endif
+
+   _writeOff = (_writeOff + _frameSamples) & _ringMask;
 }
 
 template <typename T> void DelayDru<T>::cleanInternalBuffers() noexcept

@@ -137,6 +137,150 @@ static TISP_delayDru_testParams_t testParams[] = {
       20U,               /* numFrames */
       10U,                 /* numReps */
    },
+   {
+      16,                    /* testID */
+      4U,              /* numChannels */
+      240U,             /* frameSamples */
+      400U,                 /* maxDelay */
+      { 400, 400, 400, 400, 0, 0, 0, 0 },  /* delaySamples */
+      10U,               /* numFrames */
+      10U,                 /* numReps */
+   },
+   {
+      17,                    /* testID */
+      8U,              /* numChannels */
+      480U,             /* frameSamples */
+      1120U,                 /* maxDelay */
+      { 1120, 1120, 1120, 1120, 1120, 1120, 1120, 1120 },  /* delaySamples */
+      20U,               /* numFrames */
+      10U,                 /* numReps */
+   },
+   {
+      18,                    /* testID */
+      8U,              /* numChannels */
+      480U,             /* frameSamples */
+      4320U,                 /* maxDelay */
+      { 4320, 4320, 4320, 4320, 4320, 4320, 4320, 4320 },  /* delaySamples */
+      20U,               /* numFrames */
+      10U,                 /* numReps */
+   },
+   {
+      19,                    /* testID */
+      8U,              /* numChannels */
+      480U,             /* frameSamples */
+      9120U,                 /* maxDelay */
+      { 9120, 9120, 9120, 9120, 9120, 9120, 9120, 9120 },  /* delaySamples */
+      20U,               /* numFrames */
+      10U,                 /* numReps */
+   },
+   {
+      20,                    /* testID */
+      8U,              /* numChannels */
+      480U,             /* frameSamples */
+      15520U,                 /* maxDelay */
+      { 15520, 15520, 15520, 15520, 15520, 15520, 15520, 15520 },  /* delaySamples */
+      20U,               /* numFrames */
+      10U,                 /* numReps */
+   },
+   {
+      21,                    /* testID */
+      8U,              /* numChannels */
+      480U,             /* frameSamples */
+      21920U,                 /* maxDelay */
+      { 21920, 21920, 21920, 21920, 21920, 21920, 21920, 21920 },  /* delaySamples */
+      20U,               /* numFrames */
+      10U,                 /* numReps */
+   },
+   {
+      22,                    /* testID */
+      8U,              /* numChannels */
+      480U,             /* frameSamples */
+      25120U,                 /* maxDelay */
+      { 25120, 25120, 25120, 25120, 25120, 25120, 25120, 25120 },  /* delaySamples */
+      20U,               /* numFrames */
+      10U,                 /* numReps */
+   },
+   {
+      23,                    /* testID */
+      8U,              /* numChannels */
+      480U,             /* frameSamples */
+      32288U,                 /* maxDelay */
+      { 32288, 32288, 32288, 32288, 32288, 32288, 32288, 32288 },  /* delaySamples */
+      20U,               /* numFrames */
+      10U,                 /* numReps */
+   },
+   {
+      24,                    /* testID */
+      8U,              /* numChannels */
+      480U,             /* frameSamples */
+      65056U,                 /* maxDelay */
+      { 65056, 65056, 65056, 65056, 65056, 65056, 65056, 65056 },  /* delaySamples */
+      20U,               /* numFrames */
+      10U,                 /* numReps */
+   },
+   {
+      25,                    /* testID */
+      4U,              /* numChannels */
+      240U,             /* frameSamples */
+      720U,                 /* maxDelay */
+      { 720, 720, 720, 720, 0, 0, 0, 0 },  /* delaySamples */
+      20U,               /* numFrames */
+      10U,                 /* numReps */
+   },
+   {
+      26,                    /* testID */
+      4U,              /* numChannels */
+      240U,             /* frameSamples */
+      1040U,                 /* maxDelay */
+      { 1040, 1040, 1040, 1040, 0, 0, 0, 0 },  /* delaySamples */
+      20U,               /* numFrames */
+      10U,                 /* numReps */
+   },
+   {
+      27,                    /* testID */
+      4U,              /* numChannels */
+      240U,             /* frameSamples */
+      1360U,                 /* maxDelay */
+      { 1360, 1360, 1360, 1360, 0, 0, 0, 0 },  /* delaySamples */
+      20U,               /* numFrames */
+      10U,                 /* numReps */
+   },
+   {
+      28,                    /* testID */
+      4U,              /* numChannels */
+      240U,             /* frameSamples */
+      1680U,                 /* maxDelay */
+      { 1680, 1680, 1680, 1680, 0, 0, 0, 0 },  /* delaySamples */
+      20U,               /* numFrames */
+      10U,                 /* numReps */
+   },
+   {
+      29,                    /* testID */
+      4U,              /* numChannels */
+      240U,             /* frameSamples */
+      2320U,                 /* maxDelay */
+      { 2320, 2320, 2320, 2320, 0, 0, 0, 0 },  /* delaySamples */
+      20U,               /* numFrames */
+      10U,                 /* numReps */
+   },
+   {
+      30,                    /* testID */
+      4U,              /* numChannels */
+      240U,             /* frameSamples */
+      2960U,                 /* maxDelay */
+      { 2960, 2960, 2960, 2960, 0, 0, 0, 0 },  /* delaySamples */
+      20U,               /* numFrames */
+      10U,                 /* numReps */
+   },
+   {
+      31,                    /* testID */
+      4U,              /* numChannels */
+      240U,             /* frameSamples */
+      720U,                 /* maxDelay */
+      { 720, 720, 720, 360, 0, 0, 0, 0 },  /* delaySamples */
+      20U,               /* numFrames */
+      10U,                 /* numReps */
+   },
 };
 
 void TISP_delayDru_getTestParams(

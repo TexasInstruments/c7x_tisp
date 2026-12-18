@@ -43,6 +43,11 @@ namespace misc {
  *  the source side).  The DRU's circular addressing hardware performs the
  *  wraparound -- no CPU/C7x arithmetic is needed on the data path.
  *
+ *  If every channel has the same delay (checked once in the constructor, and
+ *  only for numChannels > 1), all channels share one read offset and the
+ *  read-out collapses into a single 2-D transfer, mirroring the write-in.
+ *  Otherwise the per-channel read-outs are used.
+ *
  *  Both the write-in transfer and every channel's read-out transfer run on
  *  the chain's shared @ref DMARuntime channel 0, configured/triggered/waited/
  *  deconfigured serially -- the same channel @ref DMAXfer "DMAXfer<1>" reuses
@@ -97,7 +102,11 @@ template <typename T> class DelayDru final : public VirtualOp {
    size_t   _frameSamples;      /*!< Samples per channel per frame */
    size_t   _numChannels;       /*!< Number of channels */
    uint32_t _maxDelay;          /*!< max(_delaySamples[0..numChannels-1]) */
+   bool     _uniformDelay;      /*!< true when numChannels > 1 and every channel has the same delay: all channels
+                                     share one read offset, so the read-out is a single SYNC_2D TR */
    size_t   _ringSamplesPerCh;  /*!< next_pow2(frameSamples + maxDelay) */
+   size_t   _ringMask;          /*!< _ringSamplesPerCh - 1; ring offsets wrap with '& _ringMask' (the size is a power
+                                     of two), avoiding a 64-bit remainder library call per frame */
    size_t   _ringBytesPerCh;    /*!< _ringSamplesPerCh * sizeof(T) */
    size_t   _writeOff;          /*!< Current ring write offset, in samples */
 
@@ -109,6 +118,17 @@ template <typename T> class DelayDru final : public VirtualOp {
    size_t   _frameBytesTotal; /*!< numChannels * _frameBytes */
 
    NodeInfo _nodeInfo; /*!< Node name, parameters, and ID */
+
+   // ── Execution pipelines. Which one runs is decided once in the constructor from the delay
+   //    values, so exec() is a plain call with no per-frame branching on the delay layout. Each
+   //    is a complete frame: write-in, read-out, cache maintenance, write-offset advance. ──
+   void (DelayDru::*_pExec)() = &DelayDru::execPerChannel; /*!< Pipeline selected by the constructor: execUniform or execPerChannel */
+
+   /*!< Pipeline for equal delays on every channel: one read offset, one read-out transfer. */
+   void execUniform() noexcept;
+
+   /*!< Pipeline for per-channel delays: one read offset and one read-out transfer per channel. */
+   void execPerChannel() noexcept;
 
 #if !defined(HOST_EMULATION)
    // ── DMA engine resources (target only) — shared DMARuntime channel, borrowed ──
@@ -134,8 +154,12 @@ template <typename T> class DelayDru final : public VirtualOp {
    DmaUtilsAutoInc3d_TransferProp _tpWriteInBulk;
    DmaUtilsAutoInc3d_TransferProp _tpWriteInTail; /*!< unused: kept zeroed, sicnt0==0 => skipped in exec() */
 
-   // Read-out: one SYNC_1D TR per channel, icnt0=frameBytes, circDir=SRC. Channel-agnostic
-   // (only ioPointers move per channel/frame). No tiling, same CIRC1-safety rationale.
+   // Read-out, circDir=SRC, icnt0=frameBytes. Chosen once in the constructor:
+   //  - per-channel delays: one SYNC_1D TR per channel, channel-agnostic (only ioPointers move
+   //    per channel/frame);
+   //  - uniform delay (_uniformDelay): one SYNC_2D TR for all channels, icnt1=numChannels,
+   //    source stride ringBytesPerCh, destination stride frameBytes.
+   // No tiling, same CIRC1-safety rationale.
    DmaUtilsAutoInc3d_TransferProp _tpReadOutBulk;
    DmaUtilsAutoInc3d_TransferProp _tpReadOutTail; /*!< unused: kept zeroed, sicnt0==0 => skipped in exec() */
 
