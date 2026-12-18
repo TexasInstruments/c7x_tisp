@@ -16,268 +16,213 @@
 namespace TISP {
 namespace AUDIOLIB {
 
+namespace {
+constexpr size_t kScratchAlignBytes = 64U;
+} // namespace
+
+template <typename T>
+size_t Mixer<T>::calcScratchBytes(size_t totalInChannels,
+                                  size_t numOutChannels,
+                                  size_t numSamples,
+                                  bool   isInterleave) noexcept
+{
+   const size_t rowBytes = numSamples * sizeof(T);
+   const size_t aggBytes = ((totalInChannels * rowBytes) + kScratchAlignBytes - 1U) & ~(kScratchAlignBytes - 1U);
+   return aggBytes + (isInterleave ? (numOutChannels * rowBytes) : 0U);
+}
+
 //! [TISP::Mixer constructor]
 
 template <typename T>
-Mixer<T>::Mixer(TISP_BufDesc2D *pX,
-                size_t          numInputs,
-                T              *pMixerCoeff,
-                size_t          widthCoeff,
-                size_t          heightCoeff,
-                size_t          strideCoeff,
-                T              *pScratch,
-                size_t          heightScratch,
-                T              *pOut,
-                size_t          widthOut,
-                size_t          heightOut,
-                size_t          strideOut,
-                T              *pOutTemp,
-                size_t          widthTempOut,
-                size_t          heightTempOut,
-                size_t          strideTempOut,
-                size_t          isInterleave,
-                ErrorCtxt      &errorCtx)
-    : _numInputs(numInputs), _pX(pX), _pY(pOut), _pYTemp(pOutTemp), _pCoeff(pMixerCoeff), _pScratch(pScratch),
-      _widthOut(widthOut), _heightOut(heightOut), _strideOut(strideOut), _widthOutTemp(widthTempOut),
-      _heightOutTemp(heightTempOut), _strideOutTemp(strideTempOut), _widthCoeff(widthCoeff), _heightCoeff(heightCoeff),
-      _strideCoeff(strideCoeff), _heightScratch(heightScratch), __isInterleave(isInterleave)
+Mixer<T>::Mixer(const TISP_BufDescList      *pInputs,
+                const TISP_BufDescList      *pOutputs,
+                void                        *pScratch,
+                size_t                       scratchBytes,
+                const T                     *pMixerCoeff,
+                const char                  *nodeName,
+                uint32_t                     nodeId,
+                ErrorCtxt                   &errorCtx)
+    : _numInputs(0U), _in{}, _out{}, _pY(nullptr), _pYTemp(nullptr), _pCoeff(nullptr),
+      _pScratch(static_cast<T *>(pScratch)), _inputPtrs{}, _isInterleave(false), _execImpl(nullptr)
 {
-   (void) snprintf(_nodeInfo.params.data(), _nodeInfo.params.size(), "numInputs=%zu, widthOut=%zu, heightOut=%zu",
-                   numInputs, widthOut, heightOut);
+   _nodeInfo.setName(nodeName);
+   _nodeInfo.nodeId = nodeId;
 
-   // Input validation checks
-   if (pX == nullptr) {
-      errorCtx.setNullPointerError("Mixer constructor", "input pointer pX is null");
-   }
-   if (numInputs == 0) {
-      errorCtx.setNullPointerError("Mixer constructor", "numInputs must be greater than zero");
-   }
    if (pMixerCoeff == nullptr) {
       errorCtx.setNullPointerError("Mixer constructor", "mixing coefficient pointer pMixerCoeff is null");
    }
-   if (widthCoeff == 0) {
-      errorCtx.setNullPointerError("Mixer constructor", "widthCoeff must be greater than zero");
-   }
-   if (heightCoeff == 0) {
-      errorCtx.setNullPointerError("Mixer constructor", "heightCoeff must be greater than zero");
-   }
-   if (pScratch == nullptr) {
+   else if (pScratch == nullptr) {
       errorCtx.setNullPointerError("Mixer constructor", "scratch pointer pScratch is null");
    }
-   if (heightScratch == 0) {
-      errorCtx.setNullPointerError("Mixer constructor", "heightScratch must be greater than zero");
-   }
-   if (pOut == nullptr) {
-      errorCtx.setNullPointerError("Mixer constructor", "output pointer pOut is null");
-   }
-   if (widthOut == 0) {
-      errorCtx.setInvalidParameterError("Mixer constructor", "widthOut must be greater than zero");
-   }
-   if (heightOut == 0) {
-      errorCtx.setInvalidParameterError("Mixer constructor", "heightOut must be greater than zero");
-   }
-   if (pOutTemp == nullptr) {
-      errorCtx.setInvalidParameterError("Mixer constructor", "temporary output buffer pOutTemp is null");
-   }
-   if (widthTempOut == 0) {
-      errorCtx.setInvalidParameterError("Mixer constructor", "widthTempOut must be greater than zero");
-   }
-   if (heightTempOut == 0) {
-      errorCtx.setInvalidParameterError("Mixer constructor", "heightTempOut must be greater than zero");
-   }
-   if (isInterleave > 1) {
-      errorCtx.setInvalidParameterError("Mixer constructor", "isInterleave must be either zero or one");
+   else {
+      _pCoeff = pMixerCoeff;
    }
 
-   // Only proceed with initialization if all validation checks passed
-   if (errorCtx.isSuccess()) {
+   size_t numSamples     = 0U;
+   size_t totalInCh      = 0U;
+   size_t numOutCh       = 0U;
+   size_t coeffPitch     = 0U;
+   size_t scratchPitch   = 0U;
 
-      // Initialize bufParams with node input and output buffer parameters. The
-      // mixer has one geometry per input source (pX[i]); populate up to
-      // kMaxSrcAddr slots (validation above guarantees pX is non-null here).
-      _nodeInfo.bufParams.inputDataType     = ElementDType<T>::value;
-      _nodeInfo.bufParams.isInputInterleave = isInterleave;
-      size_t numBufIn = (numInputs < static_cast<size_t>(kMaxSrcAddr)) ? numInputs : static_cast<size_t>(kMaxSrcAddr);
-      for (size_t i = 0; i < numBufIn; i++) {
-         _nodeInfo.bufParams.widthIn[i]      = pX[i].width;
-         _nodeInfo.bufParams.heightIn[i]     = pX[i].height;
-         _nodeInfo.bufParams.inPitchBytes[i] = pX[i].pitchBytes;
+   // Buffer checks (skipped once an error is set): 1..kMaxSrcAddr inputs and one output
+   if (TISP_checkBufDescList<T>(pInputs, 1U, static_cast<size_t>(kMaxSrcAddr), "Mixer constructor (inputs)",
+                                errorCtx) &&
+       TISP_checkBufDescList<T>(pOutputs, 1U, 1U, "Mixer constructor (outputs)", errorCtx)) {
+      _numInputs    = pInputs->numBufs;
+      _out          = pOutputs->pDesc[0];
+      _isInterleave = (_out.isInterleave == 1U);
+      numSamples    = _isInterleave ? _out.height : _out.width;
+      numOutCh      = _isInterleave ? _out.width : _out.height;
+
+      for (size_t i = 0U; (i < _numInputs) && errorCtx.isSuccess(); i++) {
+         const TISP_BufDesc2D &in = pInputs->pDesc[i]; // NOLINT(MISRA.PTR.ARITH)
+         if (in.isInterleave != _out.isInterleave) {
+            errorCtx.setInvalidParameterError("Mixer constructor", "input and output interleave must match");
+         }
+         else if ((_isInterleave ? in.height : in.width) != numSamples) {
+            errorCtx.setInvalidParameterError("Mixer constructor", "every input must have the output sample count");
+         }
+         else {
+            _in[i] = in;
+            totalInCh += _isInterleave ? in.width : in.height;
+         }
       }
 
-      _nodeInfo.bufParams.outputDataType     = ElementDType<T>::value;
-      _nodeInfo.bufParams.isOutputInterleave = isInterleave;
-      _nodeInfo.bufParams.widthOut[0]        = widthOut;
-      _nodeInfo.bufParams.heightOut[0]       = heightOut;
-      _nodeInfo.bufParams.outPitchBytes[0]   = strideOut;
+      if (errorCtx.isSuccess()) {
+         coeffPitch   = totalInCh * sizeof(T);
+         scratchPitch = numSamples * sizeof(T);
+
+         if (scratchBytes < calcScratchBytes(totalInCh, numOutCh, numSamples, _isInterleave)) {
+            errorCtx.setInvalidParameterError("Mixer constructor", "scratchBytes is smaller than calcScratchBytes()");
+         }
+         else {
+            _pY = static_cast<T *>(_out.pBuf);
+            if (_isInterleave) {
+               const size_t aggBytes = ((totalInCh * scratchPitch) + kScratchAlignBytes - 1U) &
+                                       ~(kScratchAlignBytes - 1U);
+               _pYTemp = reinterpret_cast<T *>(static_cast<uint8_t *>(pScratch) + aggBytes); // NOLINT(MISRA.PTR.ARITH)
+            }
+            for (size_t i = 0U; i < _numInputs; i++) {
+               _inputPtrs[i] = _in[i].pBuf;
+            }
+         }
+      }
+   }
+
+   (void) snprintf(_nodeInfo.params.data(), _nodeInfo.params.size(),
+                   "numInputs=%zu,totalInChannels=%zu,outChannels=%zu,numSamples=%zu,isInterleave=%u", _numInputs,
+                   totalInCh, numOutCh, numSamples, static_cast<uint32_t>(_isInterleave));
+
+   if (errorCtx.isSuccess()) {
+      TISP_setNodeBufParams(&_nodeInfo.bufParams, pInputs, pOutputs);
 
       /***********************************************************************/
       /* Initialize data structures required by AUDIOLIB_inputAggregator     */
       /***********************************************************************/
       AUDIOLIB_inputAggregator_InitArgs kerInitArgs;
       kerInitArgs.funcStyle          = AUDIOLIB_FUNCTION_OPTIMIZED;
-      kerInitArgs.numInputs          = numInputs;
-      kerInitArgs.totalInChannels    = heightScratch;
-      kerInitArgs.isInputInterleave  = isInterleave;
+      kerInitArgs.numInputs          = _numInputs;
+      kerInitArgs.totalInChannels    = totalInCh;
+      kerInitArgs.isInputInterleave  = _isInterleave ? 1U : 0U;
       kerInitArgs.isOutputInterleave = 0;
 
       _handle = make_unique_handle<char>(AUDIOLIB_inputAggregator_getHandleSize(&kerInitArgs));
-
       if (!_handle) {
          errorCtx.setMemoryError("Mixer constructor", "failed to allocate inputAggregator handle");
       }
 
       if (errorCtx.isSuccess()) {
-
-         // Allocate the scratch pointer array ONCE here
-         _inputPtrs = std::make_unique<void*[]>(numInputs); 
-
-         if (!_inputPtrs) {
-            errorCtx.setMemoryError("Mixer constructor", "failed to allocate input pointer array");
+         AUDIOLIB_bufParams2D_t bufParamsIn[kMaxSrcAddr];
+         for (size_t i = 0U; i < _numInputs; i++) {
+            bufParamsIn[i] = TISP_toAudiolibBufParams2D<T>(_in[i]);
          }
 
-         // Temp allocation for bufParams (only needed for initialization)
-         auto                   bufParamsIn = std::make_unique<AUDIOLIB_bufParams2D_t[]>(numInputs);
-         AUDIOLIB_bufParams2D_t bufParamsOut;
-
-         if (errorCtx.isSuccess()) {
-            for (uint32_t i = 0; i < numInputs; i++) {
-               bufParamsIn[i].data_type = AUDIOLIB_element_dType<T>::value;
-               bufParamsIn[i].dim_x     = static_cast<uint32_t>(pX[i].width);
-               bufParamsIn[i].dim_y     = static_cast<uint32_t>(pX[i].height);
-               bufParamsIn[i].stride_y  = static_cast<int32_t>(pX[i].pitchBytes);
-
-               // Initialize the member pointer array to avoid nulls
-               _inputPtrs[i] = static_cast<void *>(pX[i].pBuf);
-            }
-         }
-         bufParamsOut.data_type = AUDIOLIB_element_dType<T>::value;
-         bufParamsOut.dim_x     = static_cast<uint32_t>(isInterleave ? widthTempOut : widthOut);
-         bufParamsOut.dim_y     = static_cast<uint32_t>(heightScratch);
-         bufParamsOut.stride_y  = static_cast<int32_t>(isInterleave ? strideTempOut : strideOut);
+         AUDIOLIB_bufParams2D_t bufParamsAgg;
+         bufParamsAgg.data_type = AUDIOLIB_element_dType<T>::value;
+         bufParamsAgg.dim_x     = static_cast<uint32_t>(numSamples);
+         bufParamsAgg.dim_y     = static_cast<uint32_t>(totalInCh);
+         bufParamsAgg.stride_y  = static_cast<int32_t>(scratchPitch);
 
          /******************************************************************************/
-         /* Validate parameters before init                                            */
+         /* Validate parameters, then set SE/SA params                                 */
          /******************************************************************************/
-
          AUDIOLIB_STATUS checkRet =
-             AUDIOLIB_inputAggregator_init_checkParams(_handle.get(), bufParamsIn.get(), &bufParamsOut, &kerInitArgs);
-         errorCtx.remapXLIBError(checkRet, "AUDIOLIB_inputAggregator_init_checkParams");
+             AUDIOLIB_inputAggregator_init_checkParams(_handle.get(), bufParamsIn, &bufParamsAgg, &kerInitArgs);
+         if (errorCtx.remapXLIBError(checkRet, "AUDIOLIB_inputAggregator_init_checkParams")) {
+            AUDIOLIB_STATUS initRet =
+                AUDIOLIB_inputAggregator_init(_handle.get(), bufParamsIn, &bufParamsAgg, &kerInitArgs);
+            (void) errorCtx.remapXLIBError(initRet, "AUDIOLIB_inputAggregator_init");
+         }
+      }
 
-         /******************************************************************************/
-         /* Call init function from AUDIOLIB to for inputAggregator to set SE/SA params             */
-         /******************************************************************************/
+      if (errorCtx.isSuccess()) {
+         /* ================================================================= */
+         /* Initialize DSPLIB_matMul: [outCh x totalInCh] * [totalInCh x N]   */
+         /* ================================================================= */
+         DSPLIB_matMul_InitArgs matMulArgs;
+         matMulArgs.funcStyle = DSPLIB_FUNCTION_OPTIMIZED;
+
+         _handleMatMul = make_unique_handle<char>(DSPLIB_matMul_getHandleSize(&matMulArgs));
+         if (!_handleMatMul) {
+            errorCtx.setMemoryError("Mixer constructor", "failed to allocate matMul handle");
+         }
 
          if (errorCtx.isSuccess()) {
-            AUDIOLIB_STATUS initRet =
-                AUDIOLIB_inputAggregator_init(_handle.get(), bufParamsIn.get(), &bufParamsOut, &kerInitArgs);
-            errorCtx.remapXLIBError(initRet, "AUDIOLIB_inputAggregator_init");
-            if (errorCtx.isSuccess()) {
+            DSPLIB_bufParams2D_t mmIn0;
+            DSPLIB_bufParams2D_t mmIn1;
+            DSPLIB_bufParams2D_t mmOut;
 
-               /* ================================================================= */
-               /* 2. Initialize DSPLIB_matMul                                      */
-               /* ================================================================= */
+            mmIn0.data_type = AUDIOLIB_element_dType<T>::value;
+            mmIn0.dim_x     = static_cast<uint32_t>(totalInCh);
+            mmIn0.dim_y     = static_cast<uint32_t>(numOutCh);
+            mmIn0.stride_y  = static_cast<int32_t>(coeffPitch);
 
-               DSPLIB_matMul_InitArgs matMulArgs;
-               matMulArgs.funcStyle = DSPLIB_FUNCTION_OPTIMIZED;
+            mmIn1.data_type = AUDIOLIB_element_dType<T>::value;
+            mmIn1.dim_x     = static_cast<uint32_t>(numSamples);
+            mmIn1.dim_y     = static_cast<uint32_t>(totalInCh);
+            mmIn1.stride_y  = static_cast<int32_t>(scratchPitch);
 
-               // Allocate Handle for MatMul (Assuming _handleMatMul is defined in .hpp)
-               _handleMatMul = make_unique_handle<char>(DSPLIB_matMul_getHandleSize(&matMulArgs));
+            // Interleaved: the planar result goes to the temp region and is interleaved into the output
+            mmOut.data_type = AUDIOLIB_element_dType<T>::value;
+            mmOut.dim_x     = static_cast<uint32_t>(numSamples);
+            mmOut.dim_y     = static_cast<uint32_t>(numOutCh);
+            mmOut.stride_y  = static_cast<int32_t>(_isInterleave ? scratchPitch : _out.pitchBytes);
 
-               if (!_handleMatMul) {
-                  errorCtx.setMemoryError("Mixer constructor", "failed to allocate matMul handle");
+            DSPLIB_STATUS checkRet = DSPLIB_matMul_init_checkParams(
+                static_cast<DSPLIB_kernelHandle>(_handleMatMul.get()), &mmIn0, &mmIn1, &mmOut, &matMulArgs);
+            if (errorCtx.remapXLIBError(checkRet, "DSPLIB_matMul_init_checkParams")) {
+               DSPLIB_STATUS initRet = DSPLIB_matMul_init(static_cast<DSPLIB_kernelHandle>(_handleMatMul.get()),
+                                                          &mmIn0, &mmIn1, &mmOut, &matMulArgs);
+               (void) errorCtx.remapXLIBError(initRet, "DSPLIB_matMul_init");
+            }
+
+            if (errorCtx.isSuccess() && _isInterleave) {
+               DSPLIB_interleaveInitArgs kerInitArgsI;
+               kerInitArgsI.funcStyle = DSPLIB_FUNCTION_OPTIMIZED;
+
+               _handleInterleave = make_unique_handle<char>(DSPLIB_interleave_getHandleSize(&kerInitArgsI));
+               if (!_handleInterleave) {
+                  errorCtx.setMemoryError("Mixer constructor", "failed to allocate interleave handle");
                }
+               else {
+                  DSPLIB_bufParams2D_t bufParamsOutI;
+                  bufParamsOutI.data_type = AUDIOLIB_element_dType<T>::value;
+                  bufParamsOutI.dim_x     = static_cast<uint32_t>(_out.width);
+                  bufParamsOutI.dim_y     = static_cast<uint32_t>(_out.height);
+                  bufParamsOutI.stride_y  = static_cast<int32_t>(_out.pitchBytes);
 
-               if (errorCtx.isSuccess()) {
-
-                  DSPLIB_bufParams2D_t mmIn0;
-                  DSPLIB_bufParams2D_t mmIn1;
-                  DSPLIB_bufParams2D_t mmOut;
-
-                  // Matrix A: Coefficients [NumOutputs x TotalInChannels]
-                  mmIn0.data_type = AUDIOLIB_element_dType<T>::value;
-                  mmIn0.dim_x     = static_cast<uint32_t>(widthCoeff);  // K: Total In Channels
-                  mmIn0.dim_y     = static_cast<uint32_t>(heightCoeff); // M: Num Output Channels
-                  mmIn0.stride_y  = static_cast<int32_t>(strideCoeff);
-
-                  // Matrix B: Input (Scratch) [TotalInChannels x Samples]
-                  mmIn1.data_type = AUDIOLIB_element_dType<T>::value;
-                  mmIn1.dim_x     = static_cast<uint32_t>(isInterleave ? widthTempOut : widthOut); // N: Samples
-                  mmIn1.dim_y     = static_cast<uint32_t>(heightScratch); // K: Total In Channels
-                  mmIn1.stride_y =
-                      static_cast<int32_t>(isInterleave ? strideTempOut : strideOut); // Stride of the scratch buffer
-
-                  // Matrix C: Output [NumOutputs x Samples]
-                  mmOut.data_type = AUDIOLIB_element_dType<T>::value;
-                  mmOut.dim_x     = static_cast<uint32_t>(isInterleave ? widthTempOut : widthOut); // N: Samples
-                  mmOut.dim_y =
-                      static_cast<uint32_t>(isInterleave ? heightTempOut : heightOut); // M: Num Output Channels
-                  mmOut.stride_y = static_cast<int32_t>(isInterleave ? strideTempOut : strideOut); // Output stride
-
-                  /******************************************************************************/
-                  /* Validate parameters before init                                            */
-                  /******************************************************************************/
-
-                  DSPLIB_STATUS checkRet = DSPLIB_matMul_init_checkParams(
-                      static_cast<DSPLIB_kernelHandle>(_handleMatMul.get()), &mmIn0, &mmIn1, &mmOut, &matMulArgs);
-                  errorCtx.remapXLIBError(checkRet, "DSPLIB_matMul_init_checkParams");
-
-                  /******************************************************************************/
-                  /* Call init function from DSPLIB to for matMul to set SE/SA params             */
-                  /******************************************************************************/
-
-                  if (errorCtx.isSuccess()) {
-                     DSPLIB_STATUS initRet = DSPLIB_matMul_init(static_cast<DSPLIB_kernelHandle>(_handleMatMul.get()),
-                                                                &mmIn0, &mmIn1, &mmOut, &matMulArgs);
-
-                     errorCtx.remapXLIBError(initRet, "DSPLIB_matMul_init");
-                     if (errorCtx.isSuccess()) {
-
-                        if (isInterleave) {
-                           DSPLIB_interleaveInitArgs kerInitArgsI;
-                           kerInitArgsI.funcStyle = DSPLIB_FUNCTION_OPTIMIZED;
-
-                           _handleInterleave = make_unique_handle<char>(DSPLIB_interleave_getHandleSize(&kerInitArgsI));
-
-                           if (!_handleInterleave) {
-                              errorCtx.setMemoryError("Mixer constructor", "failed to allocate interleave handle");
-                           }
-
-                           if (errorCtx.isSuccess()) {
-
-                              DSPLIB_bufParams2D_t bufParamsOutI;
-
-                              bufParamsOutI.data_type = AUDIOLIB_element_dType<T>::value;
-                              bufParamsOutI.dim_x     = static_cast<uint32_t>(widthOut);
-                              bufParamsOutI.dim_y     = static_cast<uint32_t>(heightOut);
-                              bufParamsOutI.stride_y  = static_cast<int32_t>(strideOut);
-
-                              /******************************************************************************/
-                              /* Validate parameters before init                                            */
-                              /******************************************************************************/
-
-                              DSPLIB_STATUS checkRetI = DSPLIB_interleave_init_checkParams(
-                                  _handleInterleave.get(), &mmOut, &bufParamsOutI, &kerInitArgsI);
-                              errorCtx.remapXLIBError(checkRetI, "DSPLIB_interleave_init_checkParams");
-
-                              /******************************************************************************/
-                              /* Call init function from DSPLIB to for interleave to set SE/SA params             */
-                              /******************************************************************************/
-
-                              if (errorCtx.isSuccess()) {
-                                 DSPLIB_STATUS initRetI = DSPLIB_interleave_init(_handleInterleave.get(), &mmOut,
-                                                                                 &bufParamsOutI, &kerInitArgsI);
-
-                                 errorCtx.remapXLIBError(initRetI, "DSPLIB_interleave_init");
-                              }
-                           }
-                        }
-
-                        if (errorCtx.isSuccess()) {
-                           _execImpl = (isInterleave == 1) ? &Mixer::_execInterleaved : &Mixer::_execNonInterleaved;
-                        }
-                     }
+                  DSPLIB_STATUS checkRetI = DSPLIB_interleave_init_checkParams(_handleInterleave.get(), &mmOut,
+                                                                               &bufParamsOutI, &kerInitArgsI);
+                  if (errorCtx.remapXLIBError(checkRetI, "DSPLIB_interleave_init_checkParams")) {
+                     DSPLIB_STATUS initRetI =
+                         DSPLIB_interleave_init(_handleInterleave.get(), &mmOut, &bufParamsOutI, &kerInitArgsI);
+                     (void) errorCtx.remapXLIBError(initRetI, "DSPLIB_interleave_init");
                   }
                }
+            }
+
+            if (errorCtx.isSuccess()) {
+               _execImpl = _isInterleave ? &Mixer::_execInterleaved : &Mixer::_execNonInterleaved;
             }
          }
       }
@@ -288,7 +233,7 @@ template <typename T> void *Mixer<T>::getInputAddr(size_t index) const noexcept
 {
    void *result = nullptr;
    if (index < _numInputs) {
-      result = static_cast<void *>(_pX[index].pBuf);
+      result = _in[index].pBuf;
    }
    return result;
 }
@@ -305,29 +250,29 @@ template <typename T> size_t Mixer<T>::getNumOutputs() const noexcept { return 1
 //! [TISP::Mixer setAddr]
 template <typename T> void Mixer<T>::setAddr(SetAddr_t &addr, SetAddrMode_t mode) noexcept
 {
-   uint32_t i = 0;
-   if (mode == kAddrModeIn || mode == kAddrModeInOut) {
-      for (i = 0; i < _numInputs; i++) {
-         _pX[i].pBuf   = static_cast<T *>(addr.src[i]);
-         _inputPtrs[i] = _pX[i].pBuf;
+   if ((mode == kAddrModeIn) || (mode == kAddrModeInOut)) {
+      for (size_t i = 0U; i < _numInputs; i++) {
+         _in[i].pBuf   = addr.src[i];
+         _inputPtrs[i] = addr.src[i];
       }
    }
-   if (mode == kAddrModeOut || mode == kAddrModeInOut) {
-      _pY = static_cast<T *>(addr.dst[0]);
+   if ((mode == kAddrModeOut) || (mode == kAddrModeInOut)) {
+      _out.pBuf = addr.dst[0];
+      _pY       = static_cast<T *>(addr.dst[0]);
    }
 }
 
 template <typename T> void Mixer<T>::_execNonInterleaved() noexcept
 {
    // 2. Perform Matrix Multiplication
-   DSPLIB_matMul_exec(static_cast<DSPLIB_kernelHandle>(_handleMatMul.get()), static_cast<void *>(_pCoeff),
+   DSPLIB_matMul_exec(static_cast<DSPLIB_kernelHandle>(_handleMatMul.get()), const_cast<void *>(static_cast<const void *>(_pCoeff)),
                       static_cast<void *>(_pScratch), static_cast<void *>(_pY));
 }
 
 template <typename T> void Mixer<T>::_execInterleaved() noexcept
 {
    // 2. Perform Matrix Multiplication
-   DSPLIB_matMul_exec(static_cast<DSPLIB_kernelHandle>(_handleMatMul.get()), static_cast<void *>(_pCoeff),
+   DSPLIB_matMul_exec(static_cast<DSPLIB_kernelHandle>(_handleMatMul.get()), const_cast<void *>(static_cast<const void *>(_pCoeff)),
                       static_cast<void *>(_pScratch), static_cast<void *>(_pYTemp));
    // 3. Interleave the output
    DSPLIB_interleave_exec(static_cast<DSPLIB_kernelHandle>(_handleInterleave.get()), static_cast<void *>(_pYTemp),
@@ -337,54 +282,9 @@ template <typename T> void Mixer<T>::_execInterleaved() noexcept
 template <typename T> void Mixer<T>::exec() noexcept
 {
    // 1. Aggregate inputs
-   AUDIOLIB_inputAggregator_exec(_handle.get(), _inputPtrs.get(), static_cast<void *>(_pScratch));
+   AUDIOLIB_inputAggregator_exec(_handle.get(), _inputPtrs.data(), static_cast<void *>(_pScratch));
 
    (this->*_execImpl)();
-}
-
-//! [TISP::Mixer delegating constructor]
-template <typename T>
-Mixer<T>::Mixer(TISP_BufDesc2D *pX,
-                size_t          numInputs,
-                T              *pMixerCoeff,
-                size_t          widthCoeff,
-                size_t          heightCoeff,
-                size_t          strideCoeff,
-                T              *pScratch,
-                size_t          heightScratch,
-                T              *pOut,
-                size_t          widthOut,
-                size_t          heightOut,
-                size_t          strideOut,
-                T              *pOutTemp,
-                size_t          widthOutTemp,
-                size_t          heightTempOut,
-                size_t          strideTempOut,
-                size_t          isInterleave,
-                const char     *nodeName,
-                uint32_t        nodeId,
-                ErrorCtxt      &errorCtx)
-    : Mixer(pX,
-            numInputs,
-            pMixerCoeff,
-            widthCoeff,
-            heightCoeff,
-            strideCoeff,
-            pScratch,
-            heightScratch,
-            pOut,
-            widthOut,
-            heightOut,
-            strideOut,
-            pOutTemp,
-            widthOutTemp,
-            heightTempOut,
-            strideTempOut,
-            isInterleave,
-            errorCtx)
-{
-   _nodeInfo.setName(nodeName);
-   _nodeInfo.nodeId = nodeId;
 }
 
 //! [TISP::Mixer getNodeName]

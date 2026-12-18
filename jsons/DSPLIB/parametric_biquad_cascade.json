@@ -1,0 +1,371 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "parametric_biquad_cascade",
+  "master_id": 6600,
+  "display_name": "Parametric Biquad Cascade",
+  "doc_path": "",
+  "library": "dsplib",
+  "supported_layouts": [
+    "interleaved"
+  ],
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input",
+      "supported_dtypes": [
+        "float32"
+      ],
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output",
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 5,
+        "name": "Number of Stages",
+        "parameter_name": "numStages",
+        "dtype": "uint32",
+        "default": 1,
+        "constraints": {
+          "min": 1,
+          "max": 250
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Number of cascaded biquad stages (second-order sections)."
+        }
+      },
+      {
+        "relay_input_index": 6,
+        "name": "Biquad Form",
+        "parameter_name": "biquadForm",
+        "dtype": "uint32",
+        "default": 4,
+        "enum": {
+          "1": "DF1",
+          "2": "DF2",
+          "3": "TDF2",
+          "4": "High Precision"
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Filter topology: DF1, DF2 or TDF2 direct forms, or the low-noise high precision state-space form (default), which avoids the precision loss of the direct forms on bass and high-Q designs."
+        }
+      },
+      {
+        "relay_input_index": 7,
+        "name": "Sample Rate (Hz)",
+        "parameter_name": "sampleRate",
+        "dtype": "float32",
+        "default": 48000.0,
+        "constraints": {
+          "min": 1.0,
+          "max": 192000.0
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Sample rate in Hz, used by the filter design and the smoothing."
+        }
+      },
+      {
+        "relay_input_index": 8,
+        "name": "Smoothing Time (ms)",
+        "parameter_name": "smoothingTime",
+        "dtype": "float32",
+        "default": 10.0,
+        "constraints": {
+          "min": 0.0,
+          "max": 10000.0
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Ramp time in ms of a design change, one step per block; 0 applies a new design at once."
+        }
+      }
+    ],
+    "config_params": [
+      {
+        "name": "Bypass Mode",
+        "parameter_name": "bypassMode",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "Normal",
+          "1": "Bypass"
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 0
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Bypass mode: 0 applies the filter, 1 copies the input to the output and clears the state.",
+          "runtime_only": true,
+          "conditional_disable": {
+            "when_value": "1",
+            "disable_params": [
+              "pFilterType",
+              "pFreq",
+              "pGain",
+              "pQ"
+            ]
+          }
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      }
+    ],
+    "embedded_params": [
+      {
+        "relay_input_index": 1,
+        "name": "Filter Type",
+        "parameter_name": "pFilterType",
+        "dtype": "int32",
+        "shape_spec": "[numStages]",
+        "default": 0,
+        "tunable": {
+          "enabled": true,
+          "param_id": 1
+        },
+        "gui": {
+          "widget": "table",
+          "tooltip": "Filter type per stage ([numStages], or [num_channels, numStages] for a design per channel): 0 Bypass, 1 Gain, 2/3 Butterworth 1st/2nd LPF, 4/5 Butterworth 1st/2nd HPF, 6/7 Allpass 1st/2nd, 8/9 Low shelf 2nd (Q), 10/11 High shelf 2nd (Q), 12 Peak EQ, 13 Notch, 14 Bandpass, 15/16 Bessel 1st LPF/HPF, 17/18 Asymmetric 1st low/high shelf, 19/20 Symmetric 1st low/high shelf, 21/22 Variable-Q LPF/HPF.",
+          "validate": [
+            {
+              "constraints": {
+                "min": 0,
+                "max": 22
+              },
+              "message": "Must be a filter type 0 .. 22"
+            }
+          ]
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      },
+      {
+        "relay_input_index": 2,
+        "name": "Frequency (Hz)",
+        "parameter_name": "pFreq",
+        "dtype": "float32",
+        "shape_spec": "[numStages]",
+        "default": 1000.0,
+        "tunable": {
+          "enabled": true,
+          "param_id": 2
+        },
+        "gui": {
+          "widget": "table",
+          "tooltip": "Frequency per stage in Hz, 0 < freq < sampleRate / 2; read only by the filter types that use it.",
+          "validate": [
+            {
+              "constraints": {
+                "min": 0.0
+              },
+              "message": "Must be > 0 and < sampleRate / 2"
+            }
+          ]
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      },
+      {
+        "relay_input_index": 3,
+        "name": "Gain (dB)",
+        "parameter_name": "pGain",
+        "dtype": "float32",
+        "shape_spec": "[numStages]",
+        "default": 0.0,
+        "tunable": {
+          "enabled": true,
+          "param_id": 3
+        },
+        "gui": {
+          "widget": "table",
+          "tooltip": "Boost (+) or cut (-) per stage in dB; read only by the gain, shelf and peaking types."
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      },
+      {
+        "relay_input_index": 4,
+        "name": "Q Factor",
+        "parameter_name": "pQ",
+        "dtype": "float32",
+        "shape_spec": "[numStages]",
+        "default": 0.70710678,
+        "tunable": {
+          "enabled": true,
+          "param_id": 4
+        },
+        "gui": {
+          "widget": "table",
+          "tooltip": "Quality factor per stage, > 0; read only by the filter types that use it.",
+          "validate": [
+            {
+              "constraints": {
+                "min": 0.0
+              },
+              "message": "Must be > 0"
+            }
+          ]
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      }
+    ],
+    "codegen_params": [
+      {
+        "name": "Per-Channel Designs",
+        "parameter_name": "enableNChCoeffs",
+        "value": "pFilterType_ndim == 2",
+        "type": "bool",
+        "description": "True when the filter design arrays are given per channel as [num_channels, numStages]; false for one [numStages] design shared by every channel.",
+        "ctor_field": {
+          "struct": "build"
+        }
+      }
+    ]
+  },
+  "memory": {
+    "default_layout": "interleaved",
+    "input": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "in_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "output": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "scratch": null,
+    "persistent": {
+      "parametric_biquad_cascade_{instance}_state": {
+        "description": "Filter state, one column per channel and numStages x (4 rows for DF1, else 2) rows.",
+        "size_formula": "numStages * (4 if biquadForm == 1 else 2) * dim1 * dtype_size"
+      },
+      "parametric_biquad_cascade_{instance}_coeffs": {
+        "description": "Coefficient buffer the filter kernel reads: 5 numStages P floats (P = num_channels rounded up to a vector; sized for per-channel designs even when one design is shared); high precision with smoothing adds the 3 ramp copies (4 x). A kernel-computed value kept across frames.",
+        "size_formula": "5 * numStages * align_up(dim1, vec_ele_count) * (4 if (biquadForm == 4 and smoothingTime > 0) else 1) * dtype_size",
+        "clear_on_reset": false
+      },
+      "parametric_biquad_cascade_{instance}_rawCoeffs": {
+        "description": "Designed [b0 b1 b2 a1 a2] per stage and set, 5 numStages numSets floats. Used by high precision or with smoothing; a 1-element placeholder otherwise.",
+        "size_formula": "(5 * numStages * dim1 if (biquadForm == 4 or smoothingTime > 0) else 1) * dtype_size",
+        "clear_on_reset": false
+      },
+      "parametric_biquad_cascade_{instance}_rampState": {
+        "description": "State of DSPLIB_cascadeBiquadCoeffSmoothing, 3 x 5 numStages P floats. Direct forms with smoothing only; a 1-element placeholder otherwise.",
+        "size_formula": "(3 * 5 * numStages * align_up(dim1, vec_ele_count) if (biquadForm != 4 and smoothingTime > 0) else 1) * dtype_size"
+      }
+    }
+  },
+  "tvm": {
+    "op_name": "tisp_parametric_biquad_cascade",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "DSPLIB.TISP_parametricBiquadCascade.parametricBiquadCascade.ParametricBiquadCascade"
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::DSPLIB::ParametricBiquadCascade",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "states",
+      "build_params",
+      "tunable_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Filters",
+    "shapeWidget": "square",
+    "iconWidget": "sineWave",
+    "tooltip": "Cascade of parametric biquad stages designed from filter type, frequency, gain and Q (RBJ cookbook / bilinear transform), with ramped design changes. float32, interleaved."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/DSPLIB/TISP_parametricBiquadCascade/test_cases_list.csv",
+      "where": "str(biquadForm) not in ('0', '5') and float(smoothingTime) < 1e9",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dType)",
+        "num_channels": "numChannels",
+        "num_samples": "dataSize",
+        "num_blocks": "numBlocks",
+        "numStages": "numStages",
+        "biquadForm": "enum_value('biquadForm', str(biquadForm).replace('DSPLIB_BIQUAD_', ''))",
+        "sampleRate": "sampleRate",
+        "smoothingTime": "smoothingTime",
+        "bypassMode": "bypassMode"
+      }
+    },
+    "tolerance": {
+      "lsb": 4,
+      "scale_param": "numStages"
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {},
+      "stateful": true
+    }
+  }
+}

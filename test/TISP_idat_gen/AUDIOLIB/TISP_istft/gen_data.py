@@ -24,7 +24,7 @@ import TISP_utils
 import file_io
 
 from istft import (
-    TISP_istft,
+    Istft,
     WINDOW_TYPE_ENUM,
     generate_window,
     istft_reference,
@@ -184,18 +184,15 @@ def gen_test_case_header_file(testCase):
 
     np.random.seed(42 + testId)
 
-    # build the ISTFT reference processor (mirrors TISP_stft usage in stft.py)
-    istft = TISP_istft(
+    istft = Istft(
+        num_channels=numChannels,
         fftSize=fftSize,
-        windowLength=windowLength,
         hopSize=hopSize,
-        numChannels=numChannels,
-        numWindows=numWindows,
-        onesided=onesided,
-        numBlocks=numBlocks,
-        windowType=windowTypeStr,
-        align=windowAlignStr,
-        periodic=windowPeriodic,
+        onesided=int(onesided),
+        windowType=WINDOW_TYPE_ENUM[windowTypeStr],
+        windowLength=windowLength,
+        windowAlign=1 if windowAlignStr == "left" else 0,
+        windowPeriodic=int(windowPeriodic),
     )
 
     # Hermitian-symmetric complex spectral input (see generate_hermitian_input).
@@ -207,8 +204,11 @@ def gen_test_case_header_file(testCase):
         lambda count: np.random.uniform(-1.0, 1.0, count).astype(np.float32),
     )
 
-    # compute reference output via the OLA reference
-    y = istft.exec(x)
+    # block-major layout: [block][channel][window][bin]; one exec() per block
+    blockIn = len(x) // numBlocks
+    y = np.concatenate(
+        [istft.exec(x[b * blockIn : (b + 1) * blockIn]).reshape(-1) for b in range(numBlocks)]
+    )
 
     headerFileName = "staticRefCase" + str(testId) + ".h"
     file_io.write_header_file(x, y, testCase, headerFileName)

@@ -1,0 +1,442 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "noise_gate",
+  "master_id": 5900,
+  "display_name": "Noise Gate",
+  "doc_path": "",
+  "library": "audiolib",
+  "supported_layouts": [
+    "planar"
+  ],
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input0",
+      "supported_dtypes": [
+        "float32"
+      ],
+      "shape_spec": {
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output0",
+      "shape_spec": {
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 1,
+        "name": "Sampling Rate (Hz)",
+        "parameter_name": "samplingRate",
+        "dtype": "int32",
+        "default": 48000,
+        "constraints": {
+          "min": 1,
+          "max": 192000
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Sampling rate of the input in Hz."
+        }
+      },
+      {
+        "relay_input_index": 2,
+        "name": "Level Detector",
+        "parameter_name": "levelDetector",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "Block energy",
+          "1": "Peak",
+          "2": "RMS (one-pole)"
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Level of each channel, chosen at construction: 0 = average energy of the frame, 1 = peak magnitude squared and halved, 2 = average energy through a one-pole across frames (time constant rmsTime). A sine of amplitude A reads A^2 / 2 in every mode."
+        }
+      },
+      {
+        "relay_input_index": 3,
+        "name": "RMS Time (s)",
+        "parameter_name": "rmsTime",
+        "dtype": "float32",
+        "default": 0.005,
+        "constraints": {
+          "min": 1e-05,
+          "max": 10.0
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Time constant in seconds of the RMS level detector (used by Level Detector 2 only)."
+        }
+      },
+      {
+        "relay_input_index": 4,
+        "name": "Lookahead (samples)",
+        "parameter_name": "lookaheadSamples",
+        "dtype": "uint32",
+        "default": 144,
+        "constraints": {
+          "min": 1,
+          "max": 192000
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Delay of the audio in samples, so that the gate is already open when a sound starts."
+        }
+      },
+      {
+        "relay_input_index": 5,
+        "name": "Threshold (dB)",
+        "parameter_name": "thresholdDb",
+        "dtype": "float32",
+        "default": -40.0,
+        "constraints": {
+          "min": -100.0,
+          "max": 20.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 1
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "slider",
+          "step": 0.1,
+          "tooltip": "Gate threshold of the level in dB (0 dB = full-scale energy)."
+        }
+      },
+      {
+        "relay_input_index": 6,
+        "name": "Hysteresis (dB)",
+        "parameter_name": "deltaDb",
+        "dtype": "float32",
+        "default": 3.0,
+        "constraints": {
+          "min": 0.0,
+          "max": 20.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 2
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "slider",
+          "step": 0.1,
+          "tooltip": "Hysteresis half-width in dB: a closed gate opens above threshold + delta; an open gate starts the hold below threshold - delta."
+        }
+      },
+      {
+        "relay_input_index": 7,
+        "name": "Hold Time (s)",
+        "parameter_name": "holdTime",
+        "dtype": "float32",
+        "default": 0.1,
+        "constraints": {
+          "min": 0.0,
+          "max": 10.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 3
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Time in seconds the level must stay below threshold - delta before the gate closes."
+        }
+      },
+      {
+        "relay_input_index": 8,
+        "name": "Attack Time (s)",
+        "parameter_name": "attackTime",
+        "dtype": "float32",
+        "default": 0.005,
+        "constraints": {
+          "min": 1e-05,
+          "max": 10.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 4
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Time constant in seconds with which the level rises."
+        }
+      },
+      {
+        "relay_input_index": 9,
+        "name": "Release Time (s)",
+        "parameter_name": "releaseTime",
+        "dtype": "float32",
+        "default": 0.02,
+        "constraints": {
+          "min": 1e-05,
+          "max": 10.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 5
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Time constant in seconds with which the level decays."
+        }
+      },
+      {
+        "relay_input_index": 10,
+        "name": "Open Time (s)",
+        "parameter_name": "openTime",
+        "dtype": "float32",
+        "default": 0.001,
+        "constraints": {
+          "min": 1e-05,
+          "max": 10.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 6
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Time constant in seconds of the gain fade when the gate opens."
+        }
+      },
+      {
+        "relay_input_index": 11,
+        "name": "Close Time (s)",
+        "parameter_name": "closeTime",
+        "dtype": "float32",
+        "default": 0.02,
+        "constraints": {
+          "min": 1e-05,
+          "max": 10.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 7
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Time constant in seconds of the gain fade when the gate closes."
+        }
+      },
+      {
+        "relay_input_index": 12,
+        "name": "Floor Gain",
+        "parameter_name": "floorGain",
+        "dtype": "float32",
+        "default": 0.01,
+        "constraints": {
+          "min": 0.0,
+          "max": 1.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 8
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "slider",
+          "step": 0.001,
+          "tooltip": "Linear gain of the closed gate, 0 .. 1 (0 mutes, 0.01 is -40 dB)."
+        }
+      }
+    ],
+    "config_params": [
+      {
+        "name": "Bypass Mode",
+        "parameter_name": "bypassMode",
+        "dtype": "int32",
+        "default": 0,
+        "enum": {
+          "0": "Normal",
+          "1": "Bypass"
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 0
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Bypass mode: 0 applies the gate, 1 copies the input to the output undelayed. Switching bypass on clears the state (delay line, levels, gate state and gain), so the gate restarts closed when bypass is switched off.",
+          "runtime_only": true,
+          "conditional_disable": {
+            "when_value": "1",
+            "disable_params": [
+              "thresholdDb",
+              "deltaDb",
+              "holdTime",
+              "attackTime",
+              "releaseTime",
+              "openTime",
+              "closeTime",
+              "floorGain"
+            ]
+          }
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      }
+    ],
+    "embedded_params": [],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "planar",
+    "input": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "in_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "output": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "scratch": {
+      "description": "The delayed frame, the channel levels and the delayNChannel working buffer (dim0 x dim1, dim0 and dim0 x dim1 elements), each starting on a 64-byte boundary, as NoiseGate::calcScratchSize.",
+      "size_formula": "align_up(dim0 * dim1 * dtype_size, 64) + align_up(dim0 * dtype_size, 64) + dim0 * dim1 * dtype_size",
+      "ptr_key": "scratch_ptr"
+    },
+    "persistent": {
+      "noise_gate_{instance}_delay": {
+        "size_formula": "dim0 * (lookaheadSamples + dim1) * dtype_size",
+        "description": "Lookahead delay line, one row of lookaheadSamples + num_samples elements per channel, carried from frame to frame."
+      },
+      "noise_gate_{instance}_levels": {
+        "size_formula": "(dim0 * dtype_size) if levelDetector == 2 else (1 * dtype_size)",
+        "description": "kRms level per channel (one row of num_channels elements), carried from frame to frame. Required for kRms (levelDetector 2) only; the other detectors get a 1-element placeholder the node never reads."
+      }
+    }
+  },
+  "tvm": {
+    "op_name": "tisp_noise_gate",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "AUDIOLIB.TISP_noiseGate.noiseGate.NoiseGate"
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::AUDIOLIB::NoiseGate",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "states",
+      "scratch",
+      "scratch_bytes",
+      "build_params",
+      "tunable_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Dynamics",
+    "shapeWidget": "square",
+    "iconWidget": "",
+    "tooltip": "Noise gate with lookahead: the level of each channel (block energy, peak or RMS), linked by the maximum, is smoothed and compared with a threshold with hysteresis and hold; the delayed input is faded to 1 while open and to the floor gain while closed."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_noiseGate/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dType)",
+        "num_channels": "inChannels",
+        "num_samples": "inSamples",
+        "num_blocks": "numBlocks",
+        "samplingRate": "samplingRate",
+        "levelDetector": "levelDetector",
+        "rmsTime": "rmsTime",
+        "lookaheadSamples": "lookaheadSamples",
+        "thresholdDb": "thresholdDb",
+        "deltaDb": "deltaDb",
+        "holdTime": "holdTime",
+        "attackTime": "attackTime",
+        "releaseTime": "releaseTime",
+        "openTime": "openTime",
+        "closeTime": "closeTime",
+        "floorGain": "floorGain"
+      }
+    },
+    "tolerance": {
+      "lsb": 1,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {},
+      "stateful": true
+    }
+  }
+}

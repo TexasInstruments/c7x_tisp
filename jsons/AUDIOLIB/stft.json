@@ -1,0 +1,280 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "stft",
+  "master_id": 6000,
+  "display_name": "STFT",
+  "doc_path": "",
+  "library": "audiolib",
+  "supported_layouts": [
+    "planar"
+  ],
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "x",
+      "description": "Real input block, [num_channels, num_input_samples] planar. num_input_samples must be a multiple of hopSize and at least hopSize.",
+      "supported_dtypes": [
+        "float32"
+      ],
+      "shape_spec": {
+        "planar": [
+          "num_channels",
+          "num_input_samples"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "y",
+      "description": "Complex-interleaved (re, im) STFT frames per channel: [num_channels, numWindows * outBins], outBins = fftSize + 2 (one-sided) or 2 * fftSize (full).",
+      "shape_spec": {
+        "planar": [
+          "num_channels",
+          "(((num_input_samples - ((num_input_samples - fftSize) // hopSize + 1) * hopSize if num_input_samples >= fftSize else fftSize - hopSize) + num_input_samples - fftSize) // hopSize + 1) * (fftSize + 2 if onesided == 1 else 2 * fftSize)"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 1,
+        "name": "FFT Size",
+        "parameter_name": "fftSize",
+        "dtype": "uint32",
+        "default": 512,
+        "constraints": {
+          "min": 1,
+          "max": 65536
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "FFT length N. Must be > 0 and >= hopSize."
+        }
+      },
+      {
+        "relay_input_index": 2,
+        "name": "Hop Size",
+        "parameter_name": "hopSize",
+        "dtype": "uint32",
+        "default": 128,
+        "constraints": {
+          "min": 1,
+          "max": 65536
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Hop size H in samples. Must be > 0, <= fftSize, and divide num_input_samples."
+        }
+      },
+      {
+        "relay_input_index": 3,
+        "name": "Output Spectrum",
+        "parameter_name": "onesided",
+        "dtype": "uint32",
+        "default": 1,
+        "enum": {
+          "0": "Full spectrum (N bins)",
+          "1": "One-sided (N/2+1 bins)"
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "1 = one-sided spectrum (fftSize + 2 floats per frame), 0 = full spectrum (2 * fftSize floats per frame)."
+        }
+      },
+      {
+        "relay_input_index": 4,
+        "name": "Window Type",
+        "parameter_name": "windowType",
+        "dtype": "uint32",
+        "default": 1,
+        "enum": {
+          "0": "Rectangular",
+          "1": "Hann",
+          "2": "Hamming",
+          "3": "Blackman",
+          "4": "Blackman-Harris",
+          "5": "Bartlett",
+          "6": "Sqrt(Hann)"
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Window function generated inside the node (periodic cosine forms follow torch/scipy)."
+        }
+      },
+      {
+        "relay_input_index": 5,
+        "name": "Window Length",
+        "parameter_name": "windowLength",
+        "dtype": "uint32",
+        "default": 0,
+        "constraints": {
+          "min": 0,
+          "max": 65536
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Window length in samples; 0 uses fftSize. Must be <= fftSize; a shorter window is zero-padded to fftSize."
+        }
+      },
+      {
+        "relay_input_index": 6,
+        "name": "Window Alignment",
+        "parameter_name": "windowAlign",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "Center",
+          "1": "Left"
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Placement of a window shorter than fftSize: Center (torch.stft / librosa) or Left (zeros on the right)."
+        }
+      },
+      {
+        "relay_input_index": 7,
+        "name": "Window Periodic",
+        "parameter_name": "windowPeriodic",
+        "dtype": "uint32",
+        "default": 1,
+        "enum": {
+          "0": "Symmetric",
+          "1": "Periodic"
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "1 = periodic (DFT-even, denominator N), 0 = symmetric (denominator N-1). Bartlett is always symmetric."
+        }
+      }
+    ],
+    "config_params": [],
+    "embedded_params": [],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "planar",
+    "uses_fft": true,
+    "input": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "in_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "output": {
+      "size_formula": "out_dim0 * out_dim1 * dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "out_dim1 * dtype_size"
+    },
+    "scratch": {
+      "description": "Windowed frames (first half, vector-aligned) plus a second half shared by the concat staging (overlapBufSize + num_input_samples) and the FFT scratch (batch * fftSize); batch is numWindows, or num_channels when numWindows == 1 and num_channels > 1.",
+      "ptr_key": "scratch_ptr",
+      "size_formula": "(align_up((num_channels if ((((num_input_samples - ((num_input_samples - fftSize) // hopSize + 1) * hopSize if num_input_samples >= fftSize else fftSize - hopSize) + num_input_samples - fftSize) // hopSize + 1) == 1 and num_channels > 1) else (((num_input_samples - ((num_input_samples - fftSize) // hopSize + 1) * hopSize if num_input_samples >= fftSize else fftSize - hopSize) + num_input_samples - fftSize) // hopSize + 1)) * fftSize, vec_ele_count) + max((num_channels if ((((num_input_samples - ((num_input_samples - fftSize) // hopSize + 1) * hopSize if num_input_samples >= fftSize else fftSize - hopSize) + num_input_samples - fftSize) // hopSize + 1) == 1 and num_channels > 1) else (((num_input_samples - ((num_input_samples - fftSize) // hopSize + 1) * hopSize if num_input_samples >= fftSize else fftSize - hopSize) + num_input_samples - fftSize) // hopSize + 1)) * fftSize, (num_input_samples - ((num_input_samples - fftSize) // hopSize + 1) * hopSize if num_input_samples >= fftSize else fftSize - hopSize) + num_input_samples)) * dtype_size"
+    },
+    "persistent": {
+      "stft_{instance}_state": {
+        "description": "Unconsumed-tail overlap history, overlapBufSize samples per channel (zero at start). Kept at one element or more so a hopSize == fftSize node (no overlap) still has a valid buffer.",
+        "size_formula": "max(1, num_channels * (num_input_samples - ((num_input_samples - fftSize) // hopSize + 1) * hopSize if num_input_samples >= fftSize else fftSize - hopSize)) * dtype_size"
+      },
+      "stft_{instance}_window": {
+        "description": "Analysis window, fftSize elements, generated once in the constructor from the window parameters.",
+        "size_formula": "fftSize * dtype_size"
+      }
+    }
+  },
+  "tvm": {
+    "op_name": "tisp_stft",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "AUDIOLIB.TISP_stft.stft.Stft"
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::AUDIOLIB::Stft",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "states",
+      "scratch",
+      "scratch_bytes",
+      "build_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Transforms",
+    "shapeWidget": "square",
+    "iconWidget": "spectrum",
+    "tooltip": "Streaming short-time Fourier transform (planar, float32). Windows each block against the unconsumed-tail overlap state, then runs a batched real FFT: numWindows frames per channel, complex-interleaved (re, im), fftSize + 2 floats per frame one-sided or 2 * fftSize full. num_input_samples must be a multiple of hopSize and at least hopSize; hopSize <= fftSize."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_stft/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dType)",
+        "num_channels": "numChannels",
+        "num_input_samples": "numInputSamples",
+        "num_blocks": "numBlocks",
+        "windowType": "enum_value('windowType', windowType)",
+        "windowLength": "windowLength",
+        "windowAlign": "0 if windowAlign == 'center' else 1",
+        "windowPeriodic": "1 if str(windowPeriodic).upper() == 'TRUE' else 0"
+      }
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "spectrum",
+      "ranges": {},
+      "spectrum_role": "enter",
+      "stateful": true
+    }
+  }
+}

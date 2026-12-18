@@ -1,0 +1,337 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "smoothed_delay_mixer",
+  "master_id": 6400,
+  "display_name": "Smoothed Delay Mixer",
+  "doc_path": "",
+  "library": "audiolib",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input0",
+      "supported_dtypes": [
+        "float32",
+        "float64"
+      ],
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "in_channels"
+        ],
+        "planar": [
+          "in_channels",
+          "num_samples"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output0",
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "out_channels"
+        ],
+        "planar": [
+          "out_channels",
+          "num_samples"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "axes": {
+    "derived": {
+      "num_paths": "in_channels * out_channels"
+    }
+  },
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 3,
+        "name": "Output Channels",
+        "parameter_name": "out_channels",
+        "dtype": "int32",
+        "default": 2,
+        "constraints": {
+          "min": 1,
+          "max": 16
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Number of output channels M (at most 16); every input channel feeds every output channel through its own delay and gain path."
+        }
+      },
+      {
+        "relay_input_index": 4,
+        "name": "Delay Mode",
+        "parameter_name": "mode",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "LINEAR",
+          "1": "CIRCULAR"
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Delay line type. 0 = Linear (history shifted every frame, suits short delays); 1 = Circular (power-of-two ring per input channel). Same output, different memory and cycles."
+        }
+      },
+      {
+        "relay_input_index": 5,
+        "name": "Max Delay (samples)",
+        "parameter_name": "maxDelay",
+        "dtype": "uint32",
+        "default": 128,
+        "constraints": {
+          "min": 0,
+          "max": 48000
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Longest delay any path can take, in samples (at most 48000). Sizes the delay state rows."
+        }
+      },
+      {
+        "relay_input_index": 6,
+        "name": "Sampling Rate",
+        "parameter_name": "samplingRate",
+        "dtype": "int32",
+        "default": 48000,
+        "constraints": {
+          "min": 1,
+          "max": 192000
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Sampling rate in Hz; converts the smoothing times to coefficients."
+        }
+      },
+      {
+        "relay_input_index": 7,
+        "name": "Delay Smoothing Time (ms)",
+        "parameter_name": "smoothingTimeDelay",
+        "dtype": "float32",
+        "default": 0.0,
+        "constraints": {
+          "min": 0.0,
+          "max": 10000.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 2
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Delay cross-fade time constant in ms (one-pole). 0 applies new delays at the next frame."
+        }
+      },
+      {
+        "relay_input_index": 8,
+        "name": "Gain Smoothing Time (ms)",
+        "parameter_name": "smoothingTimeGain",
+        "dtype": "float32",
+        "default": 0.0,
+        "constraints": {
+          "min": 0.0,
+          "max": 10000.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 3
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Gain smoothing time constant in ms (one-pole). 0 applies new gains at the next frame."
+        }
+      }
+    ],
+    "config_params": [
+      {
+        "name": "Interleaved Layout",
+        "parameter_name": "is_interleaved",
+        "dtype": "int32",
+        "default": 1,
+        "enum": {
+          "0": "Planar",
+          "1": "Interleaved"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "0 = planar [channels, samples], 1 = interleaved [samples, channels]."
+        }
+      }
+    ],
+    "embedded_params": [
+      {
+        "relay_input_index": 1,
+        "name": "Delays",
+        "parameter_name": "pDelay",
+        "dtype": "uint32",
+        "shape_spec": "[num_paths]",
+        "default": 0,
+        "tunable": {
+          "enabled": true,
+          "param_id": 0
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "table",
+          "tooltip": "Target delay in samples per path, in_channels * out_channels values, path p = output * in_channels + input; each at most Max Delay. A change cross-fades from the running delay."
+        }
+      },
+      {
+        "relay_input_index": 2,
+        "name": "Gains",
+        "parameter_name": "pGain",
+        "dtype": "float32",
+        "shape_spec": "[num_paths]",
+        "default": 1.0,
+        "tunable": {
+          "enabled": true,
+          "param_id": 1
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "table",
+          "tooltip": "Target linear gain per path, in_channels * out_channels finite values, path p = output * in_channels + input. A change ramps from the running gain."
+        }
+      }
+    ],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "interleaved",
+    "input": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "in_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "output": {
+      "size_formula": "out_dim0 * out_dim1 * dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "out_dim1 * dtype_size"
+    },
+    "scratch": {
+      "description": "Kernel working buffer: the fade weights of one frame (num_samples rounded to 4 vectors), two tap rows, and a staged output frame when interleaved.",
+      "ptr_key": "scratch_ptr",
+      "size_formula": "(align_up(num_samples, 4 * vec_ele_count) + 2 * align_up(num_samples, vec_ele_count) + (align_up(out_channels, vec_ele_count) * num_samples if is_interleaved else 0)) * dtype_size"
+    },
+    "persistent": {
+      "smoothed_delay_mixer_{instance}_delay_state": {
+        "description": "Per-input-channel delay line, one row per input channel. Linear: (num_samples + max delay) elements per row. Circular: a power-of-two ring of at least 512 bytes per row.",
+        "size_formula": "in_channels * (max(soc_circular_alignment, pow2_ceil((num_samples + maxDelay) * dtype_size)) // dtype_size) * dtype_size if mode == 1 else in_channels * (num_samples + maxDelay) * dtype_size",
+        "alignment_formula": "max(soc_circular_alignment, pow2_ceil((num_samples + maxDelay) * dtype_size)) if mode == 1 else soc_alignment"
+      }
+    }
+  },
+  "tvm": {
+    "op_name": "tisp_smoothed_delay_mixer",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "AUDIOLIB.TISP_smoothedDelayMixer.smoothedDelayMixer.SmoothedDelayMixer"
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::AUDIOLIB::SmoothedDelayMixer",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "states",
+      "scratch",
+      "scratch_bytes",
+      "build_params",
+      "tunable_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Mixers",
+    "shapeWidget": "square",
+    "iconWidget": "",
+    "tooltip": "Mixes N input channels into M output channels. Every input-to-output path has its own whole-sample delay and gain; a delay change cross-fades from the old delay and a gain change ramps, so neither jumps. Linear or circular delay lines; at most 16 input and 16 output channels."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_smoothedDelayMixer/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dType)",
+        "in_channels": "inChannels",
+        "out_channels": "outChannels",
+        "num_samples": "numSamples",
+        "num_blocks": "numBlocks",
+        "is_interleaved": "interleave",
+        "pDelay": "delay",
+        "pGain": "gain"
+      }
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {
+        "maxDelay": {
+          "generator": "range",
+          "min": 0,
+          "max": 48000
+        },
+        "pDelay": {
+          "generator": "range",
+          "min": 0,
+          "max": "maxDelay"
+        }
+      },
+      "stateful": true,
+      "max_channels": 16
+    }
+  }
+}

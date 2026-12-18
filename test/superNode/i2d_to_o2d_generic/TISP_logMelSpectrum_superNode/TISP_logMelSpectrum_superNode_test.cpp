@@ -58,7 +58,7 @@ using LMS = TISP::AUDIOLIB::LogMelSpectrum<float>;
 /*
  * Build a LogMelSpectrum SuperNode: one TISP::AUDIOLIB::LogMelSpectrum<float> node
  * wrapped in a TISP::SuperNode::I2dToO2dDiffDims.  The SuperNode streams numBlocks
- * input blocks DDR->L2; the node's pWindow/pMel/pState/pScratch are FIXED L2 buffers
+ * input blocks DDR->L2; the node's window/mel/state/scratch are FIXED L2 buffers
  * that persist across blocks (its overlap state carries block-to-block, giving the
  * streaming result), and only the node's input (src[0]) / output (dst[0]) are rebound
  * per block.
@@ -83,15 +83,58 @@ static std::unique_ptr<TISP::SuperNode::superNodeVec> TISP_logMelSpectrum_create
                                                                                           uint32_t numMelBins,
                                                                                           float    power,
                                                                                           float    logOffset,
+                                                                                          uint32_t windowType,
+                                                                                          uint32_t windowLength,
+                                                                                          uint32_t windowAlign,
+                                                                                          bool     windowPeriodic,
+                                                                                          uint32_t sampleRate,
+                                                                                          float    fMin,
+                                                                                          float    fMax,
+                                                                                          uint32_t melScale,
+                                                                                          uint32_t melNorm,
                                                                                           uint32_t numWindows,
                                                                                           uint32_t numBlocks,
                                                                                           size_t   inPitch,
                                                                                           size_t   outPitch,
                                                                                           TISP::ErrorCtxt &errorCtx)
 {
-   auto k0 = std::make_unique<LMS>((float *) pInBlock, (float *) pOutBlock, (float *) pWindow, (float *) pMel,
-                                   (float *) pState, (float *) pScratch, fftSize, hopSize, numChannels,
-                                   numInputSamples, numMelBins, power, logOffset, errorCtx);
+   const size_t                 stateElems = (LMS::calcOverlapBufSize(fftSize, hopSize, numInputSamples) * numChannels > 0U)
+                                                  ? (size_t) LMS::calcOverlapBufSize(fftSize, hopSize, numInputSamples) * numChannels
+                                                  : 1U;
+   const size_t                 blockOutWidth = (size_t) numWindows * numMelBins;
+   const TISP::TISP_BufDesc2D   inDesc    = {pInBlock, TISP::Types::kFloat32, numInputSamples, numChannels,
+                                             numInputSamples * sizeof(float), 0U};
+   const TISP::TISP_BufDesc2D   outDesc   = {pOutBlock, TISP::Types::kFloat32, blockOutWidth, numChannels,
+                                             blockOutWidth * sizeof(float), 0U};
+   const TISP::TISP_BufDesc2D   stateDesc = {pState, TISP::Types::kFloat32, stateElems, 1U, stateElems * sizeof(float), 0U};
+   const TISP::TISP_BufDescList inputs    = {&inDesc, 1U};
+   const TISP::TISP_BufDescList outputs   = {&outDesc, 1U};
+   const TISP::TISP_BufDesc2D   winDesc   = {pWindow, TISP::Types::kFloat32, fftSize, 1U, fftSize * sizeof(float), 0U};
+   const size_t                 melElems  = (size_t) ((fftSize / 2u) + 1u) * numMelBins;
+   const TISP::TISP_BufDesc2D   melDesc   = {pMel, TISP::Types::kFloat32, melElems, 1U, melElems * sizeof(float), 0U};
+   const TISP::TISP_BufDesc2D   stateDescs[3] = {stateDesc, winDesc, melDesc};
+   const TISP::TISP_BufDescList states    = {stateDescs, 3U};
+
+   TISP::AUDIOLIB::LogMelSpectrumConfig config;
+   config.fftSize    = fftSize;
+   config.hopSize    = hopSize;
+   config.numMelBins = numMelBins;
+   config.power      = power;
+   config.logOffset  = logOffset;
+   config.windowType     = windowType;
+   config.windowLength   = windowLength;
+   config.windowAlign    = windowAlign;
+   config.windowPeriodic = windowPeriodic;
+   config.sampleRate     = sampleRate;
+   config.fMin           = fMin;
+   config.fMax           = fMax;
+   config.melScale       = melScale;
+   config.melNorm        = melNorm;
+
+   auto k0 = std::make_unique<LMS>(&inputs, &outputs, &states, pScratch,
+                                   LMS::calcScratchSize(fftSize, hopSize, numInputSamples, numMelBins, numChannels) *
+                                       sizeof(float),
+                                   &config, "LogMelSpectrum", 0U, errorCtx);
 
    if (!errorCtx.isSuccess()) {
       printf("\nError creating LogMelSpectrum<float> node: %s\n", errorCtx.getMessage());
@@ -213,21 +256,14 @@ int TISP_logMelSpectrum_superNode_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
 
          TI_profile_start(TI_PROFILE_KERNEL_INIT);
 
-         /* build the analysis window and mel filterbank on target, as the node test does */
-         TISP::WindowType  winType  = static_cast<TISP::WindowType>(currPrm.windowType);
-         TISP::WindowAlign winAlign = (currPrm.windowAlign == 1u) ? TISP::WindowAlign::kLeft : TISP::WindowAlign::kCenter;
-         bool              periodic = (currPrm.windowPeriodic != 0u);
-         TISP::windowGen<float>((float *) pWindow.get(), fftSize, windowLength, winType, periodic, winAlign);
-         TISP::melFbankGen<float>((float *) pMel.get(), numSpecBins, numMelBins, sampleRate, fMin, fMax,
-                                  static_cast<TISP::MelScale>(melScale), static_cast<TISP::MelNorm>(melNorm));
-
          /* zero overlap state so the first block starts from silence (matches the reference) */
          memset(pState.get(), 0, (size_t) overlapBufSize * numChannels * datasize);
 
          TISP::ErrorCtxt errorCtx;
          std::unique_ptr<TISP::SuperNode::superNodeVec> mySuperNodeVec = TISP_logMelSpectrum_createSuperNode(
              (void *) currPrm.staticIn, pOut, pInBlock.get(), pOutBlock.get(), pWindow.get(), pMel.get(), pState.get(),
-             pScratch.get(), fftSize, hopSize, numChannels, numInputSamples, numMelBins, power, logOffset, numWindows,
+             pScratch.get(), fftSize, hopSize, numChannels, numInputSamples, numMelBins, power, logOffset, currPrm.windowType,
+             windowLength, currPrm.windowAlign, (currPrm.windowPeriodic != 0u), sampleRate, fMin, fMax, melScale, melNorm, numWindows,
              numBlocks, inPitch, outPitch, errorCtx);
 
          if (!errorCtx.isSuccess()) {

@@ -6,7 +6,7 @@
     "AM275"
   ],
   "name": "cpu_loader",
-  "master_id": 5800,
+  "master_id": 7000,
   "display_name": "CPU Loader",
   "doc_path": "",
   "library": "dsplib",

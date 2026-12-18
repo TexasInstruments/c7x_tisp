@@ -16,7 +16,7 @@ import ast
 import file_io
 import os
 import shutil
-import multiplier as mv2
+from multiplier import Multiplier
 
 
 def gen_testCaseParams(idatFile, currPrm):
@@ -178,9 +178,14 @@ def process_test_case(testCase):
                 f"Invalid inChannels format for test case ID {testCase['ID']}: {testCase['inChannels']}"
             )
 
-    testCase["outChannels"] = mv2.get_out_channels(
-        inChannelsList, bool(testCase["oneChannelOutput"])
+    model = Multiplier(
+        dType=testCase["dType"],
+        inChannels=inChannelsList,
+        inSamples=testCase["inSamples"],
+        isInterleave=testCase["isInterleave"],
+        oneChannelOutput=testCase["oneChannelOutput"],
     )
+    testCase["outChannels"] = model.outChannels
     return testCase
 
 
@@ -191,26 +196,17 @@ def gen_test_case_header_file(testCase, inChannelsArray):
     testId = testCase["ID"]
     dType = testCase["dType"]
     inSamples = testCase["inSamples"]
-    isInterleave = bool(testCase["isInterleave"])
-    oneChannelOutput = bool(testCase["oneChannelOutput"])
     inChannelsList = ast.literal_eval(testCase["inChannels"])
-    # products grow with the number of factors, so keep the range small
-    [minVal, maxVal] = [-2, 2]
 
-    individual_inputs = mv2.generate_inputs(
-        in_channels_list=inChannelsList,
-        num_samples=inSamples,
-        dtype=dType,
-        is_interleave=isInterleave,
-        min_val=minVal,
-        max_val=maxVal,
+    model = Multiplier(
+        dType=dType,
+        inChannels=inChannelsList,
+        inSamples=inSamples,
+        isInterleave=testCase["isInterleave"],
+        oneChannelOutput=testCase["oneChannelOutput"],
     )
-
-    expected_output = mv2.multiplier(
-        individual_inputs=individual_inputs,
-        is_interleave=isInterleave,
-        one_channel_output=oneChannelOutput,
-    )
+    individual_inputs = model.generate_inputs()
+    expected_output = model.exec(individual_inputs)
 
     headerFileName = f"staticRefCase{testId}.h"
     file_io.write_header_file(

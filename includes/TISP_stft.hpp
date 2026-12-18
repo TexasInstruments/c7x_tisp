@@ -111,22 +111,31 @@ namespace AUDIOLIB {
  *      numInputSamples. When numInputSamples % hopSize != 0 the saved
  *      tail size does not match the actual unconsumed region, leading
  *      to either data loss or stale-data reads across blocks.
- *  @pre pWindow must contain a valid fftSize-length analysis window.
- *      When the analysis window is shorter than fftSize (windowLength
- *      < fftSize), the caller must use the center-padded windowGen
- *      overload to produce the buffer. windowLength must be <= fftSize;
- *      violating this produces an incorrectly padded window and the
- *      windowing step will read out-of-bounds coefficients.
+ *  @pre windowLength (0 means fftSize) must be <= fftSize; the node generates the
+ *      fftSize-long analysis window itself from the window* config fields.
  *
  *  @tparam T  Supports float
  */
+
+/**
+ * @brief Construction-time (non-tunable) parameters of the @ref Stft node.
+ */
+struct StftConfig {
+   uint32_t fftSize  = 512U; /*!< FFT length N. */
+   uint32_t hopSize  = 128U; /*!< Hop size H in samples; at most fftSize. */
+   bool     onesided = true; /*!< `true`: N/2 + 1 bins (N + 2 floats per frame), `false`: N bins (2 N floats). */
+   uint32_t windowType     = 1U;   /*!< TISP::WindowType value (0 rect, 1 hann, 2 hamming, 3 blackman, 4 blackman-harris, 5 bartlett, 6 sqrt-hann). */
+   uint32_t windowLength   = 0U;   /*!< Window length in samples, at most fftSize; 0 means fftSize. */
+   uint32_t windowAlign    = 0U;   /*!< TISP::WindowAlign value: 0 centers a shorter window in fftSize, 1 left-aligns it. */
+   bool     windowPeriodic = true; /*!< `true`: DFT-even (periodic) window, `false`: symmetric. */
+};
 
 template <typename T> class Stft final : public VirtualOp {
    NodeInfo _nodeInfo; /*!< Node name, parameters, and ID */
 
    T *_pX;          /*!< Pointer to input block [numChannels x numInputSamples], real */
    T *_pY;          /*!< Pointer to output spectrum [numChannels x numWindows x outBins], complex interleaved */
-   T *_pWindow;     /*!< Pointer to analysis window [fftSize], real, caller-owned */
+   T *_pWindow;     /*!< Pointer to analysis window [fftSize], real, generated into state buffer 1 */
    T *_pState;      /*!< Pointer to overlap state [overlapBufSize x numChannels], caller-owned persistent */
    T *_pScratch;    /*!< Pointer to windowed frames half [numWindows x fftSize], first half of caller buffer */
    T *_pFftScratch; /*!< Pointer to FFT scratch / staging half [numWindows x fftSize], second half */
@@ -207,83 +216,33 @@ template <typename T> class Stft final : public VirtualOp {
    /**
     * @brief Creates an STFT node.
     *
-    * @param [in]  pX               : Pointer to input block [numChannels x numInputSamples].
-    *                                 Real-valued, channel-major layout.
-    *                                 Initializes @ref _pX.
-    * @param [out] pY               : Pointer to output complex spectrum
-    *                                 [numChannels x numWindows x outBins].
-    *                                 Complex interleaved (re, im) layout.
-    *                                 Initializes @ref _pY.
-    * @param [in]  pWindow          : Pointer to pre-computed analysis window [fftSize].
-    *                                 Caller-owned, persistent. When the analysis
-    *                                 window is shorter than fftSize, use the
-    *                                 center-padded windowGen overload to produce
-    *                                 a zero-padded fftSize buffer.
-    *                                 Initializes @ref _pWindow.
-    * @param [in]  pState           : Pointer to overlap state buffer
-    *                                 [overlapBufSize x numChannels].
-    *                                 Caller-owned, persistent, must be zero-initialized
-    *                                 before the first exec() call.
-    *                                 Initializes @ref _pState.
-    * @param [in]  pScratch         : Pointer to scratch buffer. Required size in
-    *                                 floats is returned by calcScratchSize().
-    *                                 Caller-owned, 64-byte aligned, may be reused
-    *                                 between nodes. Split internally: first half
-    *                                 for windowed frames (64-byte aligned boundary),
-    *                                 second half shared between concat staging and
-    *                                 FFT scratch.
-    *                                 Initializes @ref _pScratch and @ref _pFftScratch.
-    * @param [in]  fftSize          : FFT length.
-    *                                 Initializes @ref _fftSize.
-    * @param [in]  hopSize          : Hop size in samples.
-    *                                 Initializes @ref _hopSize.
-    * @param [in]  numChannels      : Number of independent channels.
-    *                                 Initializes @ref _numChannels.
-    * @param [in]  numInputSamples  : Number of input samples per channel per exec() call.
-    *                                 Must be a multiple of hopSize and >= hopSize.
-    *                                 Initializes @ref _numInputSamples.
-    * @param [in]  onesided         : Output mode. true = half spectrum (N/2 + 1 bins),
-    *                                 false = full spectrum (N bins).
-    *                                 Initializes @ref _onesided.
-    * @param [in]  errorCtx         : Error context for reporting constructor errors
+    * @param [in] pInputs               : Exactly one non-interleaved input buffer, real samples,
+    *                                     height = numChannels, width = numInputSamples. numInputSamples must be
+    *                                     a multiple of `hopSize` and >= `hopSize`.
+    * @param [in] pOutputs              : Exactly one non-interleaved output buffer, complex (re, im) interleaved
+    *                                     frames, height = numChannels, width = numWindows * outBins.
+    * @param [in] pStates               : Exactly two buffers: [0] overlap history of at least
+    *                                     max(1, overlapBufSize * numChannels) elements, zeroed by the node;
+    *                                     [1] analysis window of at least fftSize elements, filled by the node.
+    * @param [in] pScratch              : Scratch buffer, 64-byte aligned, caller-owned; may be shared between nodes.
+    * @param [in] scratchBytes          : Size of @c pScratch in bytes; at least calcScratchSize() * sizeof(T).
+    * @param [in] pConfig               : Construction-time parameters; required.
+    * @param [in] nodeName              : Name of the node
+    * @param [in] nodeId                : ID of the node
+    * @param [in] errorCtx              : Error context for reporting constructor errors
     *
-    * @pre  numInputSamples % hopSize == 0.
-    * @pre  numInputSamples >= hopSize.
     * @pre  hopSize <= fftSize.
-    * @pre  pScratch must be 64-byte aligned.
-    *
+    * @throw None
     */
-   Stft(T         *pX,
-        T         *pY,
-        T         *pWindow,
-        T         *pState,
-        T         *pScratch,
-        uint32_t   fftSize,
-        uint32_t   hopSize,
-        uint32_t   numChannels,
-        uint32_t   numInputSamples,
-        bool       onesided,
-        ErrorCtxt &errorCtx);
-
-   /**
-    * @brief Creates an STFT node with a name and ID.
-    *
-    * Convenience overload -- same as the primary constructor, but also takes
-    * @c nodeName and @c nodeId.
-    */
-   Stft(T          *pX,
-        T          *pY,
-        T          *pWindow,
-        T          *pState,
-        T          *pScratch,
-        uint32_t    fftSize,
-        uint32_t    hopSize,
-        uint32_t    numChannels,
-        uint32_t    numInputSamples,
-        bool        onesided,
-        const char *nodeName,
-        uint32_t    nodeId,
-        ErrorCtxt  &errorCtx);
+   Stft(const TISP_BufDescList             *pInputs,
+        const TISP_BufDescList             *pOutputs,
+        const TISP_BufDescList             *pStates,
+        void                               *pScratch,
+        size_t                              scratchBytes,
+        const StftConfig                   *pConfig,
+        const char                         *nodeName,
+        uint32_t                            nodeId,
+        ErrorCtxt                          &errorCtx);
 
    /**
     * @brief Set source and destination addresses for the operation.

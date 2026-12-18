@@ -1,0 +1,300 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "linkwitz_riley_filter",
+  "master_id": 5800,
+  "display_name": "Linkwitz-Riley Filter",
+  "doc_path": "docs/html/operators/linkwitz_riley_filter.html",
+  "library": "dsplib",
+  "supported_layouts": [
+    "interleaved"
+  ],
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input",
+      "supported_dtypes": [
+        "float32"
+      ],
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output",
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 1,
+        "name": "Order",
+        "parameter_name": "order",
+        "dtype": "uint32",
+        "default": 4,
+        "enum": {
+          "2": "LR2",
+          "4": "LR4",
+          "6": "LR6",
+          "8": "LR8",
+          "10": "LR10"
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Linkwitz-Riley order: 2, 4, 6, 8 or 10 (a Butterworth filter of half the order applied twice)."
+        }
+      },
+      {
+        "relay_input_index": 2,
+        "name": "Biquad Form",
+        "parameter_name": "biquadForm",
+        "dtype": "uint32",
+        "default": 4,
+        "enum": {
+          "1": "DF1",
+          "2": "DF2",
+          "3": "TDF2",
+          "4": "High precision"
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Filter structure: DF1, DF2 or TDF2 (DSPLIB_cascadeBiquad), or the high precision state-space form (DSPLIB_cascadeBiquadHighPrecision, default; best for low cutoffs)."
+        }
+      },
+      {
+        "relay_input_index": 3,
+        "name": "Sample Rate (Hz)",
+        "parameter_name": "sampleRate",
+        "dtype": "float32",
+        "default": 48000.0,
+        "constraints": {
+          "min": 3.0,
+          "max": 192000.0
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Sample rate in Hz."
+        }
+      },
+      {
+        "relay_input_index": 4,
+        "name": "Smoothing Time (ms)",
+        "parameter_name": "smoothingTime",
+        "dtype": "float32",
+        "default": 10.0,
+        "constraints": {
+          "min": 0.0,
+          "max": 10000.0
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Ramp time in ms of a cutoff or filter type change; 0 applies it at once."
+        }
+      },
+      {
+        "relay_input_index": 5,
+        "name": "Cutoff (Hz)",
+        "parameter_name": "cutoff",
+        "dtype": "float32",
+        "default": 1000.0,
+        "constraints": {
+          "min": 1.0,
+          "max": 94080.0
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 1
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "knob",
+          "step": 1.0,
+          "tooltip": "Cutoff frequency in Hz (-6 dB point), 1 Hz to 0.49 x sampleRate. A cutoff whose float coefficients would be unstable (a few Hz at a high order and sample rate) is rejected."
+        }
+      },
+      {
+        "relay_input_index": 6,
+        "name": "Filter Type",
+        "parameter_name": "filterType",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "Low-pass",
+          "1": "High-pass",
+          "2": "All-pass"
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 2
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Low-pass, high-pass or all-pass. The all-pass has the phase of the low-pass; LR2, LR6 and LR10 high-pass are inverted against it."
+        }
+      }
+    ],
+    "config_params": [
+      {
+        "name": "Bypass Mode",
+        "parameter_name": "bypassMode",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "Normal",
+          "1": "Bypass"
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 0
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Bypass mode: 0 applies processing, 1 copies input to output.",
+          "runtime_only": true,
+          "conditional_disable": {
+            "when_value": "1",
+            "disable_params": [
+              "cutoff",
+              "filterType"
+            ]
+          }
+        }
+      }
+    ],
+    "embedded_params": [],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "interleaved",
+    "input": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "in_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "output": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "scratch": null,
+    "persistent": {
+      "linkwitz_riley_filter_{instance}_state": {
+        "description": "State [0], the filter state: 2 x ceil(order / 4) stages x 4 rows for DF1, x 2 otherwise, one column per channel.",
+        "size_formula": "2 * ((order // 2 + 1) // 2) * (4 if biquadForm == 1 else 2) * dim1 * dtype_size"
+      },
+      "linkwitz_riley_filter_{instance}_coeffBuf": {
+        "description": "State [1], the coefficients the filter kernel reads, as LinkwitzRileyFilter::calcCoeffsSize: 5 per stage (x 4 for high precision with smoothing, which keeps its ramp here).",
+        "size_formula": "(4 if biquadForm == 4 and smoothingTime > 0 else 1) * (2 * ((order // 2 + 1) // 2)) * 5 * dtype_size",
+        "clear_on_reset": false
+      },
+      "linkwitz_riley_filter_{instance}_rampState": {
+        "description": "State [2], the ramp state of DSPLIB_cascadeBiquadCoeffSmoothing, as calcRampStateSize. Used only by a direct form with smoothingTime > 0; otherwise one element the node never touches.",
+        "size_formula": "3 * (2 * ((order // 2 + 1) // 2)) * 5 * dtype_size if biquadForm != 4 and smoothingTime > 0 else 1 * dtype_size",
+        "clear_on_reset": false
+      }
+    }
+  },
+  "tvm": {
+    "op_name": "tisp_linkwitz_riley_filter",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "DSPLIB.TISP_linkwitzRileyFilter.linkwitzRileyFilter.LinkwitzRileyFilter"
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::DSPLIB::LinkwitzRileyFilter",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "states",
+      "build_params",
+      "tunable_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Filters",
+    "shapeWidget": "square",
+    "iconWidget": "sineWave",
+    "tooltip": "Linkwitz-Riley low-pass, high-pass or all-pass filter of order 2, 4, 6, 8 or 10 (a Butterworth filter of half the order applied twice; the all-pass has the phase of the low-pass), with an optional coefficient ramp on cutoff or type changes. float32, interleaved layout only."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/DSPLIB/TISP_linkwitzRileyFilter/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "num_channels": "inChannels",
+        "num_samples": "inSamples",
+        "num_blocks": "numBlocks",
+        "order": "order",
+        "biquadForm": "4 if str(biquadForm).upper() == 'ALL' else int(biquadForm)",
+        "sampleRate": "samplingRate",
+        "smoothingTime": "smoothingTime",
+        "cutoff": "cutoff",
+        "filterType": "filterType"
+      }
+    },
+    "tolerance": {
+      "lsb": 4,
+      "scale_param": "order"
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {},
+      "stateful": true
+    }
+  }
+}

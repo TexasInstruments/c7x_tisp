@@ -18,27 +18,6 @@ namespace DSPLIB {
 /**@{*/
 
 /**
- * @brief Runtime parameter IDs of the @ref ThresholdDetector node for setParams / getParams.
- */
-enum class ThresholdDetectorParamId : uint16_t {
-   kThreshold = 0, /**< kThreshold: Scalar threshold every element is compared with */
-   kOpType    = 1, /**< kOpType: Relational operator */
-   kAll       = 2  /**< kAll: all tunable params as one @ref ThresholdDetectorTunableParams payload */
-};
-
-/**
- * @brief Tunable parameters of the @ref ThresholdDetector node, with their default values.
- *
- * @details Initial values of the runtime parameters and the @ref ThresholdDetectorParamId::kAll payload; required.
- *
- * @tparam Tin : Node element type.
- */
-template <typename Tin> struct ThresholdDetectorTunableParams {
-   Tin      threshold = 0;  /*!< Scalar threshold every element is compared with */
-   uint32_t opType    = 0U; /*!< Relational operator (0 = EQ, 1 = NE, 2 = LT, 3 = LE, 4 = GT, 5 = GE) */
-};
-
-/**
  * \class ThresholdDetector
  * @brief Provides node-level APIs for the DSPLIB_thresholdDetector kernel from DSPLIB.
  * @tparam Tin  : Supports int8_t, uint8_t, int16_t, uint16_t, int32_t, uint32_t, int64_t, uint64_t, float and double.
@@ -98,6 +77,27 @@ template <typename Tin> struct ThresholdDetectorTunableParams {
  * | threshold | Runtime            | Value every input element is compared with, of type @c Tin.      |
  *
  **/
+
+/**
+ * @brief Runtime parameter IDs of the @ref ThresholdDetector node for setParams / getParams.
+ */
+enum class ThresholdDetectorParamId : uint16_t {
+   kThreshold = 0, /**< kThreshold: Scalar threshold every element is compared with */
+   kOpType    = 1, /**< kOpType: Relational operator */
+   kAll       = 2  /**< kAll: all tunable params as one @ref ThresholdDetectorTunableParams payload */
+};
+
+/**
+ * @brief Tunable parameters of the @ref ThresholdDetector node, with their default values.
+ *
+ * @details Initial values of the runtime parameters and the @ref ThresholdDetectorParamId::kAll payload; required.
+ *
+ * @tparam Tin : Node element type.
+ */
+template <typename Tin> struct ThresholdDetectorTunableParams {
+   Tin      threshold = 0;  /*!< Scalar threshold every element is compared with */
+   uint32_t opType    = 0U; /*!< Relational operator (0 = EQ, 1 = NE, 2 = LT, 3 = LE, 4 = GT, 5 = GE) */
+};
 
 template <typename Tin, typename Tout> class ThresholdDetector final : public VirtualOp {
 

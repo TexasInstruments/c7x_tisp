@@ -21,8 +21,8 @@ along the width):
 The flattened (C-order) arrays are therefore channel-major with blocks along the
 row, i.e. [ch0 row][ch1 row]... exactly as the I2dToO2dDiffDims walk expects.
 
-Reference math is logMelSpectrum.py's streaming model (identical to
-AUDIOLIB/TISP_logMelSpectrum). Window + mel filterbank are built on target by
+Reference math is the AUDIOLIB/TISP_logMelSpectrum LogMelSpectrum class (called per block).
+Window + mel filterbank are built on target by
 TISP::windowGen / TISP::melFbankGen; only the enum/scalar params are baked in.
 """
 
@@ -39,8 +39,9 @@ import numpy as np
 sys.path.append("../../../common")
 import TISP_utils
 
+sys.path.append("../../../AUDIOLIB/TISP_logMelSpectrum")  # base kernel model
 import file_io
-from logMelSpectrum import TISP_logMelSpectrum, WINDOW_TYPE_ENUM, MEL_SCALE_ENUM
+from logMelSpectrum import LogMelSpectrum, WINDOW_TYPE_ENUM, MEL_SCALE_ENUM
 
 # Maps CSV windowAlign string to the C-side enum (0 = center-padded, 1 = left-aligned)
 WINDOW_ALIGN_ENUM = {"center": 0, "left": 1}
@@ -201,9 +202,7 @@ def gen_test_case_header_file(testCase):
 
     input  : numChannels rows x (F*numBlocks) cols, row c = concatenated blocks
     output : numChannels rows x (W*numMelBins*numBlocks) cols
-    Each channel row is run through the single-channel streaming reference, which
-    (processing the full concatenated signal from zero state) equals the streaming
-    block-by-block result the node produces.
+    LogMelSpectrum.exec is called once per block, carrying the overlap state across blocks.
     """
     testId = int(testCase["ID"])
     fftSize = testCase["fftSize"]
@@ -221,24 +220,21 @@ def gen_test_case_header_file(testCase):
     rowInLen = numInputSamples * numBlocks
     rowOutLen = numWindows * numMelBins * numBlocks
 
-    # single-channel streaming reference; each channel row is independent
-    proc = TISP_logMelSpectrum(
-        fftSize=fftSize, windowLength=testCase["windowLength"], hopSize=hopSize,
-        numChannels=1, numInputSamples=numInputSamples, numMelBins=numMelBins,
+    model = LogMelSpectrum(
+        num_channels=numChannels, num_input_samples=numInputSamples, fftSize=fftSize, hopSize=hopSize,
+        numMelBins=numMelBins, power=testCase["power"], logOffset=testCase["logOffset"],
+        windowType=WINDOW_TYPE_ENUM[testCase["windowType"]], windowLength=testCase["windowLength"],
+        windowAlign=1 if testCase["windowAlign"] == "left" else 0, windowPeriodic=int(testCase["windowPeriodic"]),
         sampleRate=sampleRate, fMin=testCase["fMin"], fMax=fMaxResolved,
-        power=testCase["power"], logOffset=testCase["logOffset"],
-        melScale=testCase["melScale"],
-        norm=(None if testCase["melNorm"] == "none" else testCase["melNorm"]),
-        numBlocks=numBlocks, windowType=testCase["windowType"],
-        align=testCase["windowAlign"], periodic=testCase["windowPeriodic"],
+        melScale=MEL_SCALE_ENUM[testCase["melScale"]], melNorm=1 if testCase["melNorm"] == "slaney" else 0,
     )
 
     # channel-major rows; blocks tiled along the row width
     x = np.random.uniform(-1.0, 1.0, (numChannels, rowInLen)).astype(np.float32)
-    y = np.zeros((numChannels, rowOutLen), dtype=np.float32)
-    for chIdx in range(numChannels):
-        # for one channel, the row [b0(F) b1(F) ...] IS the block-major exec() input
-        y[chIdx, :] = proc.exec(x[chIdx, :]).astype(np.float32)
+    # exec() is one block: input [numChannels, F] -> output [numChannels, W*numMelBins], state carried across calls
+    y = np.concatenate(
+        [model.exec(x[:, b * numInputSamples:(b + 1) * numInputSamples]) for b in range(numBlocks)], axis=1
+    ).astype(np.float32)
 
     headerFileName = "staticRefCase" + str(testId) + ".h"
     # flatten C-order -> [ch0 row][ch1 row]... (matches the I2dToO2dDiffDims walk)

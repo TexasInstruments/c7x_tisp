@@ -4,6 +4,7 @@
 
 #include "TISP_AUDIOLIB_common.hpp"
 #include "TISP_virtualOp.hpp"
+#include "../common/TISP_window_gen.hpp"
 #include <TISP_stft.hpp>
 #include <cstdint>
 #include <cstring>
@@ -13,64 +14,110 @@ namespace TISP {
 namespace AUDIOLIB {
 
 template <typename T>
-Stft<T>::Stft(T        *pX,
-              T        *pY,
-              T        *pWindow,
-              T        *pState,
-              T        *pScratch,
-              uint32_t  fftSize,
-              uint32_t  hopSize,
-              uint32_t  numChannels,
-              uint32_t  numInputSamples,
-              bool      onesided,
-              ErrorCtxt &errorCtx)
-    : _pX(pX), _pY(pY), _pWindow(pWindow), _pState(pState), _pScratch(pScratch), _fftSize(fftSize),
-      _hopSize(hopSize), _numChannels(numChannels), _numInputSamples(numInputSamples), _onesided(onesided)
+Stft<T>::Stft(const TISP_BufDescList     *pInputs,
+              const TISP_BufDescList     *pOutputs,
+              const TISP_BufDescList     *pStates,
+              void                       *pScratchBuf,
+              size_t                      scratchBytes,
+              const StftConfig           *pConfig,
+              const char                 *nodeName,
+              uint32_t                    nodeId,
+              ErrorCtxt                  &errorCtx)
+    : _pX(nullptr), _pY(nullptr), _pWindow(nullptr), _pState(nullptr), _pScratch(nullptr), _pFftScratch(nullptr),
+      _fftSize(0U), _hopSize(0U), _numChannels(0U), _numInputSamples(0U), _numWindows(0U), _overlapBufSize(0U),
+      _onesided(true), _outBins(0U), _historyBufSize(0U), _execImpl(&Stft::execMultiWindow)
 {
-   _outBins = onesided ? (fftSize + 2u) : (2u * fftSize);
+   _nodeInfo.setName(nodeName);
+   _nodeInfo.nodeId = nodeId;
 
-   /* pWindow must be a valid fftSize-length buffer; when the analysis window is     */
-   /* shorter than fftSize, the caller is responsible for producing a correctly      */
-   /* zero-padded buffer via the windowGen overload. The node cannot verify contents.*/
+   if (pConfig == nullptr) {
+      errorCtx.setNullPointerError("Stft constructor", "build params pointer pConfig is null");
+   }
+   else if (pScratchBuf == nullptr) {
+      errorCtx.setNullPointerError("Stft constructor", "scratch pointer pScratch is null");
+   }
+   else {
+      /* Nothing to do here */
+   }
+
+   const TISP_BufDescList *pValidatedIn = nullptr;
+   if (TISP_checkBufDescList<T>(pInputs, 1U, 1U, "Stft constructor (inputs)", errorCtx) &&
+       TISP_checkBufDescList<T>(pOutputs, 1U, 1U, "Stft constructor (outputs)", errorCtx) &&
+       TISP_checkBufDescList<T>(pStates, 2U, 2U, "Stft constructor (states)", errorCtx)) {
+      pValidatedIn = pInputs;
+      if ((pInputs->pDesc[0].isInterleave != 0U) || (pOutputs->pDesc[0].isInterleave != 0U)) {
+         errorCtx.setInvalidParameterError("Stft constructor", "input and output must be non-interleaved");
+      }
+   }
+
+   /* the validators above leave errorCtx unset only when every pointer used below is valid */
+   const uint32_t fftSize         = (pConfig != nullptr) ? pConfig->fftSize : 0U;
+   const uint32_t hopSize         = (pConfig != nullptr) ? pConfig->hopSize : 0U;
+   const bool     onesided        = (pConfig == nullptr) || pConfig->onesided;
+   const uint32_t windowType      = (pConfig != nullptr) ? pConfig->windowType : 0U;
+   const uint32_t windowAlign     = (pConfig != nullptr) ? pConfig->windowAlign : 0U;
+   const bool     windowPeriodic  = (pConfig == nullptr) || pConfig->windowPeriodic;
+   const uint32_t windowLength    = ((pConfig != nullptr) && (pConfig->windowLength != 0U)) ? pConfig->windowLength : fftSize;
+   const uint32_t numChannels     = errorCtx.isSuccess() ? static_cast<uint32_t>(pValidatedIn->pDesc[0].height) : 0U;
+   const uint32_t numInputSamples = errorCtx.isSuccess() ? static_cast<uint32_t>(pValidatedIn->pDesc[0].width) : 0U;
+
+   if (errorCtx.isSuccess()) {
+      _pX      = static_cast<T *>(pInputs->pDesc[0].pBuf);
+      _pY      = static_cast<T *>(pOutputs->pDesc[0].pBuf);
+      _pState  = static_cast<T *>(pStates->pDesc[0].pBuf);
+      _pWindow = static_cast<T *>(pStates->pDesc[1].pBuf);
+      _pScratch = static_cast<T *>(pScratchBuf);
+   }
+   T *const pX       = _pX;
+   T *const pY       = _pY;
+   T *const pScratch = _pScratch;
+   T *const pState   = _pState;
+   _fftSize         = fftSize;
+   _hopSize         = hopSize;
+   _numChannels     = numChannels;
+   _numInputSamples = numInputSamples;
+   _onesided        = onesided;
+   _outBins         = onesided ? (fftSize + 2u) : (2u * fftSize);
 
    /* fill params first so a node that fails validation still reports its configuration */
    (void) snprintf(_nodeInfo.params.data(), _nodeInfo.params.size(),
-                   "fftSize=%u,hopSize=%u,numCh=%u,numInputSamples=%u,onesided=%s", fftSize, hopSize, numChannels,
-                   numInputSamples, onesided ? "true" : "false");
+                   "fftSize=%u,hopSize=%u,numCh=%u,numInputSamples=%u,onesided=%s,winType=%u,winLen=%u,winAlign=%u,"
+                   "winPeriodic=%s",
+                   fftSize, hopSize, numChannels, numInputSamples, onesided ? "true" : "false", windowType,
+                   windowLength, windowAlign, windowPeriodic ? "true" : "false");
 
    /* input validation */
-   if (pX == nullptr) {
-      errorCtx.setNullPointerError("Stft constructor", "input pointer pX is null");
-   }
-   if (pY == nullptr) {
-      errorCtx.setNullPointerError("Stft constructor", "output pointer pY is null");
-   }
-   if (pWindow == nullptr) {
-      errorCtx.setNullPointerError("Stft constructor", "window pointer pWindow is null");
-   }
-   if (pScratch == nullptr) {
-      errorCtx.setNullPointerError("Stft constructor", "scratch pointer pScratch is null");
-   }
-   if (fftSize == 0u) {
-      errorCtx.setInvalidParameterError("Stft constructor", "fftSize must be greater than zero");
-   }
-   if (hopSize == 0u) {
-      errorCtx.setInvalidParameterError("Stft constructor", "hopSize must be greater than zero");
-   }
-   else if (hopSize > fftSize) {
-      errorCtx.setInvalidParameterError("Stft constructor", "hopSize must not exceed fftSize");
-   }
-   if (numChannels == 0u) {
-      errorCtx.setInvalidParameterError("Stft constructor", "numChannels must be greater than zero");
-   }
-   if (numInputSamples == 0u) {
-      errorCtx.setInvalidParameterError("Stft constructor", "numInputSamples must be greater than zero");
-   }
-   else if ((hopSize != 0u) && (numInputSamples < hopSize)) {
-      errorCtx.setInvalidParameterError("Stft constructor", "numInputSamples must be >= hopSize");
-   }
-   if ((hopSize != 0u) && ((numInputSamples % hopSize) != 0u)) {
-      errorCtx.setInvalidParameterError("Stft constructor", "numInputSamples must be a multiple of hopSize");
+   if (errorCtx.isSuccess()) {
+      if (fftSize == 0u) {
+         errorCtx.setInvalidParameterError("Stft constructor", "fftSize must be greater than zero");
+      }
+      else if (hopSize == 0u) {
+         errorCtx.setInvalidParameterError("Stft constructor", "hopSize must be greater than zero");
+      }
+      else if (hopSize > fftSize) {
+         errorCtx.setInvalidParameterError("Stft constructor", "hopSize must not exceed fftSize");
+      }
+      else if (numInputSamples < hopSize) {
+         errorCtx.setInvalidParameterError("Stft constructor", "numInputSamples must be >= hopSize");
+      }
+      else if ((numInputSamples % hopSize) != 0u) {
+         errorCtx.setInvalidParameterError("Stft constructor", "numInputSamples must be a multiple of hopSize");
+      }
+      else if (windowType > static_cast<uint32_t>(WindowType::kSqrtHann)) {
+         errorCtx.setInvalidParameterError("Stft constructor", "windowType is not a TISP::WindowType value");
+      }
+      else if (windowAlign > static_cast<uint32_t>(WindowAlign::kLeft)) {
+         errorCtx.setInvalidParameterError("Stft constructor", "windowAlign must be 0 (center) or 1 (left)");
+      }
+      else if (windowLength > fftSize) {
+         errorCtx.setInvalidParameterError("Stft constructor", "windowLength must not exceed fftSize");
+      }
+      else if ((pStates->pDesc[1].width * pStates->pDesc[1].height) < fftSize) {
+         errorCtx.setInvalidParameterError("Stft constructor", "window state buffer is smaller than fftSize");
+      }
+      else {
+         /* Nothing to do here */
+      }
    }
 
    /* derived constants — computed only after fftSize/hopSize are validated, so the
@@ -79,26 +126,33 @@ Stft<T>::Stft(T        *pX,
       _numWindows     = calcNumWindows(fftSize, hopSize, numInputSamples);
       _overlapBufSize = calcOverlapBufSize(fftSize, hopSize, numInputSamples);
 
-      if ((pState == nullptr) && (_overlapBufSize != 0u)) {
-         errorCtx.setNullPointerError("Stft constructor", "state pointer pState is null");
+      const TISP_BufDesc2D &outDesc   = pOutputs->pDesc[0];
+      const TISP_BufDesc2D &stateDesc = pStates->pDesc[0];
+      const size_t          stateElems = stateDesc.width * stateDesc.height;
+      const size_t          needState  = static_cast<size_t>(_overlapBufSize) * numChannels;
+
+      if ((outDesc.height != numChannels) || (outDesc.width != (static_cast<size_t>(_numWindows) * _outBins))) {
+         errorCtx.setInvalidParameterError("Stft constructor",
+                                           "output must be numChannels x (numWindows * outBins)");
+      }
+      else if (stateElems < needState) {
+         errorCtx.setInvalidParameterError("Stft constructor", "state buffer is smaller than overlapBufSize * numChannels");
+      }
+      else if (scratchBytes < (static_cast<size_t>(calcScratchSize(fftSize, hopSize, numInputSamples, numChannels)) *
+                               sizeof(T))) {
+         errorCtx.setInvalidParameterError("Stft constructor", "scratchBytes is smaller than calcScratchSize()");
+      }
+      else {
+         /* Nothing to do here */
       }
    }
 
    // Only proceed with initialization if all validation checks passed
    if (errorCtx.isSuccess()) {
+      windowGen<T>(_pWindow, fftSize, windowLength, static_cast<WindowType>(windowType), windowPeriodic,
+                   static_cast<WindowAlign>(windowAlign));
 
-      // Initialize bufParams with node input and output buffer parameters
-      _nodeInfo.bufParams.inputDataType     = ElementDType<T>::value;
-      _nodeInfo.bufParams.isInputInterleave = 0;
-      _nodeInfo.bufParams.widthIn[0]        = _numInputSamples;
-      _nodeInfo.bufParams.heightIn[0]       = _numChannels;
-      _nodeInfo.bufParams.inPitchBytes[0]   = _numInputSamples * sizeof(T);
-
-      _nodeInfo.bufParams.outputDataType     = ElementDType<T>::value;
-      _nodeInfo.bufParams.isOutputInterleave = 0;
-      _nodeInfo.bufParams.widthOut[0]        = _numWindows * _outBins;
-      _nodeInfo.bufParams.heightOut[0]       = _numChannels;
-      _nodeInfo.bufParams.outPitchBytes[0]   = _numWindows * _outBins * sizeof(T);
+      TISP_setNodeBufParams(&_nodeInfo.bufParams, pInputs, pOutputs);
 
       /*
        * two-pass windowing split for execMultiWindow optimization.
@@ -146,7 +200,7 @@ Stft<T>::Stft(T        *pX,
       }
 
       /* zero-initialize overlap state so first exec() sees silence in the tail */
-      _historyBufSize = static_cast<size_t>(_overlapBufSize) * numChannels;
+      _historyBufSize = static_cast<size_t>(_overlapBufSize) * numChannels * sizeof(T);
       cleanInternalBuffers();
 
       /*
@@ -239,26 +293,6 @@ Stft<T>::Stft(T        *pX,
          _numDirectVecs = (_numDirectWindows * _fftSize + vecElems - 1u) / vecElems;
       }
    }
-}
-
-template <typename T>
-Stft<T>::Stft(T          *pX,
-              T          *pY,
-              T          *pWindow,
-              T          *pState,
-              T          *pScratch,
-              uint32_t    fftSize,
-              uint32_t    hopSize,
-              uint32_t    numChannels,
-              uint32_t    numInputSamples,
-              bool        onesided,
-              const char *nodeName,
-              uint32_t    nodeId,
-              ErrorCtxt  &errorCtx)
-    : Stft(pX, pY, pWindow, pState, pScratch, fftSize, hopSize, numChannels, numInputSamples, onesided, errorCtx)
-{
-   _nodeInfo.setName(nodeName);
-   _nodeInfo.nodeId = nodeId;
 }
 
 /* stft setAddr */

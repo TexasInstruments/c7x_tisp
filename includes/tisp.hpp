@@ -73,6 +73,7 @@
 #include "TISP_log2.hpp"
 #include "TISP_matMul.hpp"
 #include "TISP_matTrans.hpp"
+#include "TISP_mixer.hpp"
 #include "TISP_multiplexer.hpp"
 #include "TISP_multiplexerSmooth.hpp"
 #include "TISP_multiplier.hpp"

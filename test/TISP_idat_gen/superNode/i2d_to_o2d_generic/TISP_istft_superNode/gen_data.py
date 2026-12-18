@@ -75,8 +75,9 @@ import numpy as np
 sys.path.append("../../../common")
 import TISP_utils
 
+sys.path.append("../../../AUDIOLIB/TISP_istft")  # base kernel model
 import file_io
-from istft import WINDOW_TYPE_ENUM, generate_padded_window, istft_reference, generate_hermitian_input
+from istft import Istft, WINDOW_TYPE_ENUM, generate_hermitian_input
 
 # Maps CSV windowAlign string to the C-side enum (0 = center-padded, 1 = left-aligned)
 WINDOW_ALIGN_ENUM = {"center": 0, "left": 1}
@@ -219,9 +220,7 @@ def gen_test_case_header_file(testCase):
 
     input  : numChannels rows x (W*inBins*numBlocks) cols  (complex-interleaved)
     output : numChannels rows x (W*hopSize*numBlocks) cols (real)
-    Each channel's row is a self-contained [block0 | block1 | ...] stream; running
-    the OLA reference on it (num_channels=1, num_blocks=numBlocks) carries the OLA
-    state block-to-block -- the streaming-equivalent result.
+    Istft.exec is called once per block, carrying the OLA state across blocks.
     """
     testId = int(testCase["ID"])
     fftSize = testCase["fftSize"]
@@ -237,27 +236,26 @@ def gen_test_case_header_file(testCase):
 
     np.random.seed(42 + testId)
 
-    window = generate_padded_window(windowTypeStr, windowLength, fftSize, windowAlignStr, windowPeriodic)
-    inBins = in_bins_of(fftSize, onesided)
+    model = Istft(
+        num_channels=numChannels, fftSize=fftSize, hopSize=hopSize, onesided=int(onesided),
+        windowType=WINDOW_TYPE_ENUM[windowTypeStr], windowLength=windowLength,
+        windowAlign=1 if windowAlignStr == "left" else 0, windowPeriodic=int(windowPeriodic),
+    )
+    inBins = model.inBins
+    blockIn = numWindows * inBins
 
-    rowInLen = numWindows * inBins * numBlocks
-    rowOutLen = numWindows * hopSize * numBlocks
-
-    x = np.zeros((numChannels, rowInLen), dtype=np.float32)
-    y = np.zeros((numChannels, rowOutLen), dtype=np.float32)
-
-    for chIdx in range(numChannels):
-        # per-channel row = numBlocks*numWindows Hermitian-symmetric frames
-        xRow = generate_hermitian_input(
+    # channel-major rows of numBlocks*numWindows Hermitian-symmetric frames
+    x = np.stack([
+        generate_hermitian_input(
             fftSize, onesided, numBlocks * numWindows,
             lambda count: np.random.uniform(-1.0, 1.0, count).astype(np.float32),
         )
-        # OLA reference for one channel, numBlocks blocks (state carries across blocks)
-        yRow = istft_reference(
-            xRow, window, fftSize, hopSize, 1, numWindows, onesided, numBlocks
-        )
-        x[chIdx, :] = xRow
-        y[chIdx, :] = yRow
+        for _ in range(numChannels)
+    ]).astype(np.float32)
+    # exec() is one block: input [numChannels, W*inBins] -> output [numChannels, W*hop], OLA state carried across calls
+    y = np.concatenate(
+        [model.exec(x[:, b * blockIn:(b + 1) * blockIn]) for b in range(numBlocks)], axis=1
+    ).astype(np.float32)
 
     headerFileName = "staticRefCase" + str(testId) + ".h"
     # flatten C-order -> [ch0 row][ch1 row]... (matches the I2dToO2dDiffDims walk)

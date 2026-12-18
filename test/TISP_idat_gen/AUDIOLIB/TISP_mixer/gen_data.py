@@ -21,9 +21,9 @@ DTYPE_MAP = {
 }
 
 # -------------------------------------------------------------
-#   INTERNAL MIXER LOGIC (imported from process.py)
+#   INTERNAL MIXER LOGIC (imported from mixer.py)
 # -------------------------------------------------------------
-from process import mixer_process, generate_random_coeffs
+from mixer import Mixer, generate_random_coeffs
 
 # -------------------------------------------------------------
 #   DATA GENERATION LOGIC
@@ -253,7 +253,13 @@ def gen_test_case_header_file(testCase):
     coefficients = coefficients.astype(dtype_np)
     testCase["coefficients"] = coefficients
 
-    # 1. GENERATE INDIVIDUAL INPUTS (Aggregator Step)
+    mixer = Mixer(
+        is_interleaved=isInputInterleave,
+        num_out_channels=numOutputChannels,
+        pMixerCoeff=coefficients,
+    )
+
+    # 1. GENERATE INDIVIDUAL INPUTS
     blocks_out = []
     blocks_in = []
 
@@ -261,9 +267,7 @@ def gen_test_case_header_file(testCase):
     total_samples = inSamples
     # For aggregation logic, we need to create inputs based on interleave flag
     for i in range(numBlocks):
-        merged_planar = []
         individual_inputs = []
-        planar_inputs_for_agg = []
         for num_ch in inChannelsList:
             if isInputInterleave:
                 # Shape: (TotalSamples, Channels)
@@ -281,39 +285,13 @@ def gen_test_case_header_file(testCase):
 
             individual_inputs.append(inp)
             blocks_in.append(inp)
-            # 2. MERGE INPUTS (Aggregator Step -> Mixer Input)
-            # The aggregator merges the individual inputs.
 
-        if isInputInterleave:
-            # If inputs are interleaved (TotalSamples, Ch), transpose to planar (Ch, TotalSamples) for stacking
-            for inp in individual_inputs:
-                planar_inputs_for_agg.append(inp.T)
-        else:
-            planar_inputs_for_agg = individual_inputs
-        # Stack vertically to get (TotalChannels, TotalSamples) - PLANAR format
-        merged_planar = np.vstack(planar_inputs_for_agg)
-
-        # Merged input buffer is in planar format (TotalChannels, TotalSamples)
-        # This is passed directly to the mixer - NO TRANSPOSE
-
-        # 5. RUN MIXER
-        # Input: (TotalChannels, TotalSamples) - planar
-        # Output: (OutputChannels, TotalSamples) - planar
-
-        output = mixer_process(
-            merged_planar, coefficients, totalInputChannels, numOutputChannels
-        )
+        # 2. RUN MIXER: exec takes the inputs in the node layout and returns the output in that layout
+        output = mixer.exec(*individual_inputs)
         blocks_out.append(output)
-    if isInputInterleave:
-        mixer_block_input = np.hstack(blocks_in)
-        mixer_block_input = mixer_block_input.T
 
-        mixer_output = np.hstack(blocks_out)
-        mixer_outputT = mixer_output.T
-    else:
-        mixer_block_input = np.vstack(blocks_in)
-        mixer_output = np.vstack(blocks_out)
-        mixer_outputT = mixer_output
+    mixer_output = np.vstack(blocks_out)
+    mixer_outputT = mixer_output
 
     # 6. WRITE HEADER FILE
     headerFileName = f"staticRefCase{testId}.h"

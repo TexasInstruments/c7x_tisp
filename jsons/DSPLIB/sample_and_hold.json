@@ -1,0 +1,220 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "sample_and_hold",
+  "master_id": 6700,
+  "display_name": "Sample And Hold",
+  "doc_path": "",
+  "library": "dsplib",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input0",
+      "description": "Signal to sample",
+      "supported_dtypes": [
+        "int16",
+        "int32",
+        "float32",
+        "float64",
+        "int8",
+        "uint8",
+        "uint16",
+        "uint32",
+        "int64",
+        "uint64"
+      ],
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ],
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "gui": {
+        "label": "In 1"
+      }
+    },
+    {
+      "index": 1,
+      "name": "input1",
+      "description": "Trigger, a signed or unsigned integer of the data width (int32/uint32 for float32, int64/uint64 for float64), 1 or num_channels channels and 1 or num_samples samples; nonzero takes the input",
+      "supported_dtypes": [
+        "int16",
+        "int32",
+        "int8",
+        "uint8",
+        "uint16",
+        "uint32",
+        "int64",
+        "uint64"
+      ],
+      "shape_spec": {
+        "interleaved": [
+          "trig_samples",
+          "trig_channels"
+        ],
+        "planar": [
+          "trig_channels",
+          "trig_samples"
+        ]
+      },
+      "gui": {
+        "label": "In 2"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output0",
+      "description": "Held value per channel and sample",
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ],
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "axes": {
+    "allowed": {
+      "trig_channels": [
+        "1",
+        "num_channels"
+      ],
+      "trig_samples": [
+        "1",
+        "num_samples"
+      ]
+    }
+  },
+  "parameters": {
+    "construction_constants": [],
+    "config_params": [
+      {
+        "name": "Interleaved Layout",
+        "parameter_name": "is_interleaved",
+        "dtype": "int32",
+        "default": 1,
+        "enum": {
+          "0": "Planar",
+          "1": "Interleaved"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "0 = planar [channels, samples], 1 = interleaved [samples, channels]."
+        }
+      }
+    ],
+    "embedded_params": [],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "interleaved",
+    "input": [
+      {
+        "size_formula": "dim0 * dim1 * dtype_size",
+        "pitch_key": "in_pitch_bytes",
+        "pitch_formula": "dim1 * dtype_size"
+      },
+      {
+        "size_formula": "dim0 * dim1 * in1_dtype_size",
+        "pitch_key": "in1_pitch_bytes",
+        "pitch_formula": "dim1 * in1_dtype_size"
+      }
+    ],
+    "output": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "scratch": {
+      "description": "Planar per-sample trigger path: input and trigger transposed into it",
+      "ptr_key": "scratch_ptr",
+      "size_formula": "(align_up(dim0, vec_ele_count) + dim0) * align_up(dim1, vec_ele_count) * dtype_size if is_interleaved else (align_up(dim1, vec_ele_count) + dim1) * align_up(dim0, vec_ele_count) * dtype_size"
+    },
+    "persistent": null
+  },
+  "tvm": {
+    "op_name": "tisp_sample_and_hold",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "DSPLIB.TISP_sampleAndHold.sampleAndHold.SampleAndHold",
+      "args": {
+        "dType": "cpp_type(in_dtype)",
+        "numChannels": "num_channels",
+        "isInterleave": "is_interleaved",
+        "trigType": "cpp_type(inputs[1].dtype)"
+      }
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::DSPLIB::SampleAndHold",
+    "template_from": "signal_inputs[0].dtype + signal_inputs[1].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "scratch",
+      "scratch_bytes",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Logic",
+    "shapeWidget": "square",
+    "iconWidget": "sineWave",
+    "tooltip": "Multichannel sample and hold: a nonzero trigger takes the input sample as the channel's new held value, and the output is the held value. Held values carry across frames and start at 0."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/DSPLIB/TISP_sampleAndHold/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "dtype": "{0: sdk_dtype(dType), 1: sdk_dtype(trigType)}",
+        "num_channels": "inChannels",
+        "num_samples": "inSamples",
+        "num_blocks": "numBlocks",
+        "is_interleaved": "isInterleave",
+        "trig_channels": "trigChannels",
+        "trig_samples": "trigSamples"
+      }
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "logic_mask",
+      "ranges": {},
+      "stateful": false
+    }
+  }
+}

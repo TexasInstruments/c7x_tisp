@@ -133,7 +133,9 @@ int TISP_logMelSpectrum_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
       auto pX       = myL2Heap.allocate64ByteAligned<float>(inputSize);
       auto pY       = myL2Heap.allocate64ByteAligned<float>(outputSize);
       auto pWindow  = myL2Heap.allocate64ByteAligned<float>(windowSize);
-      auto pMel     = myL2Heap.allocate64ByteAligned<float>(melSize);
+      auto pWinState = myL2Heap.allocate64ByteAligned<float>(windowSize);
+      auto pMel     = myL2Heap.allocate64ByteAligned<float>(melSize); /* host cn reference */
+      auto pMelState = myL2Heap.allocate64ByteAligned<float>(melSize); /* node-generated matrix */
       auto pState   = myL2Heap.allocate64ByteAligned<float>(stateSize == 0 ? 1 : stateSize);
       auto pScratch = myL2Heap.allocate64ByteAligned<float>(scratchSize);
 
@@ -143,7 +145,7 @@ int TISP_logMelSpectrum_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
 
       currentTestFail = 0;
 
-      if (pX.get() && pY.get() && pWindow.get() && pMel.get() && pState.get() && pScratch.get()) {
+      if (pX.get() && pY.get() && pWindow.get() && pWinState.get() && pMel.get() && pMelState.get() && pState.get() && pScratch.get()) {
 
          /* window at runtime (power = 1.0) — center-padded or left-aligned per params */
          TISP::WindowAlign winAlign =
@@ -199,10 +201,41 @@ int TISP_logMelSpectrum_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
 
          TI_profile_start(TI_PROFILE_KERNEL_INIT);
          TISP::ErrorCtxt errorCtx;
-         auto            logMelNode = TISP::make_unique_node<TISP::AUDIOLIB::LogMelSpectrum<float>>(
-             (float *) pX.get(), (float *) pY.get(), (float *) pWindow.get(), (float *) pMel.get(),
-             (float *) pState.get(), (float *) pScratch.get(), fftSize, hopSize, numChannels, numInputSamples,
-             numMelBins, power, logOffset, "TISP_logMelSpectrum", currPrm.testID, errorCtx);
+         const size_t                 outWidth = (size_t) numWindows * numMelBins;
+         const TISP::TISP_BufDesc2D   inDesc   = {pX.get(), TISP::Types::kFloat32, numInputSamples, numChannels,
+                                                  numInputSamples * sizeof(float), 0U};
+         const TISP::TISP_BufDesc2D   outDesc  = {pY.get(), TISP::Types::kFloat32, outWidth, numChannels,
+                                                  outWidth * sizeof(float), 0U};
+         const TISP::TISP_BufDesc2D   stateDesc = {pState.get(), TISP::Types::kFloat32, (stateSize == 0) ? 1 : stateSize,
+                                                   1U, ((stateSize == 0) ? 1 : stateSize) * sizeof(float), 0U};
+         const TISP::TISP_BufDescList inputs   = {&inDesc, 1U};
+         const TISP::TISP_BufDescList outputs  = {&outDesc, 1U};
+         const TISP::TISP_BufDesc2D   winDesc   = {pWinState.get(), TISP::Types::kFloat32, windowSize, 1U,
+                                                   windowSize * sizeof(float), 0U};
+         const TISP::TISP_BufDesc2D   melDesc   = {pMelState.get(), TISP::Types::kFloat32, melSize, 1U,
+                                                   melSize * sizeof(float), 0U};
+         const TISP::TISP_BufDesc2D   stateDescs[3] = {stateDesc, winDesc, melDesc};
+         const TISP::TISP_BufDescList states   = {stateDescs, 3U};
+
+         TISP::AUDIOLIB::LogMelSpectrumConfig config;
+         config.fftSize    = fftSize;
+         config.hopSize    = hopSize;
+         config.numMelBins = numMelBins;
+         config.power      = power;
+         config.logOffset  = logOffset;
+         config.windowType     = static_cast<uint32_t>(winType);
+         config.windowLength   = windowLength;
+         config.windowAlign    = windowAlign;
+         config.windowPeriodic = windowPeriodic;
+         config.sampleRate = sampleRate;
+         config.fMin       = fMin;
+         config.fMax       = fMax;
+         config.melScale   = melScale;
+         config.melNorm    = melNorm;
+
+         auto logMelNode = TISP::make_unique_node<TISP::AUDIOLIB::LogMelSpectrum<float>>(
+             &inputs, &outputs, &states, pScratch.get(), scratchSize * sizeof(float), &config,
+             "TISP_logMelSpectrum", currPrm.testID, errorCtx);
          TI_profile_stop();
 
          if ((logMelNode == nullptr) || (!errorCtx.isSuccess())) {
