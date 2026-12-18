@@ -364,21 +364,9 @@
     "signal_chain": {
       "category": "standard",
       "ranges": {
-        "maxDelaySamples": {
-          "generator": "range",
-          "min": 0,
-          "max": "48000 if delayUnit == 0 else 0"
-        },
-        "maxDelayMs": {
-          "generator": "range",
-          "min": 0.0,
-          "max": "10.0 if delayUnit == 1 else 0.0"
-        },
-        "pDelay": {
-          "generator": "range",
-          "min": 0,
-          "max": "maxDelaySamples if delayUnit == 0 else maxDelayMs"
-        }
+        "maxDelaySamples": {"generator": "range", "min": 0, "max": "48000 if delayUnit == 0 else 0"},
+        "maxDelayMs": {"generator": "range", "min": 0.0, "max": "10.0 if delayUnit == 1 else 0.0"},
+        "pDelay": {"generator": "range", "min": 0, "max": "min(maxDelaySamples, 2 * num_samples) if delayUnit == 0 else maxDelayMs"}
       },
       "stateful": true,
       "max_channels": 64

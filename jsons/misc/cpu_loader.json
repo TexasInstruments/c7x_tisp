@@ -9,60 +9,21 @@
   "master_id": 7000,
   "display_name": "CPU Loader",
   "doc_path": "",
-  "library": "dsplib",
+  "library": "misc",
   "supported_layouts": [
     "interleaved",
     "planar"
   ],
-  "signal_inputs": [
-    {
-      "index": 0,
-      "name": "input0",
-      "supported_dtypes": [
-        "float32"
-      ],
-      "shape_spec": {
-        "interleaved": [
-          "num_samples",
-          "num_channels"
-        ],
-        "planar": [
-          "num_channels",
-          "num_samples"
-        ]
-      },
-      "gui": {
-        "label": "In"
-      }
-    }
+  "supported_devices": [
+    "AM62D",
+    "AM275"
   ],
-  "signal_outputs": [
-    {
-      "index": 0,
-      "name": "output0",
-      "shape_spec": {
-        "interleaved": [
-          "num_samples",
-          "num_channels"
-        ],
-        "planar": [
-          "num_channels",
-          "num_samples"
-        ]
-      },
-      "dtype": {
-        "mode": "relation",
-        "specifier": "same"
-      },
-      "gui": {
-        "label": "Out"
-      }
-    }
-  ],
+  "signal_inputs": [],
+  "signal_outputs": [],
   "parameters": {
     "construction_constants": [
       {
-        "relay_input_index": 1,
+        "relay_input_index": 0,
         "name": "Cycles Per Block",
         "parameter_name": "numCyclesPerBlock",
         "dtype": "uint32",
@@ -90,16 +51,8 @@
   },
   "memory": {
     "default_layout": "interleaved",
-    "input": {
-      "size_formula": "dim0 * dim1 * dtype_size",
-      "pitch_key": "in_pitch_bytes",
-      "pitch_formula": "dim1 * dtype_size"
-    },
-    "output": {
-      "size_formula": "dim0 * dim1 * dtype_size",
-      "pitch_key": "out_pitch_bytes",
-      "pitch_formula": "dim1 * dtype_size"
-    },
+    "input": null,
+    "output": null,
     "scratch": null,
     "persistent": null
   },
@@ -111,6 +64,8 @@
     "tisp_class_full": "TISP::misc::CPULoader",
     "template_from": "",
     "constructor_arg_order": [
+      "inputs",
+      "outputs",
       "tunable_params",
       "node_name",
       "node_id",
@@ -121,7 +76,7 @@
     "group": "Utilities",
     "shapeWidget": "square",
     "iconWidget": "",
-    "tooltip": "Busy-waits a configurable number of clock ticks per block to add CPU load. The pins only place it in a signal chain; it does not touch the data."
+    "tooltip": "Busy-waits a configurable number of clock ticks per block to add CPU load. It has no inputs or outputs."
   },
   "test": {
     "sdk_cases": {
@@ -135,6 +90,12 @@
     "tolerance": {
       "lsb": 0,
       "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {},
+      "stateful": false,
+      "internal": true
     }
   }
 }

@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: LicenseRef-TI-TFL
 
+#include "../common/TISP_bufDesc.hpp"
 #include "TISP_profiler.hpp"
 #include <TISP_CPULoader.hpp>
 #include <cstdint>
@@ -36,7 +37,9 @@ inline uint64_t CPULoader_readTicks() noexcept
 
 //! [TISP_CPULoader constructor]
 
-CPULoader::CPULoader(const CPULoaderTunableParams *pDefaultTunableParams,
+CPULoader::CPULoader(const TISP_BufDescList       *pInputs,
+                     const TISP_BufDescList       *pOutputs,
+                     const CPULoaderTunableParams *pDefaultTunableParams,
                      const char                   *nodeName,
                      uint32_t                      nodeId,
                      ErrorCtxt                    &errorCtx)
@@ -45,11 +48,16 @@ CPULoader::CPULoader(const CPULoaderTunableParams *pDefaultTunableParams,
    _nodeInfo.setName(nodeName);
    _nodeInfo.nodeId = nodeId;
 
-   if (pDefaultTunableParams == nullptr) {
-      errorCtx.setNullPointerError("CPULoader constructor", "default params pointer pDefaultTunableParams is null");
-   }
-   else {
-      (void) loadCycles(pDefaultTunableParams->numCyclesPerBlock, "CPULoader constructor", errorCtx);
+   // No element type: with zero buffers allowed, the template argument is never compared
+   if (TISP_checkBufDescList<uint8_t>(pInputs, 0U, 0U, "CpuLoader constructor (inputs)", errorCtx) &&
+       TISP_checkBufDescList<uint8_t>(pOutputs, 0U, 0U, "CpuLoader constructor (outputs)", errorCtx)) {
+
+      if (pDefaultTunableParams == nullptr) {
+         errorCtx.setNullPointerError("CPULoader constructor", "default params pointer pDefaultTunableParams is null");
+      }
+      else {
+         (void) loadCycles(pDefaultTunableParams->numCyclesPerBlock, "CPULoader constructor", errorCtx);
+      }
    }
 }
 

@@ -1,0 +1,166 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "constant_source",
+  "master_id": 7600,
+  "display_name": "Constant Source",
+  "doc_path": "",
+  "library": "audiolib",
+  "supported_layouts": [
+    "planar"
+  ],
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "signal_inputs": [],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output0",
+      "shape_spec": {
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "dtype": {
+        "mode": "fixed",
+        "specifier": "float32"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 0,
+        "name": "Value",
+        "parameter_name": "value",
+        "dtype": "float32",
+        "default": 0.0,
+        "constraints": {
+          "min": -1000000000.0,
+          "max": 1000000000.0
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "DC value written to every output sample."
+        }
+      },
+      {
+        "relay_input_index": 1,
+        "name": "Num Channels",
+        "parameter_name": "num_channels",
+        "dtype": "uint32",
+        "default": 1,
+        "constraints": {
+          "min": 1,
+          "max": 65535
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Number of output channels."
+        }
+      },
+      {
+        "relay_input_index": 2,
+        "name": "Num Samples",
+        "parameter_name": "num_samples",
+        "dtype": "uint32",
+        "default": 1024,
+        "constraints": {
+          "min": 1,
+          "max": 65535
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Samples per channel in the output frame."
+        }
+      }
+    ],
+    "config_params": [],
+    "embedded_params": [],
+    "codegen_params": [
+      {
+        "name": "Has Control",
+        "parameter_name": "hasControl",
+        "description": "The control pin is not exposed, so the node is always built without it.",
+        "value": 0,
+        "ctor_field": {
+          "struct": "build"
+        }
+      }
+    ]
+  },
+  "memory": {
+    "default_layout": "planar",
+    "input": null,
+    "output": {
+      "size_formula": "out_dim0 * out_dim1 * out_dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "out_dim1 * out_dtype_size"
+    },
+    "scratch": null,
+    "persistent": null
+  },
+  "tvm": {
+    "op_name": "tisp_constant_source",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "AUDIOLIB.TISP_constantSource.constantSource.ConstantSource",
+      "args": {
+        "has_control": "0",
+        "control_value": "1.0"
+      }
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::AUDIOLIB::ConstantSource",
+    "template_from": "signal_outputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "build_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Sources",
+    "shapeWidget": "square",
+    "iconWidget": "",
+    "tooltip": "Writes a constant DC value to every output sample. float32 only; the optional control pin is not exposed."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_constantSource/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "num_channels": "numChannels",
+        "num_samples": "numSamples",
+        "value": "value",
+        "num_blocks": "numBlocks"
+      }
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {},
+      "stateful": false
+    }
+  }
+}

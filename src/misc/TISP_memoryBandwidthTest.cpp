@@ -12,9 +12,9 @@
 namespace TISP {
 namespace misc {
 
-//! [TISP::MemoryBandwidthTest constructor]
-
-MemoryBandwidthTest::MemoryBandwidthTest(const TISP_BufDescList                 *pStates,
+MemoryBandwidthTest::MemoryBandwidthTest(const TISP_BufDescList                 *pInputs,
+                                         const TISP_BufDescList                 *pOutputs,
+                                         const TISP_BufDescList                 *pStates,
                                          const MemoryBandwidthTestConfig        *pConfig,
                                          const MemoryBandwidthTestTunableParams *pDefaultTunableParams,
                                          const char                             *nodeName,
@@ -38,7 +38,9 @@ MemoryBandwidthTest::MemoryBandwidthTest(const TISP_BufDescList                 
    }
 
    // Buffer checks (skipped once an error is set): two state buffers
-   if (TISP_checkBufDescList<uint32_t>(pStates, 2U, 2U, "MemoryBandwidthTest constructor (states)", errorCtx)) {
+   if (TISP_checkBufDescList<uint8_t>(pInputs, 0U, 0U, "MemoryBandwidthTest constructor (inputs)", errorCtx) &&
+       TISP_checkBufDescList<uint8_t>(pOutputs, 0U, 0U, "MemoryBandwidthTest constructor (outputs)", errorCtx) &&
+       TISP_checkBufDescList<uint32_t>(pStates, 2U, 2U, "MemoryBandwidthTest constructor (states)", errorCtx)) {
       _memArray     = pStates->pDesc[0];
       _blockCounter = pStates->pDesc[1];
 

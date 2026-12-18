@@ -171,7 +171,17 @@
       "input_range": {
         "exclude_zero": true
       },
-      "ranges": {},
+      "ranges": {
+        "storeStyle": {
+          "generator": "choices",
+          "choices": [
+            0,
+            1,
+            2
+          ],
+          "where": "(value == 0) == (input_dtype != 'int16')"
+        }
+      },
       "stateful": false
     }
   }

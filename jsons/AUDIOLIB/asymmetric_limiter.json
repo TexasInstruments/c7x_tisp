@@ -179,7 +179,10 @@
     },
     "signal_chain": {
       "category": "standard",
-      "ranges": {},
+      "ranges": {
+        "lower": {"generator": "range", "min": -1.0, "max": -0.25},
+        "upper": {"generator": "range", "min": 0.25, "max": 1.0}
+      },
       "stateful": false
     }
   }

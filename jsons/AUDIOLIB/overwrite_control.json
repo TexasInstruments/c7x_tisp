@@ -6,7 +6,7 @@
     "AM275"
   ],
   "name": "overwrite_control",
-  "master_id": 7100,
+  "master_id": 7300,
   "display_name": "Overwrite Control",
   "doc_path": "",
   "library": "audiolib",

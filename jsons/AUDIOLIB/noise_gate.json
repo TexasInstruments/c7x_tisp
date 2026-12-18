@@ -435,7 +435,12 @@
     },
     "signal_chain": {
       "category": "standard",
-      "ranges": {},
+      "ranges": {
+        "lookaheadSamples": {
+          "generator": "sdk_cases",
+          "max": "samplingRate"
+        }
+      },
       "stateful": true
     }
   }

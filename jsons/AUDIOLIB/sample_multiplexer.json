@@ -1,0 +1,196 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "sample_multiplexer",
+  "master_id": 7500,
+  "display_name": "Sample Multiplexer",
+  "doc_path": "",
+  "library": "audiolib",
+  "supported_layouts": [
+    "planar"
+  ],
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "shape_helpers": {
+    "allowed": {
+      "ctrl_channels": [
+        "1"
+      ]
+    }
+  },
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input0",
+      "supported_dtypes": [
+        "float32",
+        "float64"
+      ],
+      "shape_spec": {
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "gui": {
+        "label": "In 0"
+      }
+    },
+    {
+      "index": 1,
+      "name": "input1",
+      "supported_dtypes": [
+        "float32",
+        "float64"
+      ],
+      "shape_spec": {
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "gui": {
+        "label": "In 1"
+      }
+    },
+    {
+      "index": 2,
+      "name": "ctrl",
+      "description": "Per-sample source index: value k selects signal k; below 0 selects signal 0, above N - 1 selects signal N - 1.",
+      "supported_dtypes": [
+        "int32"
+      ],
+      "shape_spec": {
+        "planar": [
+          "ctrl_channels",
+          "num_samples"
+        ]
+      },
+      "gui": {
+        "label": "Ctrl"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output",
+      "shape_spec": {
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [],
+    "config_params": [
+      {
+        "name": "Interleaved Layout",
+        "parameter_name": "is_interleaved",
+        "dtype": "int32",
+        "default": 0,
+        "enum": {
+          "0": "Planar"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Planar only: [channels, samples]."
+        }
+      }
+    ],
+    "embedded_params": [],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "planar",
+    "input": [
+      {
+        "size_formula": "dim0 * dim1 * dtype_size",
+        "pitch_key": "in_pitch_bytes",
+        "pitch_formula": "dim1 * dtype_size"
+      },
+      {
+        "size_formula": "dim0 * dim1 * dtype_size",
+        "pitch_key": "in1_pitch_bytes",
+        "pitch_formula": "dim1 * dtype_size"
+      },
+      {
+        "size_formula": "dim0 * dim1 * 4",
+        "pitch_key": "in2_pitch_bytes",
+        "pitch_formula": "dim1 * 4"
+      }
+    ],
+    "output": {
+      "size_formula": "out_dim0 * out_dim1 * dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "out_dim1 * dtype_size"
+    },
+    "scratch": null,
+    "persistent": null
+  },
+  "tvm": {
+    "op_name": "tisp_sample_multiplexer",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "AUDIOLIB.TISP_sampleMultiplexer.sampleMultiplexer.SampleMultiplexer",
+      "args": {
+        "num_inputs": "2"
+      }
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::AUDIOLIB::SampleMultiplexer",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Signal Routing",
+    "shapeWidget": "square",
+    "iconWidget": "",
+    "tooltip": "For every sample, copies all channels of input 0 or input 1, as the int32 control input selects (below 0 picks input 0, above 1 picks input 1). Two signal inputs, planar only."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_sampleMultiplexer/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dType)",
+        "num_channels": "numChannels",
+        "num_samples": "numSamples",
+        "ctrl_channels": "1",
+        "num_blocks": "numFrames"
+      },
+      "where": "numInputs == 2"
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {},
+      "stateful": false
+    }
+  }
+}

@@ -289,7 +289,9 @@
     },
     "signal_chain": {
       "category": "standard",
-      "ranges": {},
+      "ranges": {
+        "masterGain": {"generator": "range", "min": 0.25, "max": 2.0}
+      },
       "stateful": true
     }
   }

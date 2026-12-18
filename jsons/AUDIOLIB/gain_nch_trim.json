@@ -116,7 +116,7 @@
         "shape_spec": "[num_channels]",
         "default": 1.0,
         "constraints": {
-          "min": 0.001,
+          "min": 0,
           "max": 1000.0
         },
         "tunable": {
@@ -139,7 +139,7 @@
         "shape_spec": "[1]",
         "default": 1.0,
         "constraints": {
-          "min": 0.001,
+          "min": 0,
           "max": 1000.0
         },
         "tunable": {

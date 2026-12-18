@@ -50,16 +50,18 @@ TOOL_LABEL = "Internal Operator Tool"
 # (LIBRARY_RULES, check_problems' custom-library branch). The form gates its controls by these names only.
 BASE_FEATURES = {"library_choice": True, "category_choice": True, "testing_section": True, "sdk_cases": True,
                  "pyeval": True, "icon_upload": True, "sdk_install": True, "repo_target": True,
-                 "third_party_libs": True, "multi_port": True, "circular_state": True, "state_keep_values": True}
+                 "third_party_libs": True, "handle_choice": True, "multi_port": True, "circular_state": True,
+                 "state_keep_values": True, "shape_helpers": True, "uses_fft": True}
 
 # The Operator Spec fields behind each form feature that a library may switch off
 # (the testing blocks, SDK cases and pyeval of a custom library are refused by check_problems itself)
-FEATURE_FIELDS = {"icon_upload": ("gui.icon_file",)}
+FEATURE_FIELDS = {"icon_upload": ("gui.icon_file",), "uses_fft": ("uses_fft",)}
 
-# What a library switches off or on (a library not listed keeps the base features, except the two in
+# What a library switches off or on (a library not listed keeps the base features, except those in
 # DEFAULT_LIBRARY_FEATURES). A library that fixes the category (spec/vocabulary.LIBRARY_GUI_GROUPS) has no
 # "category_choice". Only a custom library node is built by its own makefile (third_party_libs) and installed as a
 # module of a DSPZeno SDK's custom_modules/ (sdk_install), and only there: its repo_target is off.
+# Its spec chooses whether the node has a kernel handle (handle_choice); an SDK library node always has one.
 # (the per-library rules table is spec/vocabulary.LIBRARY_RULES; these names stay for the front end)
 DEFAULT_LIBRARY_FEATURES = DEFAULT_LIBRARY_RULES["features"]
 LIBRARY_FEATURES = {lib: r["features"] for lib, r in LIBRARY_RULES.items()}
@@ -106,7 +108,7 @@ def _gated_field_problems(op):
         if features[feature]:
             continue
         for path in paths:
-            if _spec_value(op, path) not in (None, "", {}, []):
+            if _spec_value(op, path) not in (None, "", {}, [], False):
                 out.append((f"{path} is not available for a {op.library} library operator", path))
     return out
 

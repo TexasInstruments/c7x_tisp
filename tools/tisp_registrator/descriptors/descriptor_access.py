@@ -14,3 +14,8 @@ def operator_files(dirs=None) -> list:
                 raise ValueError(f"Operator '{path.stem}' is defined twice: {seen[path.stem]} and {path}")
             seen[path.stem] = path
     return [seen[name] for name in sorted(seen)]
+
+
+def is_inplace(desc: dict) -> bool:
+    """True when the operator declares memory.inplace: its output buffer is its input buffer."""
+    return bool((desc.get("memory") or {}).get("inplace", False))

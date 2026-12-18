@@ -41,10 +41,10 @@ namespace AUDIOLIB {
  */
 enum class GainSmoothingParamId : uint16_t {
    kBypass     = 0, /**< kBypass: uint32_t bypass mode; `0` applies the gain, `1` copies input to output */
-   kTargetGain = 2, /**< kTargetGain: float gain the ramp moves to, in @ref GainSmoothingConfig::gainUnit */
-   kFadeTime   = 3, /**< kFadeTime: float fade time in ms */
-   kFadeType   = 4, /**< kFadeType: uint32_t fade type; `0` symmetric, `1` smooth */
-   kAll        = 5  /**< kAll: all tunable params as one @ref GainSmoothingTunableParams payload */
+   kTargetGain = 1, /**< kTargetGain: float gain the ramp moves to, in @ref GainSmoothingConfig::gainUnit */
+   kFadeTime   = 2, /**< kFadeTime: float fade time in ms */
+   kFadeType   = 3, /**< kFadeType: uint32_t fade type; `0` symmetric, `1` smooth */
+   kAll        = 4  /**< kAll: all tunable params as one @ref GainSmoothingTunableParams payload */
 };
 
 /**

@@ -66,8 +66,8 @@
       }
     }
   ],
-  "axes": {
-    "derived": {
+  "shape_helpers": {
+    "computed": {
       "out_channels": "1 if oneChannelOutput else max(num_channels)"
     }
   },
@@ -188,7 +188,16 @@
     },
     "signal_chain": {
       "category": "standard",
-      "ranges": {},
+      "ranges": {
+        "oneChannelOutput": {
+          "generator": "choices",
+          "choices": [
+            0,
+            1
+          ],
+          "where": "value == 1 or min(num_channels) == max(num_channels)"
+        }
+      },
       "stateful": false
     }
   }

@@ -85,6 +85,8 @@ class CPULoader final : public VirtualOp {
    /**
     * @brief Creates a CPULoader node.
     *
+    * @param [in] pInputs               : Unused, the node has no input buffers; pass nullptr.
+    * @param [in] pOutputs              : Unused, the node has no output buffers; pass nullptr.
     * @param [in] pDefaultTunableParams : Initial tunable parameters; required.
     * @param [in] nodeName              : Name of the node
     * @param [in] nodeId                : ID of the node
@@ -92,7 +94,9 @@ class CPULoader final : public VirtualOp {
     *
     * @throw None
     */
-   CPULoader(const CPULoaderTunableParams *pDefaultTunableParams,
+   CPULoader(const TISP_BufDescList       *pInputs,
+             const TISP_BufDescList       *pOutputs,
+             const CPULoaderTunableParams *pDefaultTunableParams,
              const char                   *nodeName,
              uint32_t                      nodeId,
              ErrorCtxt                    &errorCtx);

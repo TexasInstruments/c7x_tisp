@@ -1,0 +1,196 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "block_size_converter",
+  "master_id": 7400,
+  "display_name": "Block Size Converter",
+  "doc_path": "",
+  "library": "dsplib",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input0",
+      "supported_dtypes": [
+        "int8",
+        "uint8",
+        "int16",
+        "uint16",
+        "int32",
+        "uint32",
+        "int64",
+        "uint64",
+        "float32",
+        "float64"
+      ],
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ],
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output0",
+      "shape_spec": {
+        "interleaved": [
+          "outBlockSize if outBlockSize > 0 else -outBlockSize * num_samples",
+          "num_channels"
+        ],
+        "planar": [
+          "num_channels",
+          "outBlockSize if outBlockSize > 0 else -outBlockSize * num_samples"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 1,
+        "name": "Output Block Size",
+        "parameter_name": "outBlockSize",
+        "dtype": "int32",
+        "default": -2,
+        "constraints": {
+          "min": -64,
+          "max": 65536
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Output samples per channel M, at least the input block size N; -k means k * N. 0 is invalid."
+        }
+      }
+    ],
+    "config_params": [
+      {
+        "name": "Interleaved Layout",
+        "parameter_name": "is_interleaved",
+        "dtype": "int32",
+        "default": 1,
+        "enum": {
+          "0": "Planar",
+          "1": "Interleaved"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "0 = planar [channels, samples], 1 = interleaved [samples, channels]."
+        }
+      }
+    ],
+    "embedded_params": [],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "interleaved",
+    "input": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "in_pitch_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "output": {
+      "size_formula": "out_dim0 * out_dim1 * dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "out_dim1 * dtype_size"
+    },
+    "scratch": null,
+    "persistent": {
+      "block_size_converter_{instance}_state": {
+        "size_formula": "(max(1, ((out_dim0 if is_interleaved else out_dim1) - (dim0 if is_interleaved else dim1)) * (dim1 if is_interleaved else dim0)) * dtype_size) if (out_dim0 if is_interleaved else out_dim1) <= 2 * (dim0 if is_interleaved else dim1) else (max(soc_circular_alignment, pow2_ceil((out_dim0 if is_interleaved else out_dim1) * pow2_ceil((dim1 if is_interleaved else dim0) * dtype_size))) if is_interleaved else (dim0 * max(soc_circular_alignment, pow2_ceil(out_dim1 * dtype_size))))",
+        "alignment_formula": "max(soc_circular_alignment, pow2_ceil((out_dim0 if is_interleaved else out_dim1) * (pow2_ceil(dim1 * dtype_size) if is_interleaved else dtype_size))) if (out_dim0 if is_interleaved else out_dim1) > 2 * (dim0 if is_interleaved else dim1) else soc_alignment",
+        "description": "Samples kept across frames, M - N per channel in packed rows. With M > 2N a circular buffer of power-of-2 rows aligned to its own size; with M == N one unused element."
+      }
+    }
+  },
+  "tvm": {
+    "op_name": "tisp_block_size_converter",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "DSPLIB.TISP_blockSizeConverter.blockSizeConverter.BlockSizeConverter",
+      "args": {
+        "dType": "{'float32': 'float', 'float64': 'double'}.get(in_dtype, in_dtype + '_t')",
+        "numChannels": "num_channels",
+        "inSamples": "num_samples",
+        "isInterleave": "int(is_interleaved)"
+      }
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::DSPLIB::BlockSizeConverter",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "states",
+      "build_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Signal Routing",
+    "shapeWidget": "square",
+    "iconWidget": "",
+    "tooltip": "Converts an input block of N samples to a longer output block of M samples: the last M samples of each channel's stream, zero-filled at start."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/DSPLIB/TISP_blockSizeConverter/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dType)",
+        "num_channels": "inChannels",
+        "num_samples": "inSamples",
+        "is_interleaved": "isInterleave",
+        "outBlockSize": "outBlockSize",
+        "num_blocks": "numBlocks"
+      }
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {
+        "outBlockSize": {
+          "generator": "choices",
+          "choices": "[-1, -2, -3, num_samples, num_samples + num_samples // 2, 2 * num_samples]"
+        }
+      },
+      "stateful": true
+    }
+  }
+}

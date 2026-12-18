@@ -51,6 +51,7 @@ import sys
 from typing import Optional
 
 from descriptors.descriptor_dtype import c_string_literal
+from descriptors.descriptor_soc import SOC_CONFIGS
 
 if not __package__:     # run as a script: put the repo root on sys.path so tools.tisp_registrator.generators.* imports (PEP 366)
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[4]))
@@ -58,13 +59,15 @@ if not __package__:     # run as a script: put the repo root on sys.path so tool
     __package__ = "tools.tisp_registrator.generators.kernel_generator"
     __import__(__package__)
 
+from spec import model as spec_model
 from spec.vocabulary import library_rule
 from spec.model import (
     array_count, BYPASS_PARAM, bypass_param, Code, config_templated, CustomOperator, default_icon, default_includes,
-    dtype_plan, fixed_port_dtype, is_whole_template, FLT_HALF_ULP, FLT_MAX, IDENTIFIER, input_type_name, INTEGER_RANGES,
+    dtype_plan, fixed_port_dtype, has_handle, is_whole_template, FLT_HALF_ULP, FLT_MAX, IDENTIFIER, input_type_name, INTEGER_RANGES,
     is_template_type, is_whole, library_generation_of, LIBRARY_INFO, MAX_BUFS, node_build_params, node_shape,
     NODE_TYPES, norm_lib_list, out_dtype_pairs, out_dtype_types, out_extra_templates, out_sizeof_type,
-    out_typed_by_kind, out_typed_port, output_only_axes, param_description, per_stream_names, STRING_CPP, STRING_TYPE,
+    op_derived, out_typed_by_kind, out_typed_port, output_only_axes, param_description, per_stream_names, STREAM_AXES,
+    STRING_CPP, STRING_TYPE,
     template_inputs, tisp_names, variadic_count_name, variadic_sides, XLIBS,
 )
 
@@ -84,6 +87,17 @@ SIZE_HELPERS = {
     "pow2_ceil": ("sizePow2Ceil", ["/* Smallest power of two >= n (1 for n <= 1), as the memory planner's pow2_ceil */",
                                    "inline size_t sizePow2Ceil(size_t n)", "{", "   size_t p = 1U;", "   while (p < n) {",
                                    "      p <<= 1U;", "   }", "   return p;", "}"]),
+    # sum(<variadic input's channel / sample axis>): the axis summed over the input streams, by each one's layout
+    "sum_channels": ("sizeSumChannels", ["/* Channels of the first n input streams together */", "template <typename Descs>",
+                                         "inline size_t sizeSumChannels(const Descs &descs, size_t n)", "{",
+                                         "   size_t total = 0U;", "   for (size_t k = 0U; k < n; k++) {",
+                                         "      total += (descs[k].isInterleave == 1U) ? descs[k].width : descs[k].height;",
+                                         "   }", "   return total;", "}"]),
+    "sum_samples": ("sizeSumSamples", ["/* Samples of the first n input streams together */", "template <typename Descs>",
+                                       "inline size_t sizeSumSamples(const Descs &descs, size_t n)", "{",
+                                       "   size_t total = 0U;", "   for (size_t k = 0U; k < n; k++) {",
+                                       "      total += (descs[k].isInterleave == 1U) ? descs[k].height : descs[k].width;",
+                                       "   }", "   return total;", "}"]),
 }
 
 
@@ -263,10 +277,8 @@ def validate(spec):
     io = spec["io"]
     io.pop("maxInputs", None)
     io.pop("maxOutputs", None)
-    # A side may be empty (a source has no inputs, a sink no outputs), but not both
+    # Either side or both may be empty: a source, a sink, or a node that moves no data
     io["inputs"], io["outputs"] = io.get("inputs") or [], io.get("outputs") or []
-    if not io["inputs"] and not io["outputs"]:
-        raise SpecError("io.inputs and io.outputs cannot both be empty; list at least one buffer on one side")
     for key in ("inputs", "outputs"):
         if len(io[key]) > MAX_BUFS:
             raise SpecError(f"io.{key}: at most {MAX_BUFS} buffers")
@@ -476,6 +488,7 @@ class Model:
         # A variadic side holds up to kMaxSrcAddr / kMaxDstAddr streams and counts
         # them at construction (_numInputs / _numOutputs, from numBufs), as Concat and Split do.
         self.var_in, self.var_out = bool(io.get("variadicInputs")), bool(io.get("variadicOutputs"))
+        self.inplace = bool(io.get("inplace"))     # the output descriptor must describe the input's memory
         # A side without buffers (a source has no inputs, a sink no outputs) has no members, accessors or address binding
         self.has_in = self.n_in > 0 or self.var_in
         self.has_out = self.n_out > 0 or self.var_out
@@ -517,7 +530,8 @@ class Model:
         self.id_t = f"{self.cls}ParamId"
         self.required_tuning = [p for p in self.tuning if p.get("required")]
         self.config_arrays = [p for p in self.config if p.get("array")]
-        self.has_handle = bool(self.uses)
+        # kernel_spec() gives the operator's has_handle; a kernel spec without the entry has one when it uses a library
+        self.has_handle = bool(mem.get("handle", {"required": self.uses})["required"])
         self.bypass = spec["parameters"].get("bypass")
         self.build = spec.get("build")
         # Staged when the code has runtime parameters to apply: bypass alone stays in the node
@@ -684,6 +698,8 @@ def gen_header(m):
         rows.append((m.build_ref, "_config", "Construction-time parameters"))
     if m.tuning:
         rows.append((f"{m.tune_t}<{m.tune_args}>", "_tunableParams", "Current tunable parameters"))
+        rows += [("size_t", rows_member(p), f"Rows of {p['name']}: its {p['rows']['axis']} axis, taken from the data last set")
+                 for p in m.tuning if p.get("rows")]
     L += align_rows(rows, "   ")
     if m.has_handle:
         L += ["", "   TISP::HandlePtr<char> _handle; /*!< Handle to the low level kernel called in exec() */"]
@@ -889,6 +905,11 @@ def gen_ctor_body(m):
               "         _outputs[i] = _out[i].pBuf;", "      }"]
     elif m.has_out:
         B.append("      _out = pOutputs->pDesc[0];")
+    if m.inplace:
+        B += ["      if ((_in.pBuf != _out.pBuf) || (_in.width != _out.width) || (_in.height != _out.height) ||",
+              "          (_in.pitchBytes != _out.pitchBytes) || (_in.isInterleave != _out.isInterleave)) {",
+              f"         errorCtx.setInvalidParameterError({where}, \"output must describe the same memory as the input (in place)\");",
+              "      }"]
     for k, st in enumerate(m.states):
         B.append(f"      _{st['name']} = pStates->pDesc[{k}];" + (" // NOLINT(MISRA.PTR.ARITH)" if k > 0 else ""))
     if m.scratch_req:
@@ -967,11 +988,12 @@ def gen_ctor_body(m):
     pin = "pInputs" if m.has_in else "nullptr"
     pout = "pOutputs" if m.has_out else "nullptr"
     B += ["   if (errorCtx.isSuccess()) {",
-          "      // Initialize _params and bufParams with the node parameters",
-          "      (void) snprintf(_nodeInfo.params.data(), _nodeInfo.params.size(), "
-          f"\"width=%zu,height=%zu,isInterleave=%u\", {in0}.width,",
-          f"                      {in0}.height, static_cast<uint32_t>({in0}.isInterleave));",
-          f"      TISP_setNodeBufParams(&_nodeInfo.bufParams, {pin}, {pout});"]
+          "      // Initialize _params and bufParams with the node parameters"]
+    if m.has_in or m.has_out:       # a node without ports has no geometry to report
+        B += ["      (void) snprintf(_nodeInfo.params.data(), _nodeInfo.params.size(), "
+              f"\"width=%zu,height=%zu,isInterleave=%u\", {in0}.width,",
+              f"                      {in0}.height, static_cast<uint32_t>({in0}.isInterleave));"]
+    B.append(f"      TISP_setNodeBufParams(&_nodeInfo.bufParams, {pin}, {pout});")
     user = reindent(m.ctor_code, "      ")
     if user:
         B.append("")
@@ -1015,7 +1037,33 @@ def count_bytes(p):
     count = str(p["count"]).strip()
     if not (re.fullmatch(r"\d+[uU]?", count) or size_cast(count) == count):
         count = f"({count})"
+    if p.get("rows"):       # count is one row's elements: the rows are the stored ones
+        return f"{count} * {rows_member(p)} * sizeof({p['type']})"
     return f"{count} * sizeof({p['type']})"
+
+
+def rows_member(p):
+    """The node member holding the rows of an array whose own axis comes from the incoming data."""
+    return f"_{p['name']}Rows"
+
+
+def set_rows_lines(p, where, kid, indent, copy):
+    """setParams case body of an array with an own-size axis (spec 'rows'): size is a non-zero multiple of a row,
+    its rows one of the axis's allowed values (any when the operator lists none); copy: the lines storing the array."""
+    r, mem = p["rows"], rows_member(p)
+    count = str(p["count"]).strip()
+    if not (re.fullmatch(r"\d+[uU]?", count) or size_cast(count) == count):
+        count = f"({count})"
+    L = [f"size_t rowBytes = {count} * sizeof({p['type']});",
+         f"if ((size == 0U) || (rowBytes == 0U) || ((size % rowBytes) != 0U)) {{",
+         f'   errorCtx.setInvalidParameterError({where}, "Value size is not a multiple of one {r["axis"]} row for {kid}");',
+         "}"]
+    rows = "(size / rowBytes)"
+    if r.get("allowed"):
+        L += [f"else if (!({' || '.join(f'({rows} == {a})' for a in r['allowed'])})) {{",
+              f'   errorCtx.setInvalidParameterError({where}, "{r["axis"]} is not an allowed value for {kid}");', "}"]
+    L += ["else {"] + ["   " + x for x in copy] + [f"   {mem} = {rows};", "}"]
+    return [indent + x for x in L]
 
 
 def gen_check_apply(m):
@@ -1057,6 +1105,11 @@ def staged_set_body(m):
         S.append(f"      case {idt}::{kid}: {{")
         if p.get("array"):
             mem = m.tmember(p)
+            if p.get("rows"):
+                S += set_rows_lines(p, where, kid, "         ", [
+                    f"if (value != _tunableParams.{mem}) {{", f"   (void) memcpy(_tunableParams.{mem}, value, size);", "}"])
+                S += ["         break;", "      }"]
+                continue
             S += [f"         size_t expectedSize = {count_bytes(p)};", "         if (size < expectedSize) {",
                   f'            errorCtx.setInvalidParameterError({where}, "Value size smaller than expected for {kid}");',
                   "         }", f"         else if (value != _tunableParams.{mem}) {{",
@@ -1155,7 +1208,9 @@ def gen_set_get(m):
     for p in m.tuning:
         kid = f"k{pascal(p['name'])}"
         S.append(f"      case {idt}::{kid}: {{")
-        if p.get("array"):
+        if p.get("array") and p.get("rows"):
+            S += set_rows_lines(p, where, kid, "         ", [f"memcpy(_tunableParams.{m.tmember(p)}, value, size);"])
+        elif p.get("array"):
             S += [f"         size_t expectedSize = {count_expr(p)};", "         if (size < expectedSize) {",
                   f'            errorCtx.setInvalidParameterError({where}, "Value size smaller than expected for {kid}");',
                   "         }", "         else {", f"            memcpy(_tunableParams.{m.tmember(p)}, value, expectedSize);",
@@ -1575,6 +1630,7 @@ def gen_source(m):
     head = m.includes if m.includes.strip() else default_includes(m.comp, m.lib_key, m.uses)
     L = [LICENSE, *[line.rstrip() for line in head.replace("\t", "   ").strip("\n").splitlines()], ""]
     sizes = [str(m.scratch.get("minBytes") or "")] + [str(p.get("count") or "") for p in m.config + m.tuning]
+    sizes += [str(a) for p in m.tuning for a in (p.get("rows") or {}).get("allowed", [])]
     helpers = [d for name, d in SIZE_HELPERS.values() if any(f"{name}(" in e for e in sizes)]
     if helpers:
         L += ["namespace {", ""] + [x for d in helpers for x in d + [""]] + ["} // namespace", ""]
@@ -1593,6 +1649,7 @@ def gen_source(m):
         init.append("_config{}")
     if m.tuning:
         init.append("_tunableParams{}")
+        init += [f"{rows_member(p)}({p['rows']['initial']})" for p in m.tuning if p.get("rows")]
 
     indent = " " * (len(cls) * 2 + 7)
     L += [f"template <{m.tpl}>", f"{cls}<{m.targs}>::{cls}({param_list(ctor_params(m), indent)}",
@@ -1638,7 +1695,10 @@ def gen_source(m):
     in_out = (["      _in.pBuf  = addr.src[0];", "      _out.pBuf = addr.dst[0];"]
               if not (m.multi_in or m.multi_out) else set_in + set_out)
     L += [f"template <{m.tpl}> void {cls}<{m.targs}>::setAddr(SetAddr_t &addr, SetAddrMode_t mode) noexcept", "{"]
-    if m.has_in and m.has_out:
+    if m.inplace:   # one buffer: whichever side the address arrives on rebinds both descriptors
+        L += ["   void *pBuf = ((mode == kAddrModeIn) || (mode == kAddrModeInOut)) ? addr.src[0] : addr.dst[0];",
+              "   _in.pBuf   = pBuf;", "   _out.pBuf  = pBuf;", "}", ""]
+    elif m.has_in and m.has_out:
         L += ["   if (mode == kAddrModeIn) {", *set_in, "   }", "   if (mode == kAddrModeOut) {", *set_out, "   }", "",
               "   if (mode == kAddrModeInOut) {", *in_out, "   }", "}", ""]
     else:   # one side only (as whiteNoise): that side's modes, and the address array of the other is never read
@@ -1976,6 +2036,13 @@ def _c_wrap(code, prec, need):
     return f"({code})" if prec < need else code
 
 
+def soc_vec_size_bytes(op) -> Optional[int]:
+    """The vector width in bytes shared by every SoC the operator supports (SOC_CONFIGS), or None
+    when they differ or one is unknown: the node is built once for all of them."""
+    widths = {SOC_CONFIGS.get(s, {}).get("vec_size_bytes") for s in op.supported_socs or SOC_CONFIGS}
+    return widths.pop() if len(widths) == 1 and None not in widths else None
+
+
 def c_size_expr(formula, op) -> Optional[str]:
     """A size formula of the master JSON as a C++ expression over the node's members, or None.
 
@@ -2013,6 +2080,10 @@ def c_size_expr(formula, op) -> Optional[str]:
         "is_interleaved": (f"{in0}.isInterleave", _C_PRIMARY),
         in_count: ("_numInputs", _C_PRIMARY), out_count: ("_numOutputs", _C_PRIMARY),
     }
+    vec_bytes = soc_vec_size_bytes(op)
+    if vec_bytes:       # the SoC's vector width; float32/float64 read two vectors per fetch (resolve_ele_count)
+        names["vec_size_bytes"] = (f"{vec_bytes}U", _C_PRIMARY)
+        names["vec_ele_count"] = (f"({vec_bytes}U / sizeof(T)) * ((sizeof(T) >= 4U) ? 2U : 1U)", _C_PREC["*"])
     for n in per_stream_names(op):           # one extent per stream: no single C++ value
         names.pop(n, None)
     if not var_in:
@@ -2038,12 +2109,41 @@ def c_size_expr(formula, op) -> Optional[str]:
             if isinstance(cv.value, str) and IDENTIFIER.match(cv.value.strip()):
                 names.setdefault(cv.value.strip(), names[cv.name])
 
+    derived = op_derived(op)
+    resolving = set()       # derived axes being translated (a cycle gives None)
+    stream = None           # (name, sum helper key) of the variadic input's per-stream axis
+    if var_in and op.inputs[0].stream_axis in STREAM_AXES:
+        k = STREAM_AXES.index(op.inputs[0].stream_axis)
+        stream = (op.inputs[0].axis_names()[k], ("sum_channels", "sum_samples")[k])
+
+    def emit_derived(name):
+        """A derived axis as C++ over what the node knows, or None (its own formula uses a name it cannot see).
+        The axis name itself is never emitted: TVM-internal."""
+        formula = derived.get(name)
+        if name in resolving or formula is None:
+            return None
+        if is_whole(formula):
+            return f"{formula}U", _C_PRIMARY
+        try:
+            tree = ast.parse(formula, mode="eval")
+        except (SyntaxError, TypeError):
+            return None
+        resolving.add(name)
+        try:
+            return emit(tree.body)
+        finally:
+            resolving.discard(name)
+
     def emit(node):
         """(C++ code, precedence) of node, or None."""
         if isinstance(node, ast.Constant) and is_whole(node.value) and node.value >= 0:
             return f"{node.value}U", _C_PRIMARY
         if isinstance(node, ast.Name):
-            return names.get(node.id)
+            return names[node.id] if node.id in names else emit_derived(node.id)
+        if (stream and isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "sum"
+                and not node.keywords and len(node.args) == 1 and isinstance(node.args[0], ast.Name)
+                and node.args[0].id == stream[0]):
+            return f"{SIZE_HELPERS[stream[1]][0]}(_in, _numInputs)", _C_PRIMARY
         children = node.args if isinstance(node, ast.Call) else \
             [n for n in ast.iter_child_nodes(node) if isinstance(n, ast.expr)]
         parts = [emit(n) for n in children]
@@ -2077,22 +2177,49 @@ def c_size_expr(formula, op) -> Optional[str]:
     return None if expr is None else f"static_cast<size_t>({expr[0]})"
 
 
-def _c_call(func, args):
-    """(C++ code, precedence) of max / min (two or more values), align_up(x, a) or pow2_ceil(x); None otherwise."""
-    helper = SIZE_HELPERS.get(func, (None,))[0]
-    if func in ("max", "min") and len(args) >= 2:
+def _c_minmax(func):
+    """max / min of two or more values: nested calls of the node's size helper."""
+    def emit(args):
+        if len(args) < 2:
+            return None
+        helper = SIZE_HELPERS[func][0]
         args = [_c_wrap(c, p, _C_PREC["?:"] + 1) for c, p in args]     # a conditional argument bracketed
         code = args[0]
         for c in args[1:]:
             code = f"{helper}({code}, {c})"
         return code, _C_PRIMARY
-    if func == "pow2_ceil" and len(args) == 1:
-        return f"{helper}({args[0][0]})", _C_PRIMARY
-    if func == "align_up" and len(args) == 2:
-        (x, xp), (a, ap) = args
-        a = _c_wrap(a, ap, _C_PRIMARY)
-        return f"(({_c_wrap(x, xp, _C_PREC['+'])} + {a} - 1U) / {a}) * {a}", _C_PREC["*"]
+    return emit
+
+
+def _c_pow2_ceil(args):
+    return (f"{SIZE_HELPERS['pow2_ceil'][0]}({args[0][0]})", _C_PRIMARY) if len(args) == 1 else None
+
+
+def _c_align_up(args):
+    if len(args) != 2:
+        return None
+    (x, xp), (a, ap) = args
+    a = _c_wrap(a, ap, _C_PRIMARY)
+    return f"(({_c_wrap(x, xp, _C_PREC['+'])} + {a} - 1U) / {a}) * {a}", _C_PREC["*"]
+
+
+def _c_sum(args):
+    """sum() has a C++ form only over the variadic input's per-stream axis, which c_size_expr
+    emits itself (sizeSumChannels / sizeSumSamples); any other sum has none."""
     return None
+
+
+# The C++ form of each formula function (tisp.common.descriptor_eval.FORMULA_FUNCS, the one list; a test
+# keeps the two in step): [(code, precedence)] of the arguments -> (code, precedence), or None (no C++
+# form: the node then does not check that size). A new formula function adds its entry here.
+C_FORMS = {"max": _c_minmax("max"), "min": _c_minmax("min"), "sum": _c_sum,
+           "align_up": _c_align_up, "pow2_ceil": _c_pow2_ceil}
+
+
+def _c_call(func, args):
+    """(C++ code, precedence) of a formula function's call (C_FORMS); None when it has no C++ form."""
+    form = C_FORMS.get(func)
+    return form(args) if form else None
 
 
 def _c_literal(value, ctype):
@@ -2134,6 +2261,28 @@ def _at_type_limit(value, ctype, end):
 NO_C_COUNT = "uses a name the node cannot compute (no C++ element count)"
 
 
+def own_size_rows(p, op):
+    """For an array whose size has an axis derived from the array's own size (fir's num_coeff_channels =
+    max(1, pCoeffs_size // filterSize)): {"axis", "row" (one row's element formula over the other axes),
+    "allowed" (the axis's allowed values, [] when unlisted), "initial" (rows before any set)}; None otherwise."""
+    derived = op_derived(op)
+    axes = spec_model._array_axes(p)
+    own = [a for a in axes if isinstance(derived.get(a), str) and re.search(rf"\b{p.name}_size\b", derived[a])]
+    if len(own) != 1:
+        return None
+    others = [a for a in axes if a != own[0]]
+    row = "1" if not others else spec_model.array_count(
+        spec_model.Parameter(name=p.name, type=p.type, array=True, size=", ".join(str(a) for a in others)))
+    allowed = [str(v) for v in spec_model.op_allowed(op).get(own[0], [])]
+    literal = next((a for a in allowed if a.isdigit()), None)
+    return {"axis": own[0], "row": row, "allowed": allowed, "initial": f"{int(literal)}U" if literal else "1U"}
+
+
+def in_operator_catalog(op) -> bool:
+    """Whether the SDK operator catalog already has op's descriptor (no new node C++ is generated for it)."""
+    return (spec_model.OPERATORS_DIR / f"{op.name}.json").exists()
+
+
 def kernel_spec(op: CustomOperator):
     """(spec, notes): the tisp_kernel_generator spec of op's node, and what it could not fill in.
 
@@ -2142,6 +2291,7 @@ def kernel_spec(op: CustomOperator):
     node's ParamId enum and the master JSON agree.
     """
     notes = []
+    cataloged = in_operator_catalog(op)    # no C++ is generated for it: the size notes would be noise
     layouts = [l for l in LAYOUTS if l in op.supported_layouts]
     layout = layouts[0] if len(layouts) == 1 else "any"
     dtypes = op.inputs[dtype_plan(op)["primary"]].dtypes if op.inputs else ["float32"]
@@ -2152,10 +2302,18 @@ def kernel_spec(op: CustomOperator):
              "description": param_description(p)}
         if p.array:
             q["array"] = True
-            count = c_size_expr(array_count(p), op)
+            rows = own_size_rows(p, op)
+            count = c_size_expr(rows["row"] if rows else array_count(p), op)
+            if rows and count is not None:
+                allowed = [c_size_expr(a, op) for a in rows["allowed"]]
+                if None in allowed:
+                    count = None
+                else:
+                    q["rows"] = {"axis": rows["axis"], "allowed": allowed, "initial": rows["initial"]}
             if count is None:   # previewable, but generate() refuses to write a node that copies 0 elements
-                notes.append(f"parameter '{p.name}': size '{p.size}' {NO_C_COUNT}; add a codegen Config parameter "
-                             "that carries the missing name (e.g. numRows = num_rows)")
+                if not cataloged:
+                    notes.append(f"parameter '{p.name}': size '{p.size}' {NO_C_COUNT}; add a codegen Config parameter "
+                                 "that carries the missing name (e.g. numRows = num_rows)")
                 count = "0U"
             q["count"] = count
             return q
@@ -2175,10 +2333,8 @@ def kernel_spec(op: CustomOperator):
 
     scratch = {"required": op.scratch is not None, "description": op.scratch_description.strip() or "Scratch buffer",
                "minBytes": ""}
-    if op.scratch is not None:
+    if op.scratch is not None:      # TVM sizes the scratch; a formula with no C++ form only drops the node's own check
         scratch["minBytes"] = c_size_expr(op.scratch, op) or ""
-        if not scratch["minBytes"]:
-            notes.append(f"scratch size '{op.scratch}' has no C++ form; the node does not check scratchBytes")
 
     runtime = [p for p in op.runtime_params if p.array] + [p for p in op.runtime_params if not p.array]
     tuning = [param(p) for p in runtime]
@@ -2220,11 +2376,13 @@ def kernel_spec(op: CustomOperator):
                         for k, port in enumerate(op.outputs)],
             "variadicInputs": any(p.variadic for p in op.inputs),
             "variadicOutputs": any(p.variadic for p in op.outputs),
+            **({"inplace": True} if op.inplace else {}),
         },
         "memoryRequirements": {
             "states": [{"name": st.name, "description": st.description.strip() or f"{st.name} state",
                         **({} if st.clear_on_reset else {"clearOnReset": False})} for st in op.states],
             "scratch": scratch,
+            "handle": {"required": has_handle(op)},      # the same rule as the master JSON's memory.uses_handle
         },
         "parameters": {
             "configuration": [param(p) for p in build_params] + [

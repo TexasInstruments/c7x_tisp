@@ -275,6 +275,42 @@
           "step": 0.5,
           "tooltip": "Rate at which the gain recovers to 0 dB, in dB/s."
         }
+      },
+      {
+        "relay_input_index": 11,
+        "name": "Bypass Mode",
+        "parameter_name": "bypassMode",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "Normal",
+          "1": "Bypass"
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 8
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Bypass mode: 0 applies the AGC gain, 1 copies input to output.",
+          "runtime_only": true,
+          "conditional_disable": {
+            "when_value": "1",
+            "disable_params": [
+              "targetLevel",
+              "maxAttenuation",
+              "maxGain",
+              "ratio",
+              "activationThreshold",
+              "smoothingTime",
+              "enableRecovery",
+              "recoveryRate"
+            ]
+          }
+        }
       }
     ],
     "config_params": [],
