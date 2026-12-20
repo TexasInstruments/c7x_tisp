@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="300" viewBox="0 0 900 300" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="900" height="300" fill="#ffffff"/>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#475569"/>
+    </marker>
+  </defs>
+
+  <text x="450" y="34" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">BlockSizeConverter: block diagram</text>
+
+  <!-- input -->
+  <rect x="30" y="97" width="170" height="56" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="115" y="122" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Input x</text>
+  <text x="115" y="141" text-anchor="middle" font-size="12" fill="#92400e">C channels &#215; N samples</text>
+
+  <line x1="200" y1="125" x2="326" y2="125" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="263" y="115" text-anchor="middle" font-size="13" font-style="italic" fill="#64748b">5 6 7 8</text>
+
+  <!-- join -->
+  <rect x="330" y="87" width="240" height="76" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+  <text x="450" y="119" text-anchor="middle" font-size="14" font-weight="700" fill="#1e3a8a">y = [ kept samples | x ]</text>
+  <text x="450" y="143" text-anchor="middle" font-size="12" fill="#1e3a8a">then keep the last M &#8722; N samples of y</text>
+
+  <!-- state -->
+  <rect x="330" y="210" width="240" height="44" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+  <text x="450" y="229" text-anchor="middle" font-size="13" font-weight="700" fill="#14532d">State: C &#215; (M &#8722; N) samples</text>
+  <text x="450" y="246" text-anchor="middle" font-size="12" fill="#14532d">starts at 0</text>
+  <line x1="470" y1="210" x2="470" y2="168" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="500" y="191" text-anchor="middle" font-size="13" font-style="italic" fill="#64748b">3 4</text>
+  <line x1="430" y1="163" x2="430" y2="205" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="402" y="191" text-anchor="middle" font-size="13" font-style="italic" fill="#64748b">7 8</text>
+
+  <line x1="570" y1="125" x2="688" y2="125" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="629" y="115" text-anchor="middle" font-size="13" font-style="italic" fill="#64748b">3 4 5 6 7 8</text>
+
+  <!-- output -->
+  <rect x="690" y="97" width="180" height="56" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="780" y="122" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Output y</text>
+  <text x="780" y="141" text-anchor="middle" font-size="12" fill="#92400e">C channels &#215; M samples</text>
+
+  <text x="450" y="284" text-anchor="middle" font-size="13" fill="#64748b">M = outBlockSize, or k &#215; N for &#8722;k. Example: second frame with N = 4, M = 6</text>
+</svg>
