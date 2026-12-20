@@ -237,6 +237,20 @@
             ]
           }
         }
+      },
+      {
+        "name": "Memory Residence",
+        "parameter_name": "residence",
+        "dtype": "string",
+        "default": "l2",
+        "enum": {
+          "l2": "L2",
+          "ddr": "DDR"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Where the node's state and coefficients live: L2 (default) or DDR. DDR frees L2 but the kernel reads them in place, which is slower."
+        }
       }
     ],
     "embedded_params": [

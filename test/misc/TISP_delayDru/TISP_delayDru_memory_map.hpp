@@ -12,6 +12,9 @@
 #define TISP_DDT_MAX_STATE_BYTES_TOTAL  716800U
 #define TISP_DDT_MAX_STATE_ELEMS        179200U
 #define TISP_DDT_MAX_FRAME_ELEMS        5120U
+/* DelayDru outputs beyond the first (multi-output cases): gOutFrameL2_A is output 0,
+ * gOutFrameL2_X[k - 1] is output k. Must be >= max(numOutputs) - 1 over all test cases. */
+#define TISP_DDT_MAX_EXTRA_OUTPUTS      1U
 
 /* The linker does not honour aligned(TISP_DDT_MAX_RING_BYTES_PER_CH) in OCRAM (the
  * section lands only 32 KB-aligned), and a mis-aligned ring makes the DRU circular
@@ -34,6 +37,7 @@
 static float   gInFrameL2    [TISP_DDT_MAX_FRAME_ELEMS];
 static float   gOutFrameL2_A [TISP_DDT_MAX_FRAME_ELEMS];
 static float   gOutFrameL2_B [TISP_DDT_MAX_FRAME_ELEMS];
+static float   gOutFrameL2_X [TISP_DDT_MAX_EXTRA_OUTPUTS][TISP_DDT_MAX_FRAME_ELEMS];
 static float   gScratchL2    [TISP_DDT_MAX_FRAME_ELEMS];
 static float   gDelayStateL2 [TISP_DDT_MAX_STATE_ELEMS];
 static uint8_t gExtDdr       [TISP_DDT_RING_ALLOC_BYTES];
@@ -50,6 +54,8 @@ __attribute__((section(".l2sramData"), aligned(64)))
 static float gOutFrameL2_A[TISP_DDT_MAX_FRAME_ELEMS];
 __attribute__((section(".l2sramData"), aligned(64)))
 static float gOutFrameL2_B[TISP_DDT_MAX_FRAME_ELEMS];
+__attribute__((section(".l2sramData"), aligned(64)))
+static float gOutFrameL2_X[TISP_DDT_MAX_EXTRA_OUTPUTS][TISP_DDT_MAX_FRAME_ELEMS];
 __attribute__((section(".l2sramData"), aligned(64)))
 static float gScratchL2[TISP_DDT_MAX_FRAME_ELEMS];
 __attribute__((section(".l2sramData"), aligned(64)))

@@ -43,10 +43,18 @@ namespace misc {
  *  the source side).  The DRU's circular addressing hardware performs the
  *  wraparound -- no CPU/C7x arithmetic is needed on the data path.
  *
- *  If every channel has the same delay (checked once in the constructor, and
- *  only for numChannels > 1), all channels share one read offset and the
- *  read-out collapses into a single 2-D transfer, mirroring the write-in.
- *  Otherwise the per-channel read-outs are used.
+ *  If every channel of an output has the same delay (checked once per output in the
+ *  constructor, and only for numChannels > 1), all channels of that output share one
+ *  read offset and its read-out collapses into a single 2-D transfer, mirroring the
+ *  write-in. Otherwise that output uses the per-channel read-outs.
+ *
+ *  @par Multiple outputs
+ *  With @ref DelayDruConfig::multiOutput set, the node has @ref DelayDruConfig::numOutputs
+ *  outputs, each the same size as the input. The write-in runs once per frame; the
+ *  read-out then runs once per output, from the same ring, to that output's buffer and
+ *  with that output's own per-channel delays. The delay table is
+ *  `pDelaySamples[numOutputs][numChannels]` (row-major), so one output can use the same
+ *  delay on all channels while another uses a different delay on each channel.
  *
  *  Both the write-in transfer and every channel's read-out transfer run on
  *  the chain's shared @ref DMARuntime channel 0, configured/triggered/waited/
@@ -80,13 +88,33 @@ namespace misc {
  *  using the same caller-allocated ring buffer as plain heap memory.
  */
 /**
+ * <b>Runtime Control Philosophy:</b>
+ * The DelayDru node supports updating its delays at runtime via @ref DelayDru::setParams without reconstructing
+ * the node. The ring is sized at construction, so a new delay can be at most @ref DelayDru::maxRuntimeDelay.
+ */
+enum class DelayDruParamId : uint16_t {
+   kDelay       = 0, /**< kDelay: uint32_t delay in samples for every output and channel, numOutputs * numChannels
+                          values, row-major [numOutputs][numChannels] (the layout of DelayDruConfig::pDelaySamples) */
+   kDelayAll    = 1, /**< kDelayAll: one uint32_t delay in samples applied to every channel of every output.
+                          setParams only; getParams returns the full table through kDelay. */
+   kDelayOutput = 2  /**< kDelayOutput + k, k in [0, numOutputs): numChannels uint32_t delays in samples for output k
+                          alone, the layout of one row of kDelay. The other outputs are not touched. setParams and
+                          getParams. */
+};
+
+/**
  * @brief Construction-time (non-tunable) parameters of the @ref DelayDru node.
  *
  * @details Required; fixed for the node's lifetime.
  */
 struct DelayDruConfig {
-   uint32_t   *pDelaySamples = nullptr; /*!< Caller-owned array, one delay in samples per channel; required. Copied into
-                                            the node at construction. */
+   uint32_t   *pDelaySamples = nullptr; /*!< Caller-owned delays in samples; required. Copied into the node at
+                                            construction. Layout [numOutputs][numChannels], row-major (one row per
+                                            output); with @ref multiOutput unset it is one row, [numChannels]. */
+   bool        multiOutput   = false;   /*!< Enable multiple outputs. When false the node has exactly one output and
+                                            @ref numOutputs is ignored. */
+   uint32_t    numOutputs    = 1U;      /*!< Number of outputs when @ref multiOutput is set, 1 to @c kMaxDstAddr; must
+                                            equal the number of output buffers. */
    DMARuntime *pDmaRuntime  = nullptr; /*!< The chain's shared DMA runtime, which owns the UDMA driver and the DRU
                                             channel this node runs on; must outlive the node. Required on the
                                             target, ignored on HOST_EMULATION. */
@@ -95,15 +123,17 @@ struct DelayDruConfig {
 template <typename T> class DelayDru final : public VirtualOp {
 
    TISP_BufDesc2D _in;        /*!< Input buffer descriptor (L2, planar); @ref setAddr rebinds its pBuf */
-   TISP_BufDesc2D _out;       /*!< Output buffer descriptor (L2, planar); @ref setAddr rebinds its pBuf */
+   std::unique_ptr<TISP_BufDesc2D[]> _out; /*!< Output buffer descriptors [numOutputs] (L2, planar); @ref setAddr rebinds their pBuf */
    TISP_BufDesc2D _ring;      /*!< Ring state descriptor: caller-allocated, numChannels * _ringBytesPerCh bytes */
-   std::unique_ptr<uint32_t[]> _delaySamples; /*!< Owned copy of per-channel delay sizes [numChannels] */
+   std::unique_ptr<uint32_t[]> _delaySamples; /*!< Owned copy of the delay table [numOutputs][numChannels], row-major */
+   std::unique_ptr<bool[]>     _uniformDelay; /*!< [numOutputs] true when numChannels > 1 and every channel of that output has
+                                                   the same delay: the output shares one read offset, so its read-out is a
+                                                   single SYNC_2D TR */
 
    size_t   _frameSamples;      /*!< Samples per channel per frame */
    size_t   _numChannels;       /*!< Number of channels */
-   uint32_t _maxDelay;          /*!< max(_delaySamples[0..numChannels-1]) */
-   bool     _uniformDelay;      /*!< true when numChannels > 1 and every channel has the same delay: all channels
-                                     share one read offset, so the read-out is a single SYNC_2D TR */
+   size_t   _numOutputs;        /*!< Number of outputs (1 unless DelayDruConfig::multiOutput) */
+   uint32_t _maxDelay;          /*!< max over the whole delay table */
    size_t   _ringSamplesPerCh;  /*!< next_pow2(frameSamples + maxDelay) */
    size_t   _ringMask;          /*!< _ringSamplesPerCh - 1; ring offsets wrap with '& _ringMask' (the size is a power
                                      of two), avoiding a 64-bit remainder library call per frame */
@@ -119,28 +149,23 @@ template <typename T> class DelayDru final : public VirtualOp {
 
    NodeInfo _nodeInfo; /*!< Node name, parameters, and ID */
 
-   // ── Execution pipelines. Which one runs is decided once in the constructor from the delay
-   //    values, so exec() is a plain call with no per-frame branching on the delay layout. Each
-   //    is a complete frame: write-in, read-out, cache maintenance, write-offset advance. ──
-   void (DelayDru::*_pExec)() = &DelayDru::execPerChannel; /*!< Pipeline selected by the constructor: execUniform or execPerChannel */
-
-   /*!< Pipeline for equal delays on every channel: one read offset, one read-out transfer. */
-   void execUniform() noexcept;
-
-   /*!< Pipeline for per-channel delays: one read offset and one read-out transfer per channel. */
-   void execPerChannel() noexcept;
+   /*!< Recompute _uniformDelay[k] for every output from _delaySamples. */
+   void refreshUniformDelay() noexcept;
 
 #if !defined(HOST_EMULATION)
    // ── DMA engine resources (target only) — shared DMARuntime channel, borrowed ──
    uint8_t             *_pCtx = nullptr; /*!< DmaUtils context of the shared DMARuntime (borrowed, not owned) */
    AlignedBuffer        _pTrMem;         /*!< Pre-built write-in TR (addr/daddr patched per frame) */
-   AlignedBuffer        _pTrMemRead;     /*!< Pre-built read-out TR, reused for every channel (addr/daddr patched per frame) */
+   AlignedBuffer        _pTrMemRead1D;   /*!< Pre-built SYNC_1D read-out TR, reused for every channel of every non-uniform output
+                                              (addr/daddr patched per frame) */
+   AlignedBuffer        _pTrMemRead2D;   /*!< Pre-built SYNC_2D read-out TR, reused for every uniform output (addr/daddr patched
+                                              per frame) */
    int32_t              _chId = 0;       /*!< Shared DMARuntime channel id this node submits on (always 0) */
 
    // ── Transfer descriptor templates — built ONCE in the constructor (syncType,
    //    dmaDfmt, circProp, and the fixed transferDim counts/dims never change
    //    frame-to-frame). The constructor runs prepareTr ONCE per template into
-   //    _pTrMem / _pTrMemRead; exec() then only patches the two moving address
+   //    _pTrMem / _pTrMemRead1D / _pTrMemRead2D; exec() then only patches the two moving address
    //    fields (tr->addr / tr->daddr) in that pre-built TR memory and submits,
    //    so the structural prepareTr parse is lifted out of the per-frame hot
    //    loop while staying in the low-latency direct-TR path. ──
@@ -154,11 +179,13 @@ template <typename T> class DelayDru final : public VirtualOp {
    DmaUtilsAutoInc3d_TransferProp _tpWriteInBulk;
    DmaUtilsAutoInc3d_TransferProp _tpWriteInTail; /*!< unused: kept zeroed, sicnt0==0 => skipped in exec() */
 
-   // Read-out, circDir=SRC, icnt0=frameBytes. Chosen once in the constructor:
+   // Read-out, circDir=SRC, icnt0=frameBytes. Both kinds are built once in the constructor, because
+   // setParams can switch an output between them:
    //  - per-channel delays: one SYNC_1D TR per channel, channel-agnostic (only ioPointers move
    //    per channel/frame);
-   //  - uniform delay (_uniformDelay): one SYNC_2D TR for all channels, icnt1=numChannels,
-   //    source stride ringBytesPerCh, destination stride frameBytes.
+   //  - uniform delay (_uniformDelay[k]): one SYNC_2D TR for all channels of output k,
+   //    icnt1=numChannels, source stride ringBytesPerCh, destination stride frameBytes.
+   // _tpReadOutBulk is the template both are prepared from, one after the other.
    // No tiling, same CIRC1-safety rationale.
    DmaUtilsAutoInc3d_TransferProp _tpReadOutBulk;
    DmaUtilsAutoInc3d_TransferProp _tpReadOutTail; /*!< unused: kept zeroed, sicnt0==0 => skipped in exec() */
@@ -166,7 +193,7 @@ template <typename T> class DelayDru final : public VirtualOp {
    /*!< Submit one pre-built TR on the shared runtime channel (id 0): patch the
         source/destination addresses in place (tr->addr/tr->daddr), then
         configure -> trigger -> wait -> deconfigure. `trMem` is one of the
-        constructor-prepared buffers (_pTrMem / _pTrMemRead). */
+        constructor-prepared buffers (_pTrMem / _pTrMemRead1D / _pTrMemRead2D). */
    void runPreparedTr(uint8_t *trMem, const void *src, void *dst) noexcept;
 #endif
 
@@ -186,13 +213,14 @@ template <typename T> class DelayDru final : public VirtualOp {
     * @param [in] pInputs  : Input buffer descriptors; exactly one non-interleaved buffer
     *                        [numChannels][frameSamples] in L2, rows packed (pitch of one row). Its @c pBuf is the
     *                        initial input pointer, rebound later by @ref setAddr.
-    * @param [in] pOutputs : Output buffer descriptors; exactly one buffer with the input's width and height, rows
-    *                        packed.
+    * @param [in] pOutputs : Output buffer descriptors; one buffer per output (exactly one unless
+    *                        DelayDruConfig::multiOutput), each with the input's width and height, rows packed.
     * @param [in] pStates  : State buffer descriptors; exactly one buffer, the NON-CACHEABLE DDR ring with one row per
     *                        channel (at least numChannels rows). Its @c pitchBytes must equal @ref ringBytes, and the
     *                        buffer must be aligned to it, as documented on the class.
     * @param [in] pConfig  : Construction-time parameters; required, with a non-null @c pDelaySamples (and, on the
-    *                        target, a ready @c pDmaRuntime).
+    *                        target, a ready @c pDmaRuntime). With @c multiOutput, @c numOutputs must be 1 to
+    *                        @c kMaxDstAddr and match the number of output buffers.
     * @param [in] nodeName : Name of the node
     * @param [in] nodeId   : ID of the node
     * @param [in] errorCtx : Error context for reporting constructor errors
@@ -222,9 +250,9 @@ template <typename T> class DelayDru final : public VirtualOp {
     * @brief Get the address of an output buffer.
     *
     * Buffer Address Mapping:
-    * - index 0: output buffer (@ref _out) - managed by setAddr()
+    * - index k: output buffer k (@ref _out) - managed by setAddr()
     *
-    * @param[in]  index : Index of the output buffer (0)
+    * @param[in]  index : Index of the output buffer (0 to numOutputs - 1)
     * @retval     void* : Pointer to the output buffer, or nullptr if the index is invalid
     */
    void *getOutputAddr(size_t index) const noexcept override;
@@ -235,12 +263,12 @@ template <typename T> class DelayDru final : public VirtualOp {
    size_t getNumInputs() const noexcept override;
 
    /**
-    * @brief Get the number of output buffers (1).
+    * @brief Get the number of output buffers (1, or DelayDruConfig::numOutputs with multiOutput).
     */
    size_t getNumOutputs() const noexcept override;
 
    /**
-    * @brief Update _in / _out from addrs.src[0] / addrs.dst[0].
+    * @brief Update _in / _out from addrs.src[0] / addrs.dst[0..numOutputs-1].
     *
     * Unlike DMAXfer (whose addresses are fixed at construction), DelayDru
     * keeps the ring write offset live across frames as internal state, so
@@ -252,9 +280,53 @@ template <typename T> class DelayDru final : public VirtualOp {
    void setAddr(SetAddr_t &addrs, SetAddrMode_t mode) noexcept override;
 
    /**
-    * @brief Execute one frame of the delay: write-in (circular DST) then
-    *        one read-out per channel (circular SRC), then advance the ring
-    *        write offset.  On HOST_EMULATION, runs the equivalent CPU ring
+    * @brief Update the delays at runtime.
+    *
+    * The new delays take effect on the next @ref exec. They are read from the ring, which still holds the last
+    * ring-size samples of input, so there is no cross-fade: a change steps the output. An output can switch
+    * between equal and different delays across its channels; the read-out layout follows.
+    *
+    * @param [in] paramId  : Parameter ID, see @ref DelayDruParamId
+    * @param [in] value    : For kDelay, numOutputs * numChannels uint32_t delays, row-major [numOutputs][numChannels];
+    *                        for kDelayAll, one uint32_t applied to every channel of every output; for
+    *                        kDelayOutput + k, numChannels uint32_t delays of output k only. Each delay is at
+    *                        most @ref maxRuntimeDelay
+    * @param [in] size     : Size of @p value in bytes: at least numOutputs * numChannels * sizeof(uint32_t) for
+    *                        kDelay, at least sizeof(uint32_t) for kDelayAll, at least numChannels * sizeof(uint32_t)
+    *                        for kDelayOutput + k
+    * @param [in] errorCtx : Error context for reporting errors
+    * @retval true         : Delays updated
+    * @retval false        : Validation failed; the delays are unchanged
+    */
+   bool setParams(uint16_t paramId, void *value, size_t size, ErrorCtxt &errorCtx) noexcept override;
+
+   /**
+    * @brief Retrieve the current delays.
+    *
+    * If the buffer is too small, it fails (returns `false`) and writes the required byte count into `*size`.
+    *
+    * @param [in]     paramId  : Parameter ID to query, kDelay or kDelayOutput + k, see @ref DelayDruParamId
+    * @param [out]    value    : Buffer receiving numOutputs * numChannels uint32_t delays, row-major, for kDelay;
+    *                            numChannels uint32_t delays of output k for kDelayOutput + k
+    * @param [in,out] size     : In: capacity of @p value in bytes. Out: bytes required (numOutputs * numChannels *
+    *                            sizeof(uint32_t) for kDelay, numChannels * sizeof(uint32_t) for kDelayOutput + k)
+    * @param [in]     errorCtx : Error context for reporting errors
+    * @retval true             : Delays retrieved
+    * @retval false            : Failed to retrieve the delays
+    */
+   bool getParams(uint16_t paramId, void *value, size_t *size, ErrorCtxt &errorCtx) noexcept override;
+
+   /**
+    * @brief Largest delay @ref setParams accepts, in samples: ringSamplesPerCh - frameSamples.
+    *
+    * At least the largest delay given at construction; larger when the ring was rounded up to a power of two.
+    */
+   uint32_t maxRuntimeDelay() const noexcept;
+
+   /**
+    * @brief Execute one frame of the delay: write-in (circular DST) then, for each
+    *        output, one read-out (uniform delay) or one per channel (circular SRC),
+    *        then advance the ring write offset.  On HOST_EMULATION, runs the equivalent CPU ring
     *        model instead.
     */
    void exec() noexcept override;
@@ -272,7 +344,7 @@ template <typename T> class DelayDru final : public VirtualOp {
     *        returned size (see class-level documentation).
     *
     * @param frameSamples Samples per channel per frame.
-    * @param maxDelay     max(pDelaySamples[0..numChannels-1]).
+    * @param maxDelay     Maximum delay over the whole delay table (all outputs and channels).
     * @param numChannels  Number of channels (unused in the per-channel size
     *                     computation; kept for signature symmetry / future use).
     * @retval size_t      Per-channel ring size in bytes: next_pow2(frameSamples + maxDelay) * sizeof(T).

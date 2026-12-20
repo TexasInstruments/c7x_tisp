@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #define TISP_DDT_MAX_CHANNELS 8U
+#define TISP_DDT_MAX_OUTPUTS  2U
 
 #ifdef __cplusplus
 extern "C" {
@@ -13,10 +14,11 @@ typedef struct {
    uint32_t testID;
    uint32_t numChannels;
    uint32_t frameSamples;
-   uint32_t maxDelay;          /* max across all channels — ring sizing */
-   uint32_t delaySamples[TISP_DDT_MAX_CHANNELS]; /* per-channel delay in samples */
+   uint32_t maxDelay;          /* max across the whole delay table — ring sizing */
+   uint32_t delaySamples[TISP_DDT_MAX_OUTPUTS][TISP_DDT_MAX_CHANNELS]; /* [output][channel] delay in samples */
    uint32_t numFrames;
    uint32_t numReps;           /* warm-loop repetition count */
+   uint32_t numOutputs;        /* DelayDru outputs (1 = legacy single output) */
 } TISP_delayDru_testParams_t;
 
 void TISP_delayDru_getTestParams(

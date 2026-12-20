@@ -46,29 +46,37 @@
 #endif
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Natural-C reference — ported from PoC App_delayReference()
+// Natural-C reference — ported from PoC App_delayReference(), extended to several outputs.
 // Operates on a float ring of size numChannels * ringSamplesPerCh.
 // writeOff is the shared write position (samples, modulo ringSamplesPerCh).
+// Every output reads the same ring (written once per frame) with its own delay row:
+// outFrames[k] is output k, delaySamples[k * delayStride + c] the delay of channel c on output k.
 // ─────────────────────────────────────────────────────────────────────────────
 
-static void delayReference_cn(const float *inFrame, float *outFrame,
+static void delayReference_cn(const float *inFrame, float *const *outFrames, uint32_t numOutputs,
                                float *ring, uint32_t ringSamplesPerCh,
                                uint32_t writeOff,
                                uint32_t frameSamples, uint32_t numChannels,
-                               const uint32_t *delaySamples)
+                               const uint32_t *delaySamples, uint32_t delayStride)
 {
    for (uint32_t c = 0; c < numChannels; c++) {
-      float       *chRing  = ring + c * ringSamplesPerCh;
-      const float *chIn    = inFrame  + c * frameSamples;
-      float       *chOut   = outFrame + c * frameSamples;
-      uint32_t     readOff = (writeOff + ringSamplesPerCh - delaySamples[c])
-                             % ringSamplesPerCh;
+      float       *chRing = ring + c * ringSamplesPerCh;
+      const float *chIn   = inFrame + c * frameSamples;
 
       for (uint32_t n = 0; n < frameSamples; n++) {
          chRing[(writeOff + n) % ringSamplesPerCh] = chIn[n];
       }
-      for (uint32_t n = 0; n < frameSamples; n++) {
-         chOut[n] = chRing[(readOff + n) % ringSamplesPerCh];
+   }
+   for (uint32_t k = 0; k < numOutputs; k++) {
+      for (uint32_t c = 0; c < numChannels; c++) {
+         const float *chRing  = ring + c * ringSamplesPerCh;
+         float       *chOut   = outFrames[k] + c * frameSamples;
+         uint32_t     readOff = (writeOff + ringSamplesPerCh - delaySamples[k * delayStride + c])
+                                % ringSamplesPerCh;
+
+         for (uint32_t n = 0; n < frameSamples; n++) {
+            chOut[n] = chRing[(readOff + n) % ringSamplesPerCh];
+         }
       }
    }
 }
@@ -83,6 +91,286 @@ static uint32_t nextPow2(uint32_t v)
    uint32_t p = 1U;
    while (p < v) p <<= 1U;
    return p;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Runtime delay update (DelayDru::setParams / getParams).
+//
+// Runs a fresh node for a few frames, switches every output to a new delay table, and runs
+// more frames, checking each frame's outputs against the CPU reference (whose delays change
+// at the same frame). The input differs every frame, so a wrong delay cannot hide behind a
+// repeating input. The new table alternates per output between "same delay on every channel"
+// (even outputs, set to the largest delay the ring allows) and "a different delay per
+// channel" (odd outputs), so across the cases outputs switch in both directions between the
+// single-transfer and per-channel read-outs. Also checks that a rejected update leaves the
+// delays unchanged. Per-output access (kDelayOutput + k) is checked the same way: reading
+// every row, rejected row updates, and a one-output update that leaves the other rows alone.
+// Returns 1 on any failure.
+// ─────────────────────────────────────────────────────────────────────────────
+
+static int delayRuntimeUpdate_test(const TISP_delayDru_testParams_t &prm, uint8_t *ringExt,
+                                   TISP::misc::DMARuntime &dmaRt, const char *memTag)
+{
+   const uint32_t numChannels  = prm.numChannels;
+   const uint32_t numOutputs   = prm.numOutputs;
+   const uint32_t frameSamples = prm.frameSamples;
+   const uint32_t frameElems   = numChannels * frameSamples;
+   const uint32_t ringSamplesPerCh = nextPow2(frameSamples + prm.maxDelay);
+   const uint32_t numDelays    = numOutputs * numChannels;
+   const uint32_t framesBefore = 3U;
+   const uint32_t framesAfter  = 6U;
+   int            fail         = 0;
+
+   uint32_t oldTable[TISP_DDT_MAX_OUTPUTS * TISP_DDT_MAX_CHANNELS];
+   for (uint32_t k = 0; k < numOutputs; k++) {
+      for (uint32_t c = 0; c < numChannels; c++) {
+         oldTable[k * numChannels + c] = prm.delaySamples[k][c];
+      }
+   }
+
+   float *outFrames[TISP_DDT_MAX_OUTPUTS];
+   for (uint32_t k = 0; k < numOutputs; k++) {
+      outFrames[k] = (k == 0U) ? gOutFrameL2_A : gOutFrameL2_X[k - 1U];
+   }
+
+   TISP::ErrorCtxt errCtx;
+   const size_t                 rowBytes = static_cast<size_t>(frameSamples) * sizeof(float);
+   const TISP::TISP_BufDesc2D   inDesc   = {gInFrameL2, TISP::ElementDType<float>::value, frameSamples, numChannels, rowBytes, 0U};
+   TISP::TISP_BufDesc2D         outDescs[TISP_DDT_MAX_OUTPUTS];
+   for (uint32_t k = 0; k < numOutputs; k++) {
+      outDescs[k] = {outFrames[k], TISP::ElementDType<float>::value, frameSamples, numChannels, rowBytes, 0U};
+   }
+   const TISP::TISP_BufDesc2D   stateDesc = {ringExt, TISP::ElementDType<float>::value, ringSamplesPerCh, numChannels,
+                                             static_cast<size_t>(ringSamplesPerCh) * sizeof(float), 0U};
+   const TISP::TISP_BufDescList inputs    = {&inDesc, 1U};
+   const TISP::TISP_BufDescList outputs   = {outDescs, numOutputs};
+   const TISP::TISP_BufDescList states    = {&stateDesc, 1U};
+   TISP::misc::DelayDruConfig   config;
+   config.pDelaySamples = oldTable;
+   config.pDmaRuntime   = &dmaRt;
+   config.multiOutput   = (numOutputs > 1U);
+   config.numOutputs    = numOutputs;
+   TISP::NodePtr node = TISP::NodePtr(
+      TISP::make_unique_node<TISP::misc::DelayDru<float>>(&inputs, &outputs, &states, &config, "DelayDru", 0U, errCtx));
+   if (!node || !errCtx.isSuccess()) {
+      printf("[%s] testID=%u: runtime-update node construction failed\n", memTag, prm.testID);
+      return 1;
+   }
+   TISP::misc::DelayDru<float> *pDru = static_cast<TISP::misc::DelayDru<float> *>(node.get());
+
+   // New table: even outputs the same largest-allowed delay on every channel, odd outputs a spread across channels.
+   const uint32_t maxRt = pDru->maxRuntimeDelay();
+   uint32_t newTable[TISP_DDT_MAX_OUTPUTS * TISP_DDT_MAX_CHANNELS];
+   for (uint32_t k = 0; k < numOutputs; k++) {
+      for (uint32_t c = 0; c < numChannels; c++) {
+         newTable[k * numChannels + c] = ((k % 2U) == 0U) ? maxRt : ((maxRt / numChannels) * c);
+      }
+   }
+
+   // getParams returns the construction delays
+   uint32_t readBack[TISP_DDT_MAX_OUTPUTS * TISP_DDT_MAX_CHANNELS];
+   size_t   readSize = numDelays * sizeof(uint32_t);
+   TISP::ErrorCtxt getCtx;
+   if (!pDru->getParams(static_cast<uint16_t>(TISP::misc::DelayDruParamId::kDelay), readBack, &readSize, getCtx) ||
+       (readSize != (numDelays * sizeof(uint32_t))) || (memcmp(readBack, oldTable, readSize) != 0)) {
+      printf("[%s] testID=%u: getParams did not return the construction delays\n", memTag, prm.testID);
+      fail = 1;
+   }
+
+   // kDelayOutput + k returns row k of the construction table.
+   const uint16_t idOut = static_cast<uint16_t>(TISP::misc::DelayDruParamId::kDelayOutput);
+   for (uint32_t k = 0; k < numOutputs; k++) {
+      uint32_t rowBack[TISP_DDT_MAX_CHANNELS];
+      size_t   rowSize = numChannels * sizeof(uint32_t);
+      TISP::ErrorCtxt rowCtx;
+      if (!pDru->getParams(static_cast<uint16_t>(idOut + k), rowBack, &rowSize, rowCtx) ||
+          (rowSize != (numChannels * sizeof(uint32_t))) ||
+          (memcmp(rowBack, &oldTable[k * numChannels], rowSize) != 0)) {
+         printf("[%s] testID=%u: getParams(kDelayOutput + %u) did not return that output's delays\n", memTag,
+                prm.testID, k);
+         fail = 1;
+      }
+   }
+
+   // Rejected updates must leave the delays unchanged: a delay beyond the ring, a short buffer, a bad id, null.
+   {
+      uint32_t bad[TISP_DDT_MAX_OUTPUTS * TISP_DDT_MAX_CHANNELS];
+      memcpy(bad, newTable, sizeof(bad));
+      bad[numDelays - 1U] = maxRt + 1U;
+      TISP::ErrorCtxt e1, e2, e3, e4;
+      const uint16_t  id = static_cast<uint16_t>(TISP::misc::DelayDruParamId::kDelay);
+      const bool rejected = !pDru->setParams(id, bad, numDelays * sizeof(uint32_t), e1) &&
+                            !pDru->setParams(id, newTable, (numDelays * sizeof(uint32_t)) - 1U, e2) &&
+                            !pDru->setParams(static_cast<uint16_t>(99U), newTable, numDelays * sizeof(uint32_t), e3) &&
+                            !pDru->setParams(id, nullptr, numDelays * sizeof(uint32_t), e4);
+      readSize = numDelays * sizeof(uint32_t);
+      TISP::ErrorCtxt e5;
+      (void) pDru->getParams(id, readBack, &readSize, e5);
+      if (!rejected || (memcmp(readBack, oldTable, numDelays * sizeof(uint32_t)) != 0)) {
+         printf("[%s] testID=%u: invalid setParams was accepted or changed the delays\n", memTag, prm.testID);
+         fail = 1;
+      }
+   }
+
+   // Rejected per-output updates: output out of range, short buffer, a delay beyond the ring, null value.
+   {
+      uint32_t row[TISP_DDT_MAX_CHANNELS];
+      for (uint32_t c = 0; c < numChannels; c++) {
+         row[c] = (maxRt / 4U) + c;
+      }
+      uint32_t badRow[TISP_DDT_MAX_CHANNELS];
+      memcpy(badRow, row, sizeof(badRow));
+      badRow[numChannels - 1U] = maxRt + 1U;
+      TISP::ErrorCtxt r1, r2, r3, r4;
+      const uint16_t  idLast = static_cast<uint16_t>(idOut + (numOutputs - 1U));
+      const bool rejected = !pDru->setParams(static_cast<uint16_t>(idOut + numOutputs), row,
+                                             numChannels * sizeof(uint32_t), r1) &&
+                            !pDru->setParams(idLast, row, (numChannels * sizeof(uint32_t)) - 1U, r2) &&
+                            !pDru->setParams(idLast, badRow, numChannels * sizeof(uint32_t), r3) &&
+                            !pDru->setParams(idLast, nullptr, numChannels * sizeof(uint32_t), r4);
+      readSize = numDelays * sizeof(uint32_t);
+      TISP::ErrorCtxt r5;
+      (void) pDru->getParams(static_cast<uint16_t>(TISP::misc::DelayDruParamId::kDelay), readBack, &readSize, r5);
+      if (!rejected || (memcmp(readBack, oldTable, numDelays * sizeof(uint32_t)) != 0)) {
+         printf("[%s] testID=%u: invalid kDelayOutput was accepted or changed the delays\n", memTag, prm.testID);
+         fail = 1;
+      }
+      // An output past the last one is not readable either.
+      size_t   rowSize = numChannels * sizeof(uint32_t);
+      TISP::ErrorCtxt r6;
+      if (pDru->getParams(static_cast<uint16_t>(idOut + numOutputs), row, &rowSize, r6)) {
+         printf("[%s] testID=%u: getParams accepted an output out of range\n", memTag, prm.testID);
+         fail = 1;
+      }
+   }
+
+   // kDelayAll: a single delay for every channel of every output. Rejected when too large; accepted
+   // at the limit; after the last frame below it is checked against the reference as well.
+   const uint16_t idAll = static_cast<uint16_t>(TISP::misc::DelayDruParamId::kDelayAll);
+   {
+      uint32_t tooBig = maxRt + 1U;
+      TISP::ErrorCtxt e7, e8;
+      if (pDru->setParams(idAll, &tooBig, sizeof(uint32_t), e7) || pDru->setParams(idAll, &tooBig, 1U, e8)) {
+         printf("[%s] testID=%u: invalid kDelayAll was accepted\n", memTag, prm.testID);
+         fail = 1;
+      }
+      readSize = numDelays * sizeof(uint32_t);
+      TISP::ErrorCtxt e9;
+      (void) pDru->getParams(static_cast<uint16_t>(TISP::misc::DelayDruParamId::kDelay), readBack, &readSize, e9);
+      if (memcmp(readBack, oldTable, numDelays * sizeof(uint32_t)) != 0) {
+         printf("[%s] testID=%u: a rejected kDelayAll changed the delays\n", memTag, prm.testID);
+         fail = 1;
+      }
+   }
+
+   static float refOutAll[TISP_DDT_MAX_OUTPUTS][TISP_DDT_MAX_FRAME_ELEMS];
+   float       *refOutPtrs[TISP_DDT_MAX_OUTPUTS];
+   for (uint32_t k = 0; k < numOutputs; k++) {
+      refOutPtrs[k] = refOutAll[k];
+   }
+   memset(gRefRing, 0, ringSamplesPerCh * numChannels * sizeof(float));
+
+   // Frames 0..framesBefore-1 use oldTable, then newTable (kDelay), then outTable (newTable with the last
+   // output replaced through kDelayOutput), then, for the last two frames, one delay on every channel and
+   // output (kDelayAll). allDelay is half the largest allowed, so it differs from the tables' same-delay rows.
+   const uint32_t lastOut = numOutputs - 1U;
+   uint32_t       outTable[TISP_DDT_MAX_OUTPUTS * TISP_DDT_MAX_CHANNELS];
+   memcpy(outTable, newTable, numDelays * sizeof(uint32_t));
+   for (uint32_t c = 0; c < numChannels; c++) {
+      outTable[lastOut * numChannels + c] = (maxRt * (c + 1U)) / (numChannels + 1U);
+   }
+   const uint32_t allDelay = maxRt / 2U;
+   uint32_t       allTable[TISP_DDT_MAX_OUTPUTS * TISP_DDT_MAX_CHANNELS];
+   for (uint32_t i = 0; i < numDelays; i++) {
+      allTable[i] = allDelay;
+   }
+   const uint32_t frameOut = framesBefore + 2U;
+   const uint32_t frameAll = framesBefore + framesAfter - 2U;
+
+   uint32_t writeOff = 0U;
+   for (uint32_t f = 0; f < (framesBefore + framesAfter); f++) {
+      if (f == frameOut) {
+         TISP::ErrorCtxt outCtx;
+         if (!pDru->setParams(static_cast<uint16_t>(idOut + lastOut), &outTable[lastOut * numChannels],
+                              numChannels * sizeof(uint32_t), outCtx)) {
+            printf("[%s] testID=%u: kDelayOutput rejected a valid row: %s\n", memTag, prm.testID, outCtx.getMessage());
+            return 1;
+         }
+         readSize = numDelays * sizeof(uint32_t);
+         TISP::ErrorCtxt e11;
+         (void) pDru->getParams(static_cast<uint16_t>(TISP::misc::DelayDruParamId::kDelay), readBack, &readSize, e11);
+         if (memcmp(readBack, outTable, numDelays * sizeof(uint32_t)) != 0) {
+            printf("[%s] testID=%u: kDelayOutput changed more than output %u\n", memTag, prm.testID, lastOut);
+            fail = 1;
+         }
+      }
+      if (f == frameAll) {
+         TISP::ErrorCtxt allCtx;
+         if (!pDru->setParams(idAll, const_cast<uint32_t *>(&allDelay), sizeof(uint32_t), allCtx)) {
+            printf("[%s] testID=%u: kDelayAll rejected a valid delay: %s\n", memTag, prm.testID, allCtx.getMessage());
+            return 1;
+         }
+         readSize = numDelays * sizeof(uint32_t);
+         TISP::ErrorCtxt e10;
+         (void) pDru->getParams(static_cast<uint16_t>(TISP::misc::DelayDruParamId::kDelay), readBack, &readSize, e10);
+         if (memcmp(readBack, allTable, numDelays * sizeof(uint32_t)) != 0) {
+            printf("[%s] testID=%u: getParams did not return the kDelayAll delays\n", memTag, prm.testID);
+            fail = 1;
+         }
+      }
+      if (f == framesBefore) {
+         TISP::ErrorCtxt setCtx;
+         if (!pDru->setParams(static_cast<uint16_t>(TISP::misc::DelayDruParamId::kDelay), newTable,
+                              numDelays * sizeof(uint32_t), setCtx)) {
+            printf("[%s] testID=%u: setParams rejected a valid table: %s\n", memTag, prm.testID, setCtx.getMessage());
+            return 1;
+         }
+         readSize = numDelays * sizeof(uint32_t);
+         TISP::ErrorCtxt e6;
+         (void) pDru->getParams(static_cast<uint16_t>(TISP::misc::DelayDruParamId::kDelay), readBack, &readSize, e6);
+         if (memcmp(readBack, newTable, numDelays * sizeof(uint32_t)) != 0) {
+            printf("[%s] testID=%u: getParams did not return the updated delays\n", memTag, prm.testID);
+            fail = 1;
+         }
+      }
+
+      for (uint32_t c = 0; c < numChannels; c++) {
+         for (uint32_t n = 0; n < frameSamples; n++) {
+            gInFrameL2[c * frameSamples + n] = static_cast<float>(prm.testID * 10000U + f * 7919U + c * 1000U + n);
+         }
+      }
+#if !defined(HOST_EMULATION)
+      (void) CacheP_wb(gInFrameL2, static_cast<int32_t>(frameElems * sizeof(float)), CacheP_TYPE_ALLD);
+      for (uint32_t k = 0; k < numOutputs; k++) {
+         (void) CacheP_inv(outFrames[k], static_cast<int32_t>(frameElems * sizeof(float)), CacheP_TYPE_ALLD);
+      }
+#endif
+      node->exec();
+#if !defined(HOST_EMULATION)
+      for (uint32_t k = 0; k < numOutputs; k++) {
+         (void) CacheP_inv(outFrames[k], static_cast<int32_t>(frameElems * sizeof(float)), CacheP_TYPE_ALLD);
+      }
+#endif
+
+      delayReference_cn(gInFrameL2, refOutPtrs, numOutputs, gRefRing, ringSamplesPerCh, writeOff,
+                        frameSamples, numChannels,
+                        (f < framesBefore) ? oldTable
+                        : ((f < frameOut)  ? newTable
+                        : ((f < frameAll)  ? outTable : allTable)), numChannels);
+      writeOff = (writeOff + frameSamples) % ringSamplesPerCh;
+
+      for (uint32_t k = 0; k < numOutputs; k++) {
+         if (memcmp(outFrames[k], refOutAll[k], frameElems * sizeof(float)) != 0) {
+            printf("[%s] testID=%u: runtime update, frame %u output %u/%u mismatch (%s)\n", memTag,
+                   prm.testID, f, k, numOutputs,
+                   (f < framesBefore) ? "before the update"
+                   : ((f < frameOut) ? "after kDelay" : ((f < frameAll) ? "after kDelayOutput" : "after kDelayAll")));
+            fail = 1;
+         }
+      }
+   }
+
+   return fail;
 }
 
 // pProfile slots per run: [0..2] A, [3..5] B, [6..8] C, [9..11] D (each init/opt/warm).
@@ -174,9 +462,31 @@ static int TISP_delayDru_d(uint32_t *pProfile,
          continue;
       }
 
+      const uint32_t numOutputs = currPrm.numOutputs;
+      if ((numOutputs < 1U) || (numOutputs > (TISP_DDT_MAX_EXTRA_OUTPUTS + 1U))) {
+         printf("[%s tpi=%d] testID=%u: numOutputs=%u exceeds the memory map's output buffers\n",
+                memTag, tpi, currPrm.testID, numOutputs);
+         fail = 1;
+         continue;
+      }
+
+      // Delay table [numOutputs][numChannels], row-major, as DelayDruConfig::pDelaySamples expects
+      // (the idat rows are padded to TISP_DDT_MAX_CHANNELS). Output 0's row alone feeds the
+      // single-output Approaches B/C/D.
+      uint32_t delayTable[TISP_DDT_MAX_OUTPUTS * TISP_DDT_MAX_CHANNELS];
+      for (uint32_t k = 0; k < numOutputs; k++) {
+         for (uint32_t c = 0; c < numChannels; c++) {
+            delayTable[k * numChannels + c] = currPrm.delaySamples[k][c];
+         }
+      }
       uint32_t delaySamples[TISP_DDT_MAX_CHANNELS];
-      memcpy(delaySamples, currPrm.delaySamples,
-             TISP_DDT_MAX_CHANNELS * sizeof(uint32_t));
+      memcpy(delaySamples, currPrm.delaySamples[0], TISP_DDT_MAX_CHANNELS * sizeof(uint32_t));
+
+      // Output k of Approach A: gOutFrameL2_A for k = 0, gOutFrameL2_X[k - 1] otherwise.
+      float *outFramesA[TISP_DDT_MAX_OUTPUTS];
+      for (uint32_t k = 0; k < numOutputs; k++) {
+         outFramesA[k] = (k == 0U) ? gOutFrameL2_A : gOutFrameL2_X[k - 1U];
+      }
 
       // ── Seed input (fixed ramp per channel; same every exec for reproducibility) ──
       for (uint32_t c = 0; c < numChannels; c++) {
@@ -209,7 +519,9 @@ static int TISP_delayDru_d(uint32_t *pProfile,
       (void) CacheP_wb(gInFrameL2,      static_cast<int32_t>(frameElems * sizeof(float)),      CacheP_TYPE_ALLD);
       (void) CacheP_wb(extPool,         static_cast<int32_t>(poolBytes),                       CacheP_TYPE_ALLD);
       (void) CacheP_wb(gDelayStateL2,   static_cast<int32_t>(TISP_DDT_MAX_STATE_BYTES_TOTAL),  CacheP_TYPE_ALLD);
-      (void) CacheP_inv(gOutFrameL2_A,  static_cast<int32_t>(frameElems * sizeof(float)),      CacheP_TYPE_ALLD);
+      for (uint32_t k = 0; k < numOutputs; k++) {
+         (void) CacheP_inv(outFramesA[k], static_cast<int32_t>(frameElems * sizeof(float)),     CacheP_TYPE_ALLD);
+      }
 #endif
 
       // ══════════════════════════════════════════════════════════════════════
@@ -221,14 +533,19 @@ static int TISP_delayDru_d(uint32_t *pProfile,
       TI_profile_start(TI_PROFILE_KERNEL_INIT);
       const size_t                 frameRowBytesA = static_cast<size_t>(frameSamples) * sizeof(float);
       const TISP::TISP_BufDesc2D   inDescA    = {gInFrameL2, TISP::ElementDType<float>::value, frameSamples, numChannels, frameRowBytesA, 0U};
-      const TISP::TISP_BufDesc2D   outDescA   = {gOutFrameL2_A, TISP::ElementDType<float>::value, frameSamples, numChannels, frameRowBytesA, 0U};
+      TISP::TISP_BufDesc2D         outDescsA[TISP_DDT_MAX_OUTPUTS];
+      for (uint32_t k = 0; k < numOutputs; k++) {
+         outDescsA[k] = {outFramesA[k], TISP::ElementDType<float>::value, frameSamples, numChannels, frameRowBytesA, 0U};
+      }
       const TISP::TISP_BufDesc2D   stateDescA = {ringExt, TISP::ElementDType<float>::value, ringSamplesPerCh, numChannels,
                                                  static_cast<size_t>(ringSamplesPerCh) * sizeof(float), 0U};
       const TISP::TISP_BufDescList inputsA    = {&inDescA, 1U};
-      const TISP::TISP_BufDescList outputsA   = {&outDescA, 1U};
+      const TISP::TISP_BufDescList outputsA   = {outDescsA, numOutputs};
       const TISP::TISP_BufDescList statesA    = {&stateDescA, 1U};
       TISP::misc::DelayDruConfig   configA;
-      configA.pDelaySamples  = delaySamples;
+      configA.pDelaySamples  = delayTable;
+      configA.multiOutput    = (numOutputs > 1U);
+      configA.numOutputs     = numOutputs;
       configA.pDmaRuntime   = &dmaRt;   // shared runtime: every case reuses its channel 0
       TISP::NodePtr delayDru = TISP::NodePtr(
          TISP::make_unique_node<TISP::misc::DelayDru<float>>(
@@ -263,12 +580,16 @@ static int TISP_delayDru_d(uint32_t *pProfile,
 
 #if !defined(HOST_EMULATION)
       // DRU wrote gOutFrameL2_A behind the CPU cache; invalidate before validating.
-      (void) CacheP_inv(gOutFrameL2_A, static_cast<int32_t>(frameElems * sizeof(float)), CacheP_TYPE_ALLD);
+      for (uint32_t k = 0; k < numOutputs; k++) {
+         (void) CacheP_inv(outFramesA[k], static_cast<int32_t>(frameElems * sizeof(float)), CacheP_TYPE_ALLD);
+      }
 #endif
 
-      // Save last warm output A for bit-exact check
-      static float outA_saved[TISP_DDT_MAX_FRAME_ELEMS];
-      memcpy(outA_saved, gOutFrameL2_A, frameElems * sizeof(float));
+      // Save last warm output of every A output for bit-exact check
+      static float outA_saved[TISP_DDT_MAX_OUTPUTS][TISP_DDT_MAX_FRAME_ELEMS];
+      for (uint32_t k = 0; k < numOutputs; k++) {
+         memcpy(outA_saved[k], outFramesA[k], frameElems * sizeof(float));
+      }
 
       pProfile[PROF_STRIDE * runIdx + 0] = (uint32_t)TI_profile_get_cycles(TI_PROFILE_KERNEL_INIT);
       pProfile[PROF_STRIDE * runIdx + 1] = (uint32_t)TI_profile_get_cycles(TI_PROFILE_KERNEL_OPT);
@@ -278,29 +599,41 @@ static int TISP_delayDru_d(uint32_t *pProfile,
 
       // ── CPU reference (run immediately after A while A's cycles are in the
       //    profile buckets so TI_profile_add_test shows Approach A cycles) ──
-      static float refOut[TISP_DDT_MAX_FRAME_ELEMS];
+      // refOutAll[0] is the reference for output 0, which B/C/D (single output, row 0) also match.
+      static float refOutAll[TISP_DDT_MAX_OUTPUTS][TISP_DDT_MAX_FRAME_ELEMS];
+      float       *refOutPtrs[TISP_DDT_MAX_OUTPUTS];
+      for (uint32_t k = 0; k < numOutputs; k++) {
+         refOutPtrs[k] = refOutAll[k];
+      }
+      float *const refOut = refOutAll[0];
       {
          uint32_t writeOff = 0U;
          memset(gRefRing, 0, ringSamplesPerCh * numChannels * sizeof(float));
          for (uint32_t k = 0; k < 1U + numReps; k++) {
-            delayReference_cn(gInFrameL2, refOut, gRefRing,
+            delayReference_cn(gInFrameL2, refOutPtrs, numOutputs, gRefRing,
                               ringSamplesPerCh, writeOff,
-                              frameSamples, numChannels, delaySamples);
+                              frameSamples, numChannels, delayTable, numChannels);
             writeOff = (writeOff + frameSamples) % ringSamplesPerCh;
          }
       }
 
-      // ── Verify A vs reference now, while A's TI_profile buckets are live ──
-      int32_t statusA = TI_compare_mem_2D_float(
-         outA_saved, refOut, 0, static_cast<double>(1e-6f),
-         frameElems, 1,
-         frameElems * sizeof(float), sizeof(float));
-      int32_t currentTestFail_A = (statusA == TI_TEST_KERNEL_FAIL) ? 1 : 0;
+      // ── Verify every A output vs reference now, while A's TI_profile buckets are live ──
+      int32_t currentTestFail_A = 0;
+      for (uint32_t k = 0; k < numOutputs; k++) {
+         int32_t statusA = TI_compare_mem_2D_float(
+            outA_saved[k], refOutAll[k], 0, static_cast<double>(1e-6f),
+            frameElems, 1,
+            frameElems * sizeof(float), sizeof(float));
+         if (statusA == TI_TEST_KERNEL_FAIL) {
+            printf("[%s tpi=%d] testID=%u: DelayDru output %u/%u mismatch\n", memTag, tpi, currPrm.testID, k, numOutputs);
+            currentTestFail_A = 1;
+         }
+      }
       fail = fail || currentTestFail_A;
 
       char desc[128];
-      snprintf(desc, sizeof(desc), "%s ch=%u frm=%u maxD=%u stKB=%u [A]",
-               memTag, numChannels, frameSamples, maxDelay, stateBytesTotal / 1024U);
+      snprintf(desc, sizeof(desc), "%s ch=%u out=%u frm=%u maxD=%u stKB=%u [A]",
+               memTag, numChannels, numOutputs, frameSamples, maxDelay, stateBytesTotal / 1024U);
       // TI_PROFILE_KERNEL_* buckets still hold Approach A values here
       TI_profile_add_test(currPrm.testID, (int)frameElems, 0, 0,
                           currentTestFail_A, desc);
@@ -613,7 +946,13 @@ static int TISP_delayDru_d(uint32_t *pProfile,
          pProfile[PROF_STRIDE * runIdx + 11] = 0U;
       }
 
-      currentTestFail = currentTestFail_A || currentTestFail_B || currentTestFail_C || currentTestFail_D;
+      // ── Runtime delay update (setParams) on a fresh node, same ring. Runs last: it rewrites
+      //    gInFrameL2 and the output frames, which Approaches A-D above compare against. ──
+      const int32_t currentTestFail_R = delayRuntimeUpdate_test(currPrm, ringExt, dmaRt, memTag);
+      fail                            = fail || currentTestFail_R;
+
+      currentTestFail = currentTestFail_A || currentTestFail_B || currentTestFail_C || currentTestFail_D ||
+                        currentTestFail_R;
 
       // ── CSV row ───────────────────────────────────────────────────────────
       fprintf(fpOutputCSV,
