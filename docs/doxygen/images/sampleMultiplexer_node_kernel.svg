@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="360" viewBox="0 0 1240 360" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="1240" height="360" fill="#ffffff"/>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#475569"/>
+    </marker>
+    <marker id="arrowTeal" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#0d9488"/>
+    </marker>
+  </defs>
+
+  <text x="620" y="34" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">SampleMultiplexer: block diagram</text>
+
+  <!-- ===== Signals: inputs 0 .. N-1 ===== -->
+  <rect x="30" y="62" width="200" height="50" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="130" y="84" text-anchor="middle" font-size="14" font-weight="700" fill="#92400e">Input 0: signal 0</text>
+  <text x="130" y="102" text-anchor="middle" font-size="12" fill="#92400e">C channels &#215; L samples, type T</text>
+  <rect x="30" y="122" width="200" height="50" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="130" y="144" text-anchor="middle" font-size="14" font-weight="700" fill="#92400e">Input 1: signal 1</text>
+  <text x="130" y="162" text-anchor="middle" font-size="12" fill="#92400e">C channels &#215; L samples, type T</text>
+  <text x="130" y="194" text-anchor="middle" font-size="18" font-weight="700" fill="#92400e">&#8942;</text>
+  <rect x="30" y="206" width="200" height="50" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="130" y="228" text-anchor="middle" font-size="14" font-weight="700" fill="#92400e">Input N-1: signal N-1</text>
+  <text x="130" y="246" text-anchor="middle" font-size="12" fill="#92400e">C channels &#215; L samples, type T</text>
+
+  <!-- ===== Control: input N ===== -->
+  <rect x="30" y="280" width="200" height="50" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+  <text x="130" y="302" text-anchor="middle" font-size="14" font-weight="700" fill="#115e59">Input N: control</text>
+  <text x="130" y="320" text-anchor="middle" font-size="12" fill="#115e59">1 row &#215; L samples, int32_t</text>
+
+  <!-- signal wires into the kernel -->
+  <line x1="230" y1="87" x2="300" y2="87" stroke="#475569" stroke-width="2"/>
+  <line x1="230" y1="147" x2="300" y2="147" stroke="#475569" stroke-width="2"/>
+  <line x1="230" y1="231" x2="300" y2="231" stroke="#475569" stroke-width="2"/>
+  <line x1="300" y1="87" x2="300" y2="231" stroke="#475569" stroke-width="2"/>
+  <line x1="300" y1="159" x2="638" y2="159" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- control: clamp -->
+  <line x1="230" y1="305" x2="358" y2="305" stroke="#0d9488" stroke-width="2" marker-end="url(#arrowTeal)"/>
+  <rect x="360" y="270" width="250" height="70" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+  <text x="485" y="295" text-anchor="middle" font-size="14" font-weight="700" fill="#115e59">Kernel: clamp per sample</text>
+  <text x="485" y="317" text-anchor="middle" font-size="12.5" fill="#115e59">k[n] = min(max(ctrl[n], 0), N - 1)</text>
+  <line x1="610" y1="305" x2="770" y2="305" stroke="#0d9488" stroke-width="2"/>
+  <line x1="770" y1="305" x2="770" y2="200" stroke="#0d9488" stroke-width="2" marker-end="url(#arrowTeal)"/>
+
+  <!-- ===== Kernel ===== -->
+  <rect x="640" y="112" width="270" height="86" rx="10" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+  <text x="775" y="138" text-anchor="middle" font-size="14" font-weight="700" fill="#0c4a6e">AUDIOLIB_sampleMultiplexer exec</text>
+  <text x="775" y="160" text-anchor="middle" font-size="12.5" fill="#0c4a6e">y[c][n] = x_k[n][c][n]</text>
+  <text x="775" y="180" text-anchor="middle" font-size="12" fill="#0c4a6e">every channel c, every sample n (a copy)</text>
+
+  <line x1="910" y1="155" x2="1008" y2="155" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- ===== Output ===== -->
+  <rect x="1010" y="120" width="200" height="70" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="1110" y="146" text-anchor="middle" font-size="14" font-weight="700" fill="#92400e">Output y</text>
+  <text x="1110" y="168" text-anchor="middle" font-size="12" fill="#92400e">C channels &#215; L samples, type T</text>
+
+  <text x="935" y="262" text-anchor="middle" font-size="12" fill="#64748b">N = 1 .. 7 signals; all buffers non-interleaved;</text>
+  <text x="935" y="280" text-anchor="middle" font-size="12" fill="#64748b">no tunable parameters and no state</text>
+</svg>
