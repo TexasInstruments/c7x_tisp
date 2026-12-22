@@ -22,10 +22,12 @@ namespace AUDIOLIB {
  * @brief Provides node-level APIs for the AUDIOLIB_gainNChSmoothing kernel from AUDIOLIB.
  * @tparam T : Supports float.
  *
- * @details Applies a separate linear gain to every channel and writes the output. When a gain changes, the node
+ * @details Applies a separate gain to every channel and writes the output. When a gain changes, the node
  *          fades to it: a symmetric ramp (constant dB per sample) or a one-pole smoother, continued across
  *          frames. Gains come from a caller-owned array (@ref GainNChSmoothingTunableParams::pGains), updatable
- *          via @ref setParams. Input and output share one layout (interleaved or non-interleaved).
+ *          via @ref setParams, in the unit set by @ref GainNChSmoothingConfig::gainUnit (linear or dB); the node
+ *          converts them to linear for the kernel. Input and output share one layout (interleaved or
+ *          non-interleaved).
  *
  * @image html gainNChSmoothing_node_kernel.svg "GainNChSmoothing node block diagram" width=800px
  **/
@@ -38,7 +40,7 @@ namespace AUDIOLIB {
  */
 enum class GainNChSmoothingParamId : uint16_t {
    kBypass   = 0, /**< kBypass: uint32_t bypass mode; `0` applies the gain, `1` copies input to output */
-   kGains    = 1, /**< kGains: target gain to set/get for each channel */
+   kGains    = 1, /**< kGains: target gain to set/get for each channel, in @ref GainNChSmoothingConfig::gainUnit */
    kFadeTime = 2, /**< kFadeTime: float fade time in ms */
    kFadeType = 3, /**< kFadeType: uint32_t fade type; `0` symmetric, `1` smooth */
    kAll      = 4  /**< kAll: all tunable params as one @ref GainNChSmoothingTunableParams payload */
@@ -50,7 +52,9 @@ enum class GainNChSmoothingParamId : uint16_t {
  * @details Required.
  */
 struct GainNChSmoothingConfig {
-   float samplingRate = 48000.0f; /*!< Sampling rate in Hz, used to convert fadeTime to samples. */
+   float    samplingRate = 48000.0f; /*!< Sampling rate in Hz, used to convert fadeTime to samples. */
+   uint32_t gainUnit     = 0U;       /*!< Unit of every gain in pGains: `0` linear, `1` dB; set at construction,
+                                          cannot be changed later. */
 };
 
 /**
@@ -63,8 +67,9 @@ struct GainNChSmoothingConfig {
  */
 template <typename T> struct GainNChSmoothingTunableParams {
    uint32_t bypassMode = 0U;      /*!< `0`: apply the gain, `1`: copy input to output. */
-   float   *pGains     = nullptr; /*!< Caller-owned array, one linear target gain per channel; required, must outlive
-                                       the node. The symmetric fade needs gains >= 0. */
+   float   *pGains     = nullptr; /*!< Caller-owned array, one target gain per channel in the config's @c gainUnit;
+                                       required, must outlive the node. Linear: the symmetric fade needs
+                                       gains >= 0. dB: [-120, 60]. */
    float fadeTime = 10.0f;        /*!< Fade time in ms: the ramp duration (symmetric) or the time constant (smooth);
                                        `0` applies the target at once. */
    uint32_t fadeType = 0U;        /*!< `0`: symmetric ramp (constant dB per sample), `1`: one-pole smoother. */
@@ -102,6 +107,14 @@ template <typename T> class GainNChSmoothing final : public VirtualOp {
    bool checkTunableParams(const GainNChSmoothingTunableParams<T> &params,
                            const char                             *funcName,
                            ErrorCtxt                              &errorCtx) noexcept;
+
+   /**
+    * @brief Converts the gains of @p params to linear and passes them, with the fade, to the kernel's set function.
+    *
+    * @param [in] params   : Checked tunable parameters
+    * @param [in] errorCtx : Error context for reporting a kernel error
+    */
+   void setKernelParams(const GainNChSmoothingTunableParams<T> &params, ErrorCtxt &errorCtx) noexcept;
 
    /**
     * @brief Hands checked tunable parameters to the kernel's set function, then keeps them.

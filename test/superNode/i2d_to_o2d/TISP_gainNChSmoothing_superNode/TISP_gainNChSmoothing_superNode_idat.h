@@ -29,6 +29,7 @@ typedef struct {
    float    samplingRate;
    float    fadeTime;
    uint32_t fadeType;
+   uint32_t gainUnit; /* 0: linear, 1: dB; applies to every gain in staticIn1 */
    int32_t  inPitch;
    int32_t  outPitch;
    uint32_t testID;

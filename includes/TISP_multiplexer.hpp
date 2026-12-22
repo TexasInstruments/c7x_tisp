@@ -6,6 +6,10 @@
 
 #include "TISP_ErrorCtxt.hpp"
 #include "TISP_common.hpp"
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
 
 namespace TISP {
 
@@ -19,73 +23,48 @@ namespace AUDIOLIB {
 
 /**
  * \class Multiplexer
- * @brief Provides node-level APIs for the AUDIOLIB_multiplexer kernel from AUDIOLIB.
- * @tparam T : Supports float, double.
+ * @brief Provides node-level APIs for the TISP_multiplexer using the DSPLIB_blkCopy2D kernel.
+ * @tparam T : Supports float and double.
  *
- * @details This kernel routes selected channels from the input buffer pX
- * (interleaved or non-interleaved) to the output buffer pY based on a
- * given array of channel indices pC. <br>For each channel index, the corresponding input channel is stored in the
- * output. If an index exceeds the available input channels, the output channel is filled with zeros.
+ * @details The Multiplexer kernel routes one of up to @ref kMaxSrcAddr input buffers to the output buffer. All
+ * inputs and the output have the same layout (interleaved or planar), width and height. The input to route is
+ * chosen by an index that can be changed at run time through setParams() with @ref MultiplexerParamId::kSrcIndex.
+ * An out-of-range index is rejected and the previously selected input stays active.
  *
- * It supports both interleaved and non-interleaved formats of data.
+ * <b>Data Format Support:</b>
  *
- * <b>Example (Non-Interleaved data): </b>
+ *  | isInterleave | Input / Output Data Layout    |
+ *  |--------------|-------------------------------|
+ *  |      0       |  Planar (Channels x Samples)  |
+ *  |      1       |  Interleaved (Samples x Ch)   |
  *
- * <b>Input</b> (pX): No. of samples = N; No. of channels = M, No. of inputs = 3.
+ * <b>Example (Planar Mode, isInterleave=0):</b> 3 inputs, 2 channels, N samples each.
+ *
  *  Input 0:
  *  | Channel/Sample |  s0   |   s1   | ... |   sN-1  |
  *  |----------------|-------|--------|-----|---------|
  *  |      ch0       |  120  |   100  | ... |   145   |
  *  |      ch1       |  340  |   723  | ... |   368   |
- *  |      .         |   .   |   .    | ... |    .    |
- *  |      .         |   .   |   .    | ... |    .    |
- *  |      .         |   .   |   .    | ... |    .    |
- *  |      chM-1     |  210  |   625  | ... |   271   |
  *
  *  Input 1:
  *  | Channel/Sample |  s0   |   s1   | ... |   sN-1  |
  *  |----------------|-------|--------|-----|---------|
  *  |      ch0       |  720  |   190  | ... |   222   |
  *  |      ch1       |  436  |   536  | ... |   890   |
- *  |      .         |   .   |   .    | ... |    .    |
- *  |      .         |   .   |   .    | ... |    .    |
- *  |      .         |   .   |   .    | ... |    .    |
- *  |      chM-1     |  839  |   702  | ... |   345   |
  *
  *  Input 2:
  *  | Channel/Sample |  s0   |   s1   | ... |   sN-1  |
  *  |----------------|-------|--------|-----|---------|
  *  |      ch0       |  246  |   172  | ... |   195   |
  *  |      ch1       |  193  |   840  | ... |   208   |
- *  |      .         |   .   |   .    | ... |    .    |
- *  |      .         |   .   |   .    | ... |    .    |
- *  |      .         |   .   |   .    | ... |    .    |
- *  |      chM-1     |  289  |   107  | ... |   156   |
  *
- * <b>Input index value</b> (inputIdx): 2 <br>
+ * <b>Selected index</b> (kSrcIndex): 1 <br>
  *
- * <b>Output</b> (pY): No. of samples = N; No. of channels = M.
+ * <b>Output</b> (pY):
  *  | Channel/Sample |  s0   |   s1   | ... |   sN-1  |
  *  |----------------|-------|--------|-----|---------|
  *  |      ch0       |  720  |   190  | ... |   222   |
  *  |      ch1       |  436  |   536  | ... |   890   |
- *  |      .         |   .   |   .    | ... |    .    |
- *  |      .         |   .   |   .    | ... |    .    |
- *  |      .         |   .   |   .    | ... |    .    |
- *  |      chM-1     |  839  |   702  | ... |   345   |
- *
- *
- * <b>Input index value</b> (inputIdx): 5 <br>
- *
- * <b>Output</b> (pY): No. of samples = N; No. of channels = M.
- *  | Channel/Sample |  s0   |   s1   | ... |   sN-1  |
- *  |----------------|-------|--------|-----|---------|
- *  |      ch0       |  120  |   100  | ... |   145   |
- *  |      ch1       |  340  |   723  | ... |   368   |
- *  |      .         |   .   |   .    | ... |    .    |
- *  |      .         |   .   |   .    | ... |    .    |
- *  |      .         |   .   |   .    | ... |    .    |
- *  |      chM-1     |  210  |   625  | ... |   271   |
  *
  */
 
@@ -96,81 +75,59 @@ namespace AUDIOLIB {
  *
  */
 enum class MultiplexerParamId : uint16_t {
-   kSrcIndex = 0 /**< uint32_t: Index to the required source */
+   kSrcIndex = 0, /**< kSrcIndex: uint32_t index of the input routed to the output */
+   kAll      = 1  /**< kAll: all tunable params as one @ref MultiplexerTunableParams payload */
+};
+
+/**
+ * @brief Tunable parameters of the @ref Multiplexer node, with their default values.
+ *
+ * @details Initial values of the runtime parameters, and the @ref MultiplexerParamId::kAll payload of
+ *          @ref Multiplexer::setParams / @ref Multiplexer::getParams.
+ */
+template <typename T> struct MultiplexerTunableParams {
+   uint32_t srcIndex = 0U; /*!< Index of the input routed to the output; an out-of-range value selects input 0 at
+                                construction and is rejected by setParams. */
 };
 
 template <typename T> class Multiplexer final : public VirtualOp {
 
-   T *_pX; /*!< Pointer to input matrix. */
-   T *_pY; /*!< Pointer to output matrix. */
-
-   size_t _height;
-   size_t _inputs;
-   size_t _inPitchBytesY;
-   size_t _inputIdx;
-
-   NodeInfo _nodeInfo; /*!< Node name, parameters, and ID */
-
-   TISP::HandlePtr<char> _handle; /*!< Handle to low level AUDIOLIB_multiplexer kernel. */
+   NodeInfo                                _nodeInfo;   /*!< Node name, parameters, buffer params, and ID */
+   size_t                                  _numInputs;  /*!< Number of input sources. */
+   std::array<TISP_BufDesc2D, kMaxSrcAddr> _in;         /*!< Input buffer descriptors; setAddr rebinds pBuf */
+   TISP_BufDesc2D                          _out;        /*!< Output buffer descriptor; setAddr rebinds pBuf */
+   T                                      *_pY;         /*!< Output buffer. */
+   size_t                                  _inputIdx;   /*!< Index of the input routed to the output. */
+   TISP::HandlePtr<char>                   _handle;     /*!< Handle to the DSPLIB_blkCopy2D kernel. */
 
  public:
    /**
-    * @brief Creates an AUDIOLIB_multiplexer node.
+    * @brief Creates a Multiplexer node.
     *
-    * This constructor initializes a node for the AUDIOLIB_multiplexer kernel.
+    * @param [in] pInputs   : 1 to @ref kMaxSrcAddr input buffers, one per source, with the same layout, width, height
+    *                         and input pitch as the output layout; interleaved: [samples x channels], else [channels x samples].
+    * @param [in] pOutputs  : One output buffer in the same layout.
+    * @param [in] pDefaultTunableParams: Initial tunable parameters; required. An out-of-range srcIndex selects input 0.
+    * @param [in] nodeName  : Name of the node
+    * @param [in] nodeId    : ID of the node
+    * @param [in] errorCtx  : Error context for reporting constructor errors
     *
-    * @param [in]  pX             : Pointer to the input matrix. Interpretation of rows and columns depends on
-    * `isInterleave`. Initializes @ref _pX.
-    * @param [out] pY             : Pointer to the output matrix. Interpretation of rows and columns depends on
-    * `isInterleave`. Initializes @ref _pY.
-    * @param [in]  width          : Width of input matrix.
-    * @param [in]  height         : Height of input matrix.
-    * @param [in]  inputs         : Length of input matrix in Z dimension.
-    * @param [in]  inPitchBytesY  : Y dimension Pitch of input matrix in bytes.
-    * @param [in]  inPitchBytesZ  : Z dimension Pitch of input matrix in bytes.
-    * @param [in]  outPitchBytes  : Pitch of output matrix in bytes.
-    * @param [in]  currentIdx     : Index of input matrix.
-    * @param [in]  errorCtx       : Error context for reporting constructor errors
-    *
+    * @throw None
     */
-   Multiplexer(T         *pX,
-               T         *pY,
-               size_t     width,
-               size_t     height,
-               size_t     inputs,
-               size_t     inPitchBytesY,
-               size_t     inPitchBytesZ,
-               size_t     outPitchBytes,
-               size_t     currentIdx,
-               ErrorCtxt &errorCtx);
-
-   /**
-    * @brief Creates a AUDIOLIB_multiplexer node with a name and ID
-    *
-    * Convenience overload -- same as the primary constructor, but also takes
-    * @c nodeName and @c nodeId.
-    */
-
-   Multiplexer(T          *pX,
-               T          *pY,
-               size_t      width,
-               size_t      height,
-               size_t      inputs,
-               size_t      inPitchBytesY,
-               size_t      inPitchBytesZ,
-               size_t      outPitchBytes,
-               size_t      currentIdx,
-               const char *nodeName,
-               uint32_t    nodeId,
-               ErrorCtxt  &errorCtx);
+   Multiplexer(const TISP_BufDescList *pInputs,
+               const TISP_BufDescList *pOutputs,
+               const MultiplexerTunableParams<T> *pDefaultTunableParams,
+               const char             *nodeName,
+               uint32_t                nodeId,
+               ErrorCtxt              &errorCtx);
 
    /**
     * @brief Get the address of an input buffer
     *
     * Buffer Address Mapping:
-    * - index 0: _pX (input data matrix) - managed by setAddr()
+    * - index 0 to _numInputs-1: _in[index].pBuf (input descriptors)
     *
-    * @param[in]  index : Index of the input buffer (0)
+    * @param[in]  index : Index of the input buffer (0 to _numInputs-1)
     * @retval     void* : Pointer to the input buffer, or nullptr if the index is invalid
     */
    void *getInputAddr(size_t index) const noexcept override;
@@ -189,7 +146,7 @@ template <typename T> class Multiplexer final : public VirtualOp {
    /**
     * @brief Get the number of input buffers
     *
-    * @retval    size_t : The number of input buffers (1: _pX)
+    * @retval    size_t : The number of input buffers (_numInputs)
     */
    size_t getNumInputs() const noexcept override;
 

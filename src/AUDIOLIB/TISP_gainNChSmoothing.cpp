@@ -6,11 +6,18 @@
 #include "TISP_AUDIOLIB_common.hpp"
 #include "TISP_virtualOp.hpp"
 #include <TISP_gainNChSmoothing.hpp>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
 namespace TISP {
 namespace AUDIOLIB {
+
+namespace {
+constexpr uint32_t kGainUnitDb = 1U; // 0 is linear
+constexpr float    kMinGainDb  = -120.0f;
+constexpr float    kMaxGainDb  = 60.0f;
+} // namespace
 
 template <typename T>
 GainNChSmoothing<T>::GainNChSmoothing(const TISP_BufDescList                 *pInputs,
@@ -52,6 +59,9 @@ GainNChSmoothing<T>::GainNChSmoothing(const TISP_BufDescList                 *pI
       else if ((_config.samplingRate < 1.0f) || (_config.samplingRate > 192000.0f)) {
          errorCtx.setInvalidParameterError("GainNChSmoothing constructor", "samplingRate is out of range");
       }
+      else if (_config.gainUnit > kGainUnitDb) {
+         errorCtx.setInvalidParameterError("GainNChSmoothing constructor", "gainUnit is out of range");
+      }
       else {
          (void) checkTunableParams(_tunableParams, "GainNChSmoothing constructor", errorCtx);
       }
@@ -82,12 +92,7 @@ GainNChSmoothing<T>::GainNChSmoothing(const TISP_BufDescList                 *pI
          }
          if (errorCtx.remapXLIBError(status, "AUDIOLIB_gainNChSmoothing_init")) {
             // Every channel fades to its gain over the configured fadeTime
-            AUDIOLIB_gainNChSmoothing_SetArgs kerSetArgs;
-            kerSetArgs.gain     = _tunableParams.pGains;
-            kerSetArgs.fadeTime = _tunableParams.fadeTime;
-            kerSetArgs.fadeType = static_cast<uint8_t>(_tunableParams.fadeType);
-            status              = AUDIOLIB_gainNChSmoothing_set(_handle.get(), &kerSetArgs);
-            errorCtx.remapXLIBError(status, "AUDIOLIB_gainNChSmoothing_set");
+            setKernelParams(_tunableParams, errorCtx);
          }
       }
    }
@@ -110,6 +115,15 @@ bool GainNChSmoothing<T>::checkTunableParams(const GainNChSmoothingTunableParams
    else if (params.fadeType > 1U) {
       errorCtx.setInvalidParameterError(funcName, "fadeType is out of range");
    }
+   else if (_config.gainUnit == kGainUnitDb) {
+      // Tests "inside" the range so NaN fails it
+      for (size_t ch = 0U; ch < _numChannels; ch++) {
+         if (!((params.pGains[ch] >= kMinGainDb) && (params.pGains[ch] <= kMaxGainDb))) {
+            errorCtx.setInvalidParameterError(funcName, "dB gain is out of range");
+            break;
+         }
+      }
+   }
    else {
       /* Nothing to do here */
    }
@@ -118,15 +132,30 @@ bool GainNChSmoothing<T>::checkTunableParams(const GainNChSmoothingTunableParams
 }
 
 template <typename T>
-void GainNChSmoothing<T>::applyTunableParams(const GainNChSmoothingTunableParams<T> &params,
-                                             ErrorCtxt                              &errorCtx) noexcept
+void GainNChSmoothing<T>::setKernelParams(const GainNChSmoothingTunableParams<T> &params, ErrorCtxt &errorCtx) noexcept
 {
+   // The kernel copies the gains into its handle, so the linear copy can live on the stack
+   float linearGains[AUDIOLIB_GAINNCHSMOOTHING_MAX_NUM_CHANNELS];
+
    AUDIOLIB_gainNChSmoothing_SetArgs kerSetArgs;
-   kerSetArgs.gain        = params.pGains;
+   kerSetArgs.gain = params.pGains;
+   if (_config.gainUnit == kGainUnitDb) {
+      for (size_t ch = 0U; ch < _numChannels; ch++) {
+         linearGains[ch] = std::pow(10.0f, params.pGains[ch] / 20.0f);
+      }
+      kerSetArgs.gain = linearGains;
+   }
    kerSetArgs.fadeTime    = params.fadeTime;
    kerSetArgs.fadeType    = static_cast<uint8_t>(params.fadeType);
    AUDIOLIB_STATUS status = AUDIOLIB_gainNChSmoothing_set(_handle.get(), &kerSetArgs);
    errorCtx.remapXLIBError(status, "AUDIOLIB_gainNChSmoothing_set");
+}
+
+template <typename T>
+void GainNChSmoothing<T>::applyTunableParams(const GainNChSmoothingTunableParams<T> &params,
+                                             ErrorCtxt                              &errorCtx) noexcept
+{
+   setKernelParams(params, errorCtx);
 
    // Only an accepted update reaches the node's gain array: a rejected one leaves it unchanged
    if (errorCtx.isSuccess()) {

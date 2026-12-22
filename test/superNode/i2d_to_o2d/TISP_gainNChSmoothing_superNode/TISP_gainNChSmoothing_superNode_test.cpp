@@ -75,6 +75,7 @@ TISP::SuperNode::superNodeVec *TISP_gainNChSmoothing_createSuperNode(void       
                                                                      float            samplingRate,
                                                                      float            fadeTime,
                                                                      uint32_t         fadeType,
+                                                                     uint32_t         gainUnit,
                                                                      const float     *pStaticGains,
                                                                      TISP::ErrorCtxt &errorCtx)
 {
@@ -98,6 +99,7 @@ TISP::SuperNode::superNodeVec *TISP_gainNChSmoothing_createSuperNode(void       
 
       TISP::AUDIOLIB::GainNChSmoothingConfig config;
       config.samplingRate = samplingRate;
+      config.gainUnit     = gainUnit;
 
       // The node fades to the initial gains; the target gains set below retarget that fade
       const size_t numChannels =
@@ -235,7 +237,7 @@ int TISP_gainNChSmoothing_superNode_d(uint32_t *pProfile, uint8_t LevelOfFeedbac
          TISP::SuperNode::superNodeVec *mySuperNodeVec = TISP_gainNChSmoothing_createSuperNode(
              currPrm.staticIn0, pOut, pInputBlock0.get(), pGains.get(), pOutputBlock.get(), widthIn, heightIn, inPitch,
              outPitch, blockWidth, blockHeight, currPrm.dataType, isInterleave, currPrm.samplingRate, currPrm.fadeTime,
-             currPrm.fadeType, (const float *) currPrm.staticIn1, errorCtx);
+             currPrm.fadeType, currPrm.gainUnit, (const float *) currPrm.staticIn1, errorCtx);
 
          if (!errorCtx.isSuccess()) {
             printf("\nError creating supernode: %s\n", errorCtx.getMessage());
@@ -264,7 +266,7 @@ int TISP_gainNChSmoothing_superNode_d(uint32_t *pProfile, uint8_t LevelOfFeedbac
             mySuperNodeVec = TISP_gainNChSmoothing_createSuperNode(
                 currPrm.staticIn0, pOut, pInputBlock0.get(), pGains.get(), pOutputBlock.get(), widthIn, heightIn,
                 inPitch, outPitch, blockWidth, blockHeight, currPrm.dataType, isInterleave, currPrm.samplingRate,
-                currPrm.fadeTime, currPrm.fadeType, (const float *) currPrm.staticIn1, errorCtx);
+                currPrm.fadeTime, currPrm.fadeType, currPrm.gainUnit, (const float *) currPrm.staticIn1, errorCtx);
 
             if (!errorCtx.isSuccess()) {
                printf("\nError creating supernode: %s\n", errorCtx.getMessage());
@@ -299,7 +301,7 @@ int TISP_gainNChSmoothing_superNode_d(uint32_t *pProfile, uint8_t LevelOfFeedbac
          mySuperNodeVec = TISP_gainNChSmoothing_createSuperNode(
              currPrm.staticIn0, pOut, pInputBlock0.get(), pGains.get(), pOutputBlock.get(), widthIn, heightIn, inPitch,
              outPitch, blockWidth, blockHeight, currPrm.dataType, isInterleave, currPrm.samplingRate, currPrm.fadeTime,
-             currPrm.fadeType, (const float *) currPrm.staticIn1, errorCtx);
+             currPrm.fadeType, currPrm.gainUnit, (const float *) currPrm.staticIn1, errorCtx);
 
          if (!errorCtx.isSuccess()) {
             printf("\nError creating supernode: %s\n", errorCtx.getMessage());

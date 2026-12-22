@@ -76,6 +76,7 @@ std::unique_ptr<TISP::VirtualOp> TISP_gainNChSmoothing_createNode(void          
                                                                   float            samplingRate,
                                                                   float            fadeTime,
                                                                   uint32_t         fadeType,
+                                                                  uint32_t         gainUnit,
                                                                   TISP::ErrorCtxt &errorCtx)
 {
    const TISP::TISP_BufDesc2D inDesc  = {pIn, TISP::ElementDType<T>::value, widthIn, heightIn, strideIn, isInterleave};
@@ -87,6 +88,7 @@ std::unique_ptr<TISP::VirtualOp> TISP_gainNChSmoothing_createNode(void          
 
    TISP::AUDIOLIB::GainNChSmoothingConfig config;
    config.samplingRate = samplingRate;
+   config.gainUnit     = gainUnit;
 
    // The node fades to the gains in pGain
    TISP::AUDIOLIB::GainNChSmoothingTunableParams<T> defaultParams;
@@ -109,12 +111,13 @@ std::unique_ptr<TISP::VirtualOp> TISP_gainNChSmoothing_createKernelObject(void  
                                                                           float            samplingRate,
                                                                           float            fadeTime,
                                                                           uint32_t         fadeType,
+                                                                          uint32_t         gainUnit,
                                                                           uint32_t         dataType,
                                                                           TISP::ErrorCtxt &errorCtx)
 {
    if (dataType == AUDIOLIB_FLOAT32) {
       return TISP_gainNChSmoothing_createNode<float>(pIn, pGain, pOut, widthIn, heightIn, strideIn, strideOut,
-                                                     isInterleave, samplingRate, fadeTime, fadeType, errorCtx);
+                                                     isInterleave, samplingRate, fadeTime, fadeType, gainUnit, errorCtx);
    }
    else {
       errorCtx.setInvalidParameterError("TISP_gainNChSmoothing_createKernelObject",
@@ -178,6 +181,7 @@ int TISP_gainNChSmoothing_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
          float    samplingRate = currPrm.samplingRate;
          float    fadeTime     = currPrm.fadeTime;
          uint32_t fadeType     = currPrm.fadeType;
+         uint32_t gainUnit     = currPrm.gainUnit;
          size_t   updateBlock  = currPrm.updateBlock;
          float   *pStaticGains = (float *) currPrm.staticIn1;
          float   *pTargetGains = &pStaticGains[numChannels];
@@ -241,7 +245,8 @@ int TISP_gainNChSmoothing_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
             TISP::ErrorCtxt errorCtx;
             auto            k0 = TISP_gainNChSmoothing_createKernelObject(
                            pIn.get(), pGains.get(), pOut.get(), widthIn, heightIn, strideIn, strideOut,
-                           static_cast<uint8_t>(isInterleave), samplingRate, fadeTime, fadeType, currPrm.dataType, errorCtx);
+                           static_cast<uint8_t>(isInterleave), samplingRate, fadeTime, fadeType, gainUnit, currPrm.dataType,
+                           errorCtx);
 
             if (!errorCtx.isSuccess()) {
                printf("\nError creating kernel: %s\n", errorCtx.getMessage());
@@ -354,12 +359,18 @@ int TISP_gainNChSmoothing_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
 
             outputSize = widthIn;
 
-            AUDIOLIB_gainNChSmoothing_cn_set(pStaticGains, fadeTime, fadeType, samplingRate, numChannels);
-            AUDIOLIB_gainNChSmoothing_cn_set(pTargetGains, fadeTime, fadeType, samplingRate, numChannels);
+            // The natural C reference takes linear gains only: convert the gains in gainUnit as the node does
+            float *pLinearGains = (float *) malloc(3U * numChannels * sizeof(float));
+            for (size_t i = 0; i < (3U * numChannels); i++) {
+               pLinearGains[i] = (gainUnit != 0U) ? powf(10.0f, pStaticGains[i] / 20.0f) : pStaticGains[i];
+            }
+            AUDIOLIB_gainNChSmoothing_cn_set(pLinearGains, fadeTime, fadeType, samplingRate, numChannels);
+            AUDIOLIB_gainNChSmoothing_cn_set(&pLinearGains[numChannels], fadeTime, fadeType, samplingRate,
+                                             numChannels);
             for (size_t n = 0; n < numBlocks; n++) {
                if ((updateBlock != 0U) && (n == updateBlock)) {
-                  AUDIOLIB_gainNChSmoothing_cn_set(pUpdateGains, currPrm.updateFadeTime, currPrm.updateFadeType,
-                                                   samplingRate, numChannels);
+                  AUDIOLIB_gainNChSmoothing_cn_set(&pLinearGains[2U * numChannels], currPrm.updateFadeTime,
+                                                   currPrm.updateFadeType, samplingRate, numChannels);
                }
                if (bypassMode != 0U) {
                   // bypass copies the input to the output, leaving the gain unapplied
@@ -375,6 +386,8 @@ int TISP_gainNChSmoothing_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
                                                isInterleave);
                }
             }
+
+            free(pLinearGains);
 
             status_nat_vs_opt = TI_TEST_KERNEL_PASS;
             for (size_t n = 0; n < numBlocks; n++) {

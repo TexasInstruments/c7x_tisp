@@ -10,111 +10,105 @@
 #include <TISP_multiplexer.hpp>
 #include <cstddef>
 #include <cstdint>
-#include <random>
+#include <cstring>
+#include <memory>
 
 namespace TISP {
 namespace AUDIOLIB {
 
-#define TISP_MUX_NPARAMS (1)
-
-/* Multiplexer constructor */
+//! [TISP::Multiplexer constructor]
 
 template <typename T>
-Multiplexer<T>::Multiplexer(T         *pX,
-                            T         *pY,
-                            size_t     width,
-                            size_t     height,
-                            size_t     inputs,
-                            size_t     inPitchBytesY,
-                            size_t     inPitchBytesZ,
-                            size_t     outPitchBytes,
-                            size_t     currentIdx,
-                            ErrorCtxt &errorCtx)
-    : _pX(pX), _pY(pY)
+Multiplexer<T>::Multiplexer(const TISP_BufDescList *pInputs,
+                            const TISP_BufDescList *pOutputs,
+                            const MultiplexerTunableParams<T> *pDefaultTunableParams,
+                            const char             *nodeName,
+                            uint32_t                nodeId,
+                            ErrorCtxt              &errorCtx)
+    : _numInputs(0U), _in{}, _out{}, _pY(nullptr), _inputIdx(0U)
 {
-   (void) inPitchBytesZ;
+   _nodeInfo.setName(nodeName);
+   _nodeInfo.nodeId = nodeId;
 
-   /* Initialize _params with the node parameters */
-   (void) snprintf(_nodeInfo.params.data(), _nodeInfo.params.size(), "widthIn=%zu,heightIn=%zu", width, height);
+   size_t width        = 0U;
+   size_t height       = 0U;
+   bool   isInterleave = false;
 
-   // Input validation checks
-   if (pX == nullptr) {
-      errorCtx.setNullPointerError("Multiplexer constructor", "input pointer pX is null");
+   if (pDefaultTunableParams == nullptr) {
+      errorCtx.setNullPointerError("Multiplexer constructor", "default params pointer pDefaultTunableParams is null");
    }
-   else if (pY == nullptr) {
-      errorCtx.setNullPointerError("Multiplexer constructor", "output pointer pY is null");
-   }
-   else if (width == 0) {
-      errorCtx.setInvalidParameterError("Multiplexer constructor", "width must be greater than zero");
-   }
-   else if (height == 0) {
-      errorCtx.setInvalidParameterError("Multiplexer constructor", "height must be greater than zero");
-   }
-   else if (inputs == 0) {
-      errorCtx.setInvalidParameterError("Multiplexer constructor", "inputs must be greater than zero");
-   }
-   else {
-      _height        = height;
-      _inputs        = inputs;
-      _inPitchBytesY = inPitchBytesY;
 
-      _inputIdx = (currentIdx >= _inputs) ? 0 : currentIdx;
+   // Buffer checks (skipped once an error is set): 1..kMaxSrcAddr inputs and one output
+   if (errorCtx.isSuccess() && TISP_checkBufDescList<T>(pInputs, 1U, static_cast<size_t>(kMaxSrcAddr), "Multiplexer constructor (inputs)",
+                                errorCtx) &&
+       TISP_checkBufDescList<T>(pOutputs, 1U, 1U, "Multiplexer constructor (outputs)", errorCtx)) {
+      _numInputs   = pInputs->numBufs;
+      _out         = pOutputs->pDesc[0];
+      _pY          = static_cast<T *>(_out.pBuf);
+      width        = _out.width;
+      height       = _out.height;
+      isInterleave = (_out.isInterleave == 1U);
 
-      // Initialize bufParams with node input and output buffer parameters
-      _nodeInfo.bufParams.inputDataType     = ElementDType<T>::value;
-      _nodeInfo.bufParams.isInputInterleave = 0;
-      _nodeInfo.bufParams.widthIn[0]        = width;
-      _nodeInfo.bufParams.heightIn[0]       = height;
-      _nodeInfo.bufParams.inPitchBytes[0]   = inPitchBytesY;
+      for (size_t i = 0U; (i < _numInputs) && errorCtx.isSuccess(); i++) {
+         const TISP_BufDesc2D &in = pInputs->pDesc[i]; // NOLINT(MISRA.PTR.ARITH)
+         if (in.isInterleave != _out.isInterleave) {
+            errorCtx.setInvalidParameterError("Multiplexer constructor", "input and output interleave must match");
+         }
+         else if ((in.width != width) || (in.height != height)) {
+            errorCtx.setInvalidParameterError("Multiplexer constructor",
+                                              "every input must have the output width and height");
+         }
+         else if (in.pitchBytes != pInputs->pDesc[0].pitchBytes) { // NOLINT(MISRA.PTR.ARITH)
+            errorCtx.setInvalidParameterError("Multiplexer constructor", "every input must have the same pitch");
+         }
+         else {
+            _in[i] = in;
+         }
+      }
 
-      _nodeInfo.bufParams.outputDataType     = ElementDType<T>::value;
-      _nodeInfo.bufParams.isOutputInterleave = 0;
-      _nodeInfo.bufParams.widthOut[0]        = width;
-      _nodeInfo.bufParams.heightOut[0]       = height;
-      _nodeInfo.bufParams.outPitchBytes[0]   = outPitchBytes;
+      if (errorCtx.isSuccess()) {
+         _inputIdx = (pDefaultTunableParams->srcIndex >= _numInputs) ? 0U : pDefaultTunableParams->srcIndex;
+      }
+   }
+
+   (void) snprintf(_nodeInfo.params.data(), _nodeInfo.params.size(),
+                   "numInputs=%zu,widthIn=%zu,heightIn=%zu,isInterleave=%u", _numInputs, width, height,
+                   static_cast<uint32_t>(isInterleave));
+
+   if (errorCtx.isSuccess()) {
+      TISP_setNodeBufParams(&_nodeInfo.bufParams, pInputs, pOutputs);
+
       /***********************************************************************/
-      /* Initialize data structures required by AUDIOLIB_Multiplexer from AUDIOLIB */
+      /* Initialize data structures required by DSPLIB_blkCopy2D             */
       /***********************************************************************/
-
       DSPLIB_blkCopy2DInitArgs kerInitArgs;
       kerInitArgs.funcStyle = DSPLIB_FUNCTION_OPTIMIZED;
 
       _handle = make_unique_handle<char>(DSPLIB_blkCopy2D_getHandleSize(&kerInitArgs));
-
       if (!_handle) {
          errorCtx.setMemoryError("Multiplexer constructor", "failed to allocate blkCopy2D handle");
       }
 
       if (errorCtx.isSuccess()) {
-
+         // All inputs share one pitch, so a single copy handle serves whichever input is selected
          DSPLIB_bufParams2D_t bufParamsIn;
          DSPLIB_bufParams2D_t bufParamsOut;
 
          bufParamsIn.data_type = AUDIOLIB_element_dType<T>::value;
          bufParamsIn.dim_x     = static_cast<uint32_t>(width);
          bufParamsIn.dim_y     = static_cast<uint32_t>(height);
-         bufParamsIn.stride_y  = static_cast<int32_t>(inPitchBytesY);
+         bufParamsIn.stride_y  = static_cast<int32_t>(_in[0].pitchBytes);
 
          bufParamsOut.data_type = AUDIOLIB_element_dType<T>::value;
          bufParamsOut.dim_x     = static_cast<uint32_t>(width);
          bufParamsOut.dim_y     = static_cast<uint32_t>(height);
-         bufParamsOut.stride_y  = static_cast<int32_t>(outPitchBytes);
-
-         /******************************************************************************/
-         /* Validate parameters before init                                            */
-         /******************************************************************************/
+         bufParamsOut.stride_y  = static_cast<int32_t>(_out.pitchBytes);
 
          DSPLIB_STATUS status =
              DSPLIB_blkCopy2D_init_checkParams(_handle.get(), &bufParamsIn, &bufParamsOut, &kerInitArgs);
-         errorCtx.remapXLIBError(status, "DSPLIB_blkCopy2D_init_checkParams");
-
-         /******************************************************************************/
-         /* Call init function from AUDIOLIB to for multiplexer to set SE/SA params         */
-         /******************************************************************************/
-
-         if (errorCtx.isSuccess()) {
+         if (errorCtx.remapXLIBError(status, "DSPLIB_blkCopy2D_init_checkParams")) {
             status = DSPLIB_blkCopy2D_init(_handle.get(), &bufParamsIn, &bufParamsOut, &kerInitArgs);
-            errorCtx.remapXLIBError(status, "DSPLIB_blkCopy2D_init");
+            (void) errorCtx.remapXLIBError(status, "DSPLIB_blkCopy2D_init");
          }
       }
    }
@@ -136,12 +130,25 @@ bool Multiplexer<T>::setParams(uint16_t paramId, void *value, size_t size, Error
          else {
             uint32_t srcIndex = 0;
             memcpy(&srcIndex, value, sizeof(uint32_t));
-            if (srcIndex < _inputs) {
+            if (srcIndex < _numInputs) {
                _inputIdx = srcIndex;
             }
             else {
                errorCtx.setInvalidParameterError("Multiplexer::setParams", "srcIndex out of bounds");
             }
+         }
+         break;
+      }
+      case MultiplexerParamId::kAll: {
+         const MultiplexerTunableParams<T> *pParams = static_cast<const MultiplexerTunableParams<T> *>(value);
+         if (size < sizeof(MultiplexerTunableParams<T>)) {
+            errorCtx.setInvalidParameterError("Multiplexer::setParams", "Value size smaller than expected for kAll");
+         }
+         else if (pParams->srcIndex >= _numInputs) {
+            errorCtx.setInvalidParameterError("Multiplexer::setParams", "srcIndex out of bounds");
+         }
+         else {
+            _inputIdx = pParams->srcIndex;
          }
          break;
       }
@@ -176,6 +183,17 @@ bool Multiplexer<T>::getParams(uint16_t paramId, void *value, size_t *size, Erro
          *size = sizeof(uint32_t);
          break;
       }
+      case MultiplexerParamId::kAll: {
+         if (*size < sizeof(MultiplexerTunableParams<T>)) {
+            errorCtx.setInvalidParameterError("Multiplexer::getParams", "Provided buffer size is too small");
+         }
+         else {
+            MultiplexerTunableParams<T> *pParams = static_cast<MultiplexerTunableParams<T> *>(value);
+            pParams->srcIndex = static_cast<uint32_t>(_inputIdx);
+         }
+         *size = sizeof(MultiplexerTunableParams<T>);
+         break;
+      }
       default:
          errorCtx.setInvalidParameterError("Multiplexer::getParams", "Invalid paramId");
          break;
@@ -185,11 +203,13 @@ bool Multiplexer<T>::getParams(uint16_t paramId, void *value, size_t *size, Erro
    return errorCtx.isSuccess();
 }
 
-/* Multiplexer setAddr */
-
 template <typename T> void *Multiplexer<T>::getInputAddr(size_t index) const noexcept
 {
-   return (index == 0) ? static_cast<void *>(_pX) : nullptr;
+   void *result = nullptr;
+   if (index < _numInputs) {
+      result = _in[index].pBuf;
+   }
+   return result;
 }
 
 template <typename T> void *Multiplexer<T>::getOutputAddr(size_t index) const noexcept
@@ -197,45 +217,34 @@ template <typename T> void *Multiplexer<T>::getOutputAddr(size_t index) const no
    return (index == 0) ? static_cast<void *>(_pY) : nullptr;
 }
 
-template <typename T> size_t Multiplexer<T>::getNumInputs() const noexcept { return 1; }
+template <typename T> size_t Multiplexer<T>::getNumInputs() const noexcept { return _numInputs; }
 
 template <typename T> size_t Multiplexer<T>::getNumOutputs() const noexcept { return 1; }
 
+//! [TISP::Multiplexer setAddr]
 template <typename T> void Multiplexer<T>::setAddr(SetAddr_t &addr, SetAddrMode_t mode) noexcept
 {
-   if (mode == kAddrModeIn) {
-      _pX = static_cast<T *>(addr.src[0]) + (_inputIdx * _height * _inPitchBytesY / sizeof(T));
+   if ((mode == kAddrModeIn) || (mode == kAddrModeInOut)) {
+      for (size_t i = 0U; i < _numInputs; i++) {
+         _in[i].pBuf = addr.src[i];
+      }
    }
-   if (mode == kAddrModeOut) {
-      _pY = static_cast<T *>(addr.dst[0]);
-   }
-
-   if (mode == kAddrModeInOut) {
-      _pX = static_cast<T *>(addr.src[0]) + (_inputIdx * _height * _inPitchBytesY / sizeof(T));
-      _pY = static_cast<T *>(addr.dst[0]);
+   if ((mode == kAddrModeOut) || (mode == kAddrModeInOut)) {
+      _out.pBuf = addr.dst[0];
+      _pY       = static_cast<T *>(addr.dst[0]);
    }
 }
 
-template <typename T> void Multiplexer<T>::exec() noexcept { DSPLIB_blkCopyConst2D_exec(_handle.get(), _pX, _pY); }
-
-template <typename T>
-Multiplexer<T>::Multiplexer(T          *pX,
-                            T          *pY,
-                            size_t      width,
-                            size_t      height,
-                            size_t      inputs,
-                            size_t      inPitchBytesY,
-                            size_t      inPitchBytesZ,
-                            size_t      outPitchBytes,
-                            size_t      currentIdx,
-                            const char *nodeName,
-                            uint32_t    nodeId,
-                            ErrorCtxt  &errorCtx)
-    : Multiplexer(pX, pY, width, height, inputs, inPitchBytesY, inPitchBytesZ, outPitchBytes, currentIdx, errorCtx)
+template <typename T> void Multiplexer<T>::exec() noexcept
 {
-   _nodeInfo.setName(nodeName);
-   _nodeInfo.nodeId = nodeId;
+   DSPLIB_blkCopy2D_exec(_handle.get(), _in[_inputIdx].pBuf, _pY);
 }
+
+//! [TISP::Multiplexer getNodeName]
+
+//! [TISP::Multiplexer getNodeId]
+
+//! [TISP::Multiplexer getParams]
 
 template class Multiplexer<float>;
 template class Multiplexer<double>;
