@@ -18,15 +18,6 @@ namespace DSPLIB {
 /**@{*/
 
 /**
- * @brief Construction-time (non-tunable) parameters of the @ref BlockSizeConverter node.
- *
- * @details Fixed for the node's lifetime; `nullptr` selects the defaults.
- */
-struct BlockSizeConverterConfig {
-   int32_t outBlockSize = -2; /*!< Output samples per channel (M), at least the input block size N; -k is k * N */
-};
-
-/**
  * \class BlockSizeConverter
  * @brief Provides node-level APIs for the BlockSizeConverter node.
  * @tparam T : Supports int16_t, int32_t, float, double, int8_t, uint8_t, uint16_t, uint32_t, int64_t, uint64_t.
@@ -49,6 +40,15 @@ struct BlockSizeConverterConfig {
  * @par Libraries: DSPLIB
  * @par Supported SoCs: AM62D, AM275
  */
+
+/**
+ * @brief Construction-time (non-tunable) parameters of the @ref BlockSizeConverter node.
+ *
+ * @details Fixed for the node's lifetime; `nullptr` selects the defaults.
+ */
+struct BlockSizeConverterConfig {
+   int32_t outBlockSize = -2; /*!< Output samples per channel (M), at least the input block size N; -k is k * N */
+};
 
 template <typename T> class BlockSizeConverter final : public VirtualOp {
 
