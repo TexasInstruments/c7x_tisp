@@ -86,6 +86,7 @@
 #include "TISP_noiseGate.hpp"
 #include "TISP_nonZeroCheck.hpp"
 #include "TISP_nullSink.hpp"
+#include "TISP_nullSource.hpp"
 #include "TISP_numericExceptionHandler.hpp"
 #include "TISP_panning.hpp"
 #include "TISP_parametricBiquadCascade.hpp"
