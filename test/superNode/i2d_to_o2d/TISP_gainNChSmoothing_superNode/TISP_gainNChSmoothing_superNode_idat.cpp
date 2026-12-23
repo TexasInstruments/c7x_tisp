@@ -37,172 +37,232 @@
 #include "test_data/staticRefCase8.h"
 #endif
 
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 9))
+#include "test_data/staticRefCase9.h"
+#endif
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 10))
+#include "test_data/staticRefCase10.h"
+#endif
+
 static TISP_gainNChSmoothing_superNode_testParams_t testParams[] = {
 #if (defined(ALL_TEST_CASES) || (TEST_CASE == 1))
-   {
-    STATIC,                                           // testPattern
-    staticRefInCase1,                                 // *staticIn
-    staticRefIn1Case1,                                // *staticIn1: initial and target gains
-    staticRefOutCase1,                                // *staticOut
-    AUDIOLIB_FLOAT32,                                 // dataType
-    4800,                                             // widthIn
-    2,                                                // heightIn
-    480,                                              // blockWidth
-    2,                                                // blockHeight
-    0,                                                // isInterleave
-    48000.0f,                                         // samplingRate
-    50.0f,                                            // fadeTime
-    0,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
-    4800 * sizeof (float),                            // strideIn0
-    4800 * sizeof (float),                            // strideOut
-    1                                                 // test ID
+    {
+        STATIC,               // testPattern
+        staticRefInCase1,     // *staticIn
+        staticRefIn1Case1,    // *staticIn1: initial and target gains
+        staticRefOutCase1,    // *staticOut
+        AUDIOLIB_FLOAT32,     // dataType
+        4800,                 // widthIn
+        2,                    // heightIn
+        480,                  // blockWidth
+        2,                    // blockHeight
+        0,                    // isInterleave
+        48000.0f,             // samplingRate
+        50.0f,                // fadeTime
+        0,                    // fadeType (0=SYMMETRIC, 1=SMOOTH)
+        0,                    // gainUnit (0=LINEAR, 1=DB)
+        4800 * sizeof(float), // strideIn0
+        4800 * sizeof(float), // strideOut
+        1                     // test ID
     },
 #endif // TEST_CASE guard
 
 #if (defined(ALL_TEST_CASES) || (TEST_CASE == 2))
-   {
-    STATIC,                                           // testPattern
-    staticRefInCase2,                                 // *staticIn
-    staticRefIn1Case2,                                // *staticIn1: initial and target gains
-    staticRefOutCase2,                                // *staticOut
-    AUDIOLIB_FLOAT32,                                 // dataType
-    1024,                                             // widthIn
-    8,                                                // heightIn
-    8,                                                // blockWidth
-    128,                                              // blockHeight
-    1,                                                // isInterleave
-    48000.0f,                                         // samplingRate
-    5.0f,                                             // fadeTime
-    1,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
-    8 * sizeof (float),                               // strideIn0
-    8 * sizeof (float),                               // strideOut
-    2                                                 // test ID
+    {
+        STATIC,            // testPattern
+        staticRefInCase2,  // *staticIn
+        staticRefIn1Case2, // *staticIn1: initial and target gains
+        staticRefOutCase2, // *staticOut
+        AUDIOLIB_FLOAT32,  // dataType
+        1024,              // widthIn
+        8,                 // heightIn
+        8,                 // blockWidth
+        128,               // blockHeight
+        1,                 // isInterleave
+        48000.0f,          // samplingRate
+        5.0f,              // fadeTime
+        1,                 // fadeType (0=SYMMETRIC, 1=SMOOTH)
+        0,                 // gainUnit (0=LINEAR, 1=DB)
+        8 * sizeof(float), // strideIn0
+        8 * sizeof(float), // strideOut
+        2                  // test ID
     },
 #endif // TEST_CASE guard
 
 #if (defined(ALL_TEST_CASES) || (TEST_CASE == 3))
-   {
-    STATIC,                                           // testPattern
-    staticRefInCase3,                                 // *staticIn
-    staticRefIn1Case3,                                // *staticIn1: initial and target gains
-    staticRefOutCase3,                                // *staticOut
-    AUDIOLIB_FLOAT32,                                 // dataType
-    2048,                                             // widthIn
-    6,                                                // heightIn
-    256,                                              // blockWidth
-    6,                                                // blockHeight
-    0,                                                // isInterleave
-    48000.0f,                                         // samplingRate
-    20.0f,                                            // fadeTime
-    0,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
-    2048 * sizeof (float),                            // strideIn0
-    2048 * sizeof (float),                            // strideOut
-    3                                                 // test ID
+    {
+        STATIC,               // testPattern
+        staticRefInCase3,     // *staticIn
+        staticRefIn1Case3,    // *staticIn1: initial and target gains
+        staticRefOutCase3,    // *staticOut
+        AUDIOLIB_FLOAT32,     // dataType
+        2048,                 // widthIn
+        6,                    // heightIn
+        256,                  // blockWidth
+        6,                    // blockHeight
+        0,                    // isInterleave
+        48000.0f,             // samplingRate
+        20.0f,                // fadeTime
+        0,                    // fadeType (0=SYMMETRIC, 1=SMOOTH)
+        0,                    // gainUnit (0=LINEAR, 1=DB)
+        2048 * sizeof(float), // strideIn0
+        2048 * sizeof(float), // strideOut
+        3                     // test ID
     },
 #endif // TEST_CASE guard
 
 #if (defined(ALL_TEST_CASES) || (TEST_CASE == 4))
-   {
-    STATIC,                                           // testPattern
-    staticRefInCase4,                                 // *staticIn
-    staticRefIn1Case4,                                // *staticIn1: initial and target gains
-    staticRefOutCase4,                                // *staticOut
-    AUDIOLIB_FLOAT32,                                 // dataType
-    2048,                                             // widthIn
-    2,                                                // heightIn
-    2,                                                // blockWidth
-    64,                                               // blockHeight
-    1,                                                // isInterleave
-    48000.0f,                                         // samplingRate
-    10.0f,                                            // fadeTime
-    0,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
-    2 * sizeof (float),                               // strideIn0
-    2 * sizeof (float),                               // strideOut
-    4                                                 // test ID
+    {
+        STATIC,            // testPattern
+        staticRefInCase4,  // *staticIn
+        staticRefIn1Case4, // *staticIn1: initial and target gains
+        staticRefOutCase4, // *staticOut
+        AUDIOLIB_FLOAT32,  // dataType
+        2048,              // widthIn
+        2,                 // heightIn
+        2,                 // blockWidth
+        64,                // blockHeight
+        1,                 // isInterleave
+        48000.0f,          // samplingRate
+        10.0f,             // fadeTime
+        0,                 // fadeType (0=SYMMETRIC, 1=SMOOTH)
+        0,                 // gainUnit (0=LINEAR, 1=DB)
+        2 * sizeof(float), // strideIn0
+        2 * sizeof(float), // strideOut
+        4                  // test ID
     },
 #endif // TEST_CASE guard
 
 #if (defined(ALL_TEST_CASES) || (TEST_CASE == 5))
-   {
-    STATIC,                                           // testPattern
-    staticRefInCase5,                                 // *staticIn
-    staticRefIn1Case5,                                // *staticIn1: initial and target gains
-    staticRefOutCase5,                                // *staticOut
-    AUDIOLIB_FLOAT32,                                 // dataType
-    1024,                                             // widthIn
-    16,                                               // heightIn
-    128,                                              // blockWidth
-    16,                                               // blockHeight
-    0,                                                // isInterleave
-    48000.0f,                                         // samplingRate
-    2.0f,                                             // fadeTime
-    1,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
-    1024 * sizeof (float),                            // strideIn0
-    1040 * sizeof (float),                            // strideOut
-    5                                                 // test ID
+    {
+        STATIC,               // testPattern
+        staticRefInCase5,     // *staticIn
+        staticRefIn1Case5,    // *staticIn1: initial and target gains
+        staticRefOutCase5,    // *staticOut
+        AUDIOLIB_FLOAT32,     // dataType
+        1024,                 // widthIn
+        16,                   // heightIn
+        128,                  // blockWidth
+        16,                   // blockHeight
+        0,                    // isInterleave
+        48000.0f,             // samplingRate
+        2.0f,                 // fadeTime
+        1,                    // fadeType (0=SYMMETRIC, 1=SMOOTH)
+        0,                    // gainUnit (0=LINEAR, 1=DB)
+        1024 * sizeof(float), // strideIn0
+        1040 * sizeof(float), // strideOut
+        5                     // test ID
     },
 #endif // TEST_CASE guard
 
 #if (defined(ALL_TEST_CASES) || (TEST_CASE == 6))
-   {
-    STATIC,                                           // testPattern
-    staticRefInCase6,                                 // *staticIn
-    staticRefIn1Case6,                                // *staticIn1: initial and target gains
-    staticRefOutCase6,                                // *staticOut
-    AUDIOLIB_FLOAT32,                                 // dataType
-    512,                                              // widthIn
-    32,                                               // heightIn
-    32,                                               // blockWidth
-    32,                                               // blockHeight
-    1,                                                // isInterleave
-    96000.0f,                                         // samplingRate
-    1.0f,                                             // fadeTime
-    0,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
-    AUDIOLIB_CALC_STRIDE (32 * sizeof (float), AUDIOLIB_ALIGN_SHIFT_64BYTES),   // strideIn0
-    AUDIOLIB_CALC_STRIDE (32 * sizeof (float), AUDIOLIB_ALIGN_SHIFT_64BYTES),   // strideOut
-    6                                                 // test ID
+    {
+        STATIC,                                                                 // testPattern
+        staticRefInCase6,                                                       // *staticIn
+        staticRefIn1Case6,                                                      // *staticIn1: initial and target gains
+        staticRefOutCase6,                                                      // *staticOut
+        AUDIOLIB_FLOAT32,                                                       // dataType
+        512,                                                                    // widthIn
+        32,                                                                     // heightIn
+        32,                                                                     // blockWidth
+        32,                                                                     // blockHeight
+        1,                                                                      // isInterleave
+        96000.0f,                                                               // samplingRate
+        1.0f,                                                                   // fadeTime
+        0,                                                                      // fadeType (0=SYMMETRIC, 1=SMOOTH)
+        0,                                                                      // gainUnit (0=LINEAR, 1=DB)
+        AUDIOLIB_CALC_STRIDE(32 * sizeof(float), AUDIOLIB_ALIGN_SHIFT_64BYTES), // strideIn0
+        AUDIOLIB_CALC_STRIDE(32 * sizeof(float), AUDIOLIB_ALIGN_SHIFT_64BYTES), // strideOut
+        6                                                                       // test ID
     },
 #endif // TEST_CASE guard
 
 #if (defined(ALL_TEST_CASES) || (TEST_CASE == 7))
-   {
-    STATIC,                                           // testPattern
-    staticRefInCase7,                                 // *staticIn
-    staticRefIn1Case7,                                // *staticIn1: initial and target gains
-    staticRefOutCase7,                                // *staticOut
-    AUDIOLIB_FLOAT32,                                 // dataType
-    512,                                              // widthIn
-    64,                                               // heightIn
-    64,                                               // blockWidth
-    64,                                               // blockHeight
-    0,                                                // isInterleave
-    48000.0f,                                         // samplingRate
-    0.0f,                                             // fadeTime
-    1,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
-    AUDIOLIB_CALC_STRIDE (512 * sizeof (float), AUDIOLIB_ALIGN_SHIFT_64BYTES),  // strideIn0
-    AUDIOLIB_CALC_STRIDE (512 * sizeof (float), AUDIOLIB_ALIGN_SHIFT_64BYTES),  // strideOut
-    7                                                 // test ID
+    {
+        STATIC,                                                                  // testPattern
+        staticRefInCase7,                                                        // *staticIn
+        staticRefIn1Case7,                                                       // *staticIn1: initial and target gains
+        staticRefOutCase7,                                                       // *staticOut
+        AUDIOLIB_FLOAT32,                                                        // dataType
+        512,                                                                     // widthIn
+        64,                                                                      // heightIn
+        64,                                                                      // blockWidth
+        64,                                                                      // blockHeight
+        0,                                                                       // isInterleave
+        48000.0f,                                                                // samplingRate
+        0.0f,                                                                    // fadeTime
+        1,                                                                       // fadeType (0=SYMMETRIC, 1=SMOOTH)
+        0,                                                                       // gainUnit (0=LINEAR, 1=DB)
+        AUDIOLIB_CALC_STRIDE(512 * sizeof(float), AUDIOLIB_ALIGN_SHIFT_64BYTES), // strideIn0
+        AUDIOLIB_CALC_STRIDE(512 * sizeof(float), AUDIOLIB_ALIGN_SHIFT_64BYTES), // strideOut
+        7                                                                        // test ID
     },
 #endif // TEST_CASE guard
 
 #if (defined(ALL_TEST_CASES) || (TEST_CASE == 8))
-   {
-    STATIC,                                           // testPattern
-    staticRefInCase8,                                 // *staticIn
-    staticRefIn1Case8,                                // *staticIn1: initial and target gains
-    staticRefOutCase8,                                // *staticOut
-    AUDIOLIB_FLOAT32,                                 // dataType
-    4096,                                             // widthIn
-    4,                                                // heightIn
-    4,                                                // blockWidth
-    512,                                              // blockHeight
-    1,                                                // isInterleave
-    16000.0f,                                         // samplingRate
-    200.0f,                                           // fadeTime
-    0,                                                // fadeType (0=SYMMETRIC, 1=SMOOTH)
-    4 * sizeof (float),                               // strideIn0
-    4 * sizeof (float),                               // strideOut
-    8                                                 // test ID
+    {
+        STATIC,            // testPattern
+        staticRefInCase8,  // *staticIn
+        staticRefIn1Case8, // *staticIn1: initial and target gains
+        staticRefOutCase8, // *staticOut
+        AUDIOLIB_FLOAT32,  // dataType
+        4096,              // widthIn
+        4,                 // heightIn
+        4,                 // blockWidth
+        512,               // blockHeight
+        1,                 // isInterleave
+        16000.0f,          // samplingRate
+        200.0f,            // fadeTime
+        0,                 // fadeType (0=SYMMETRIC, 1=SMOOTH)
+        0,                 // gainUnit (0=LINEAR, 1=DB)
+        4 * sizeof(float), // strideIn0
+        4 * sizeof(float), // strideOut
+        8                  // test ID
+    },
+#endif // TEST_CASE guard
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 9))
+    {
+        STATIC,            // testPattern
+        staticRefInCase9,  // *staticIn
+        staticRefIn1Case9, // *staticIn1: initial and target gains
+        staticRefOutCase9, // *staticOut
+        AUDIOLIB_FLOAT32,  // dataType
+        1024,              // widthIn
+        8,                 // heightIn
+        8,                 // blockWidth
+        128,               // blockHeight
+        1,                 // isInterleave
+        48000.0f,          // samplingRate
+        5.0f,              // fadeTime
+        1,                 // fadeType (0=SYMMETRIC, 1=SMOOTH)
+        1,                 // gainUnit (0=LINEAR, 1=DB)
+        8 * sizeof(float), // strideIn0
+        8 * sizeof(float), // strideOut
+        9                  // test ID
+    },
+#endif // TEST_CASE guard
+
+#if (defined(ALL_TEST_CASES) || (TEST_CASE == 10))
+    {
+        STATIC,               // testPattern
+        staticRefInCase10,    // *staticIn
+        staticRefIn1Case10,   // *staticIn1: initial and target gains
+        staticRefOutCase10,   // *staticOut
+        AUDIOLIB_FLOAT32,     // dataType
+        2048,                 // widthIn
+        6,                    // heightIn
+        256,                  // blockWidth
+        6,                    // blockHeight
+        0,                    // isInterleave
+        48000.0f,             // samplingRate
+        20.0f,                // fadeTime
+        0,                    // fadeType (0=SYMMETRIC, 1=SMOOTH)
+        1,                    // gainUnit (0=LINEAR, 1=DB)
+        2048 * sizeof(float), // strideIn0
+        2048 * sizeof(float), // strideOut
+        10                    // test ID
     },
 #endif // TEST_CASE guard
 
@@ -212,9 +272,9 @@ static TISP_gainNChSmoothing_superNode_testParams_t testParams[] = {
  *  Sends the test parameter structure and number of tests
  */
 
-void
-TISP_gainNChSmoothing_superNode_getTestParams (TISP_gainNChSmoothing_superNode_testParams_t ** params, int32_t * numTests)
+void TISP_gainNChSmoothing_superNode_getTestParams(TISP_gainNChSmoothing_superNode_testParams_t **params,
+                                                   int32_t                                       *numTests)
 {
-   *params = testParams;
-   *numTests = sizeof (testParams) / sizeof (TISP_gainNChSmoothing_superNode_testParams_t);
+   *params   = testParams;
+   *numTests = sizeof(testParams) / sizeof(TISP_gainNChSmoothing_superNode_testParams_t);
 }

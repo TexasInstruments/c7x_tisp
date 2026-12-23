@@ -126,6 +126,24 @@
           "widget": "dropdown",
           "tooltip": "0 = symmetric ramp (constant dB per sample), 1 = one-pole smoother."
         }
+      },
+      {
+        "relay_input_index": 5,
+        "name": "Gain Unit",
+        "parameter_name": "gainUnit",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "Linear",
+          "1": "dB"
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Unit of every channel gain: 0 linear, 1 dB [-120, 60]. Fixed at construction."
+        }
       }
     ],
     "config_params": [
@@ -195,7 +213,7 @@
         },
         "gui": {
           "widget": "table",
-          "tooltip": "Target linear gain per channel [num_channels]. The symmetric fade needs gains >= 0."
+          "tooltip": "Target gain per channel [num_channels], in gainUnit: linear (the symmetric fade needs gains >= 0) or dB [-120, 60]."
         }
       }
     ],
@@ -240,7 +258,7 @@
     "group": "Gains and Levels",
     "shapeWidget": "square",
     "iconWidget": "sineWave",
-    "tooltip": "Per-channel linear gain that fades to a new gain with a symmetric (constant dB per sample) ramp or a one-pole smoother, continued across frames."
+    "tooltip": "Per-channel gain, linear or dB, that fades to a new gain with a symmetric (constant dB per sample) ramp or a one-pole smoother, continued across frames."
   },
   "test": {
     "sdk_cases": {
@@ -256,7 +274,8 @@
         "fadeTime": "fadeTime",
         "fadeType": "enum_value('fadeType', fadeType)",
         "bypassMode": "bypassMode",
-        "pGains": "(rng.uniform(0.0, 2.0, inChannels) if targetGain == 'RAND' else rng.uniform(-2.0, 2.0, inChannels) if targetGain == 'RANDNEG' else np.full(inChannels, float(targetGain))).astype('float32')"
+        "pGains": "(rng.uniform(0.0, 2.0, inChannels) if targetGain == 'RAND' else rng.uniform(-2.0, 2.0, inChannels) if targetGain == 'RANDNEG' else rng.uniform(-60.0, 6.0, inChannels) if targetGain == 'RANDDB' else np.full(inChannels, float(targetGain))).astype('float32')",
+        "gainUnit": "gainUnit"
       }
     },
     "tolerance": {

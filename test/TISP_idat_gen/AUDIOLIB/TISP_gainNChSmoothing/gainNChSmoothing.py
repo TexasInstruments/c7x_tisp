@@ -10,11 +10,21 @@ import numpy as np
 NP_DTYPE = {"float": "float32", "double": "float64"}
 
 
+def gains_to_linear(gains, gain_unit=0):
+    """Node gains in its unit (0 linear, 1 dB) -> linear float32, as the node's powf(10, dB / 20)."""
+    f32 = np.float32
+    gains = np.asarray(gains, dtype=f32)
+    if int(gain_unit) == 1:
+        return np.power(f32(10.0), gains / f32(20.0)).astype(f32)
+    return gains
+
+
 class GainNChSmoothing:
     """Per-channel smoothed gain with two fade shapes, selected by fadeType.
 
     The kernel API is modelled as set() (called whenever the user changes a gain) followed
-    by exec() on every block. The per-channel target is gain[ch].
+    by exec() on every block. The per-channel target is gain[ch], in gainUnit (0 linear, 1 dB);
+    set() converts dB gains to linear first, as the node does before calling the kernel.
 
     fadeType "SYMMETRIC":
         fadeTime is the ramp duration in ms. The gain moves by a constant ratio per sample
@@ -47,7 +57,7 @@ class GainNChSmoothing:
 
     def __init__(self, *, num_samples, num_channels, in_dtype="float32", is_interleaved=0,
                  samplingRate=48000, fadeTime=0.0, fadeType="SYMMETRIC", pGains=None,
-                 bypassMode=0, **_):
+                 bypassMode=0, gainUnit=0, **_):
         """Initialize the model; pGains, when given, is loaded with set() as the node's first gains.
 
         Args:
@@ -60,10 +70,12 @@ class GainNChSmoothing:
             fadeType (str or int): "SYMMETRIC"/"SMOOTH", or the enum value 0/1
             pGains (array or None): Per-channel target gains
             bypassMode (int): 1 copies the input to the output
+            gainUnit (int): Unit of every gain passed in: 0 linear, 1 dB
         """
         self._npDtype = np.dtype(NP_DTYPE.get(str(in_dtype), str(in_dtype))).type
         self._samplingRate = float(samplingRate)
         self._bypassMode = bool(bypassMode)
+        self._gainUnit = int(gainUnit)
 
         self._inChannels = int(num_channels)
         self._inSamples = int(num_samples)
@@ -129,16 +141,19 @@ class GainNChSmoothing:
         """Load new per-channel gains, as one set() call from a user interface would.
 
         Args:
-            initialGain (array or None): Per-channel gain applied now; seeds the running gain
-                                 with the channel at rest. None keeps the running gain, as
-                                 every later set() from a user interface does.
-            gain (array): Per-channel target gain
+            initialGain (array or None): Per-channel gain applied now, in gainUnit; seeds the
+                                 running gain with the channel at rest. None keeps the running
+                                 gain, as every later set() from a user interface does.
+            gain (array): Per-channel target gain, in gainUnit
             fadeTime (float or None): New fade time in ms; None keeps the current one
             fadeType (str or None): New fade type; None keeps the current one
         """
         dtype = self._npDtype
         self._setFade(self._fadeTime if fadeTime is None else fadeTime,
                       self._fadeType if fadeType is None else fadeType)
+        gain = gains_to_linear(gain, self._gainUnit)
+        if initialGain is not None:
+            initialGain = gains_to_linear(initialGain, self._gainUnit)
 
         for ch in range(self._inChannels):
             if initialGain is not None:

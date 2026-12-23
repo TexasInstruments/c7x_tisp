@@ -17,12 +17,12 @@ extern "C" {
 
 typedef struct {
    uint8_t  testPattern; /* 0: constant, 1: sequential, 2: sequential_negative, 3: random etc.*/
-   void    *staticIn0;
-   void    *staticOut;
+   void   **staticIn;    // Pointer to an array of input buffer pointers, one per source
+   void    *staticOut;   // Reference output buffer
    uint32_t dataType;
-   uint32_t inputs;
-   uint32_t widthIn;
-   uint32_t heightIn;
+   uint32_t numInput;   // Number of input sources
+   uint32_t inSamples;  // Samples per channel
+   uint32_t inChannels; // Channels per source
    uint32_t currentIdx;
    int32_t  strideIn;
    int32_t  strideOut;
@@ -31,7 +31,6 @@ typedef struct {
    uint32_t isInterleave;
    uint32_t numBlocks;
    uint32_t testID;
-
 } TISP_multiplexer_testParams_t;
 
 void TISP_multiplexer_getTestParams(TISP_multiplexer_testParams_t **params, int32_t *numTests);

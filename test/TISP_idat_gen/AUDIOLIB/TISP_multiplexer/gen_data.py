@@ -20,10 +20,14 @@ sys.path.append("../../common")
 import TISP_utils
 import file_io
 import os
-import matplotlib.pyplot as plt
+
+# -------------------------------------------------------------
+#   INTERNAL MULTIPLEXER LOGIC (imported from multiplexer.py)
+# -------------------------------------------------------------
+from multiplexer import Multiplexer
 
 
-def gen_testCaseParams(testParamsFile, currPrm):
+def gen_testCaseParams(idatFile, currPrm):
     """Generate and write test case parameters to idat file
 
     Args:
@@ -47,7 +51,7 @@ def gen_testCaseParams(testParamsFile, currPrm):
     outputDataLocation = currPrm["outputDataLocation"]
     numBlocks = currPrm["numBlocks"]
     if testType in ["STATIC", "SINE"]:
-        in0 = "staticRefIn0Case" + testId
+        in0 = "staticRefInCase" + testId
         out = "staticRefOutCase" + testId
         testType = "STATIC"
     else:
@@ -55,23 +59,26 @@ def gen_testCaseParams(testParamsFile, currPrm):
         out = "NULL"
 
     if demoCase == "true":
-        testParamsFile.write(
+        idatFile.write(
             "#if (defined(ALL_TEST_CASES) || (TEST_CASE == %d) || defined(DEMO_CASE))\n"
             % (int(testId))
         )
     else:
-        testParamsFile.write(
+        idatFile.write(
             "#if (defined(ALL_TEST_CASES) || (TEST_CASE == %d))\n" % (int(testId))
         )
 
     idatFile.write("{\n")
     idatFile.write("%s, // Test pattern \n" % ((testType)))
-    idatFile.write("%s, // Input vector 0 \n" % ((in0)))
+    idatFile.write(
+        "(void **)%s, // pInputs (Array of pointers to individual source inputs)\n"
+        % ((in0))
+    )
     idatFile.write("%s, // Output vector \n" % ((out)))
     idatFile.write("%s, // precision \n" % (TISP_utils.resolve_AUDIOLIB_dType(dType)))
-    idatFile.write("%s, // Number of input channels in a vector \n" % ((inInputs)))
-    idatFile.write("%s, // Number of samples in a vector \n" % ((inSamples)))
-    idatFile.write("%s, // Number of channels in a vector \n" % ((inChannels)))
+    idatFile.write("%s, // Number of input sources \n" % ((inInputs)))
+    idatFile.write("%s, // Number of samples per channel \n" % ((inSamples)))
+    idatFile.write("%s, // Number of channels per source \n" % ((inChannels)))
     idatFile.write("%s, // input index \n" % ((currentIdx)))
     idatFile.write(
         "AUDIOLIB_CALC_STRIDE(%s * sizeof(%s), AUDIOLIB_ALIGN_SHIFT_64BYTES),// strideInElements buffer\n"
@@ -114,6 +121,25 @@ def gen_idat_file(idatFile, testCases):
     for testCase in testCases:
         if testCase["testType"] in ["STATIC", "SINE"]:
             TISP_utils.gen_ifdefs(idatFile, testCase)
+
+    # generate the per-test array of pointers to the individual inputs
+    for testCase in testCases:
+        if testCase["testType"] in ["STATIC", "SINE"]:
+            testId = testCase["ID"]
+            numInputs = testCase["inInputs"]
+            idatFile.write(
+                f"#if (defined(ALL_TEST_CASES) || (TEST_CASE == {testId}))\n"
+            )
+            idatFile.write(f"extern {testCase['dType']} staticRefOutCase{testId}[];\n")
+            for i in range(numInputs):
+                idatFile.write(
+                    f"extern {testCase['dType']} staticRefInput{i}Case{testId}[];\n"
+                )
+            idatFile.write(f"static void *staticRefInCase{testId}[{numInputs}] = {{\n")
+            for i in range(numInputs):
+                idatFile.write(f"    (void *)staticRefInput{i}Case{testId},\n")
+            idatFile.write("};\n")
+            idatFile.write("#endif\n\n")
 
     # generate parameters for test cases
     idatFile.write("static TISP_multiplexer_testParams_t testParams[] =  ")
@@ -309,34 +335,26 @@ def gen_test_case_header_file(testCase):
         )
         print("entering SINE")
 
-    if currentIdx >= inputs or currentIdx < 0:
-        currentIdx = 0
-    previdx = currentIdx
-
+    # blocks_in: (numBlocks, inputs, ...) -> list of per-block lists with one array per input
     blocks_in = np.array(blocks_in)
+    individual_inputs = [[blocks_in[b, i] for i in range(inputs)] for b in range(numBlocks)]
+
+    mux = Multiplexer(
+        is_interleaved=isInterleave, num_inputs=inputs, current_idx=currentIdx
+    )
 
     changeTime = range(1, numBlocks, numBlocks // 5)
     chnageIdx = [inputs - 1, (int)((inputs - 1) / 2), inputs, -1, 0]
 
+    blocks_out = []
     for i in range(numBlocks):
         if i in changeTime:
-            currentIdx = chnageIdx[changeTime.index(i)]
-            print(f"Set param at block: {i+1}, newSrc: {currentIdx}")
-        else:
-            pass
+            newIdx = chnageIdx[changeTime.index(i)]
+            # An out-of-range index is rejected and the previous source stays selected
+            mux.set_src_index(newIdx)
+            print(f"Set param at block: {i+1}, newSrc: {newIdx}")
 
-        if currentIdx >= inputs or currentIdx < 0:
-            currentIdx = previdx
-
-        if isInterleave:
-            block_out = blocks_in[i, currentIdx, :, :]
-            blocks_out.append(block_out)
-        else:
-            block_out = blocks_in[i, currentIdx, :, :]
-            blocks_out.append(block_out)
-
-        # Update prev_idx and current_idx
-        previdx = currentIdx
+        blocks_out.append(mux.exec(*individual_inputs[i]))
 
     out = np.concatenate(blocks_out, axis=0)
 
@@ -365,19 +383,19 @@ def gen_test_case_header_file(testCase):
     else:
         numBlock, nSrc, nSamples, ch_per_src = blocks_in.shape
 
-        # Move time axis to middle → (B, T, nSrc, ch)
+        # Move time axis to middle -> (B, T, nSrc, ch)
         x_in = np.moveaxis(blocks_in, 2, 1)
 
-        # Flatten nSrc × ch → total input channels → (B, T, nSrc*ch)
+        # Flatten nSrc x ch -> total input channels -> (B, T, nSrc*ch)
         x_in_flat = x_in.reshape(numBlock, nSamples, nSrc * ch_per_src)
 
         # Output is already (B, T, ch)
         x_out = np.asarray(blocks_out)  # ensure ndarray
 
-        # Concatenate input + output along channel axis → (B, T, nSrc*ch + ch)
+        # Concatenate input + output along channel axis -> (B, T, nSrc*ch + ch)
         combined = np.concatenate([x_in_flat, x_out], axis=2)
 
-        # Flatten batches: (B, T, C) → (B*T, C)
+        # Flatten batches: (B, T, C) -> (B*T, C)
         frames = combined.reshape(numBlock * nSamples, nSrc * ch_per_src + ch_per_src)
 
         # Convert to float32 for wav
@@ -390,7 +408,7 @@ def gen_test_case_header_file(testCase):
             )  # default subtype based on dtype
 
     headerFileName = "staticRefCase" + str(testId) + ".h"
-    file_io.write_header_file(blocks_in, out, testCase, headerFileName)
+    file_io.write_header_file(individual_inputs, out, testCase, headerFileName)
 
     return [np.min(out), np.max(out)]
 
@@ -458,9 +476,12 @@ with open(idatFileName, "w") as idatFile:
 
 
 if platform == "linux" or platform == "linux2":
-    call(["clang-format", "-style=file", "-i", idatFileName])
-    call(["indent", "-nut", "-i3", "-c55", "-l200", idatFileName])
-    call(["rm", idatFileName + "~"])  # remove backup file
+    try:
+        call(["clang-format", "-style=file", "-i", idatFileName])
+        call(["indent", "-nut", "-i3", "-c55", "-l200", idatFileName])
+        call(["rm", idatFileName + "~"])  # remove backup file
+    except Exception:
+        pass
 
 
 print("Idat file generation completed")

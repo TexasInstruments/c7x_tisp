@@ -1,0 +1,261 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "multiplexer_smooth",
+  "master_id": 7200,
+  "display_name": "Multiplexer Smooth",
+  "doc_path": "",
+  "library": "audiolib",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input",
+      "supported_dtypes": [
+        "float32",
+        "float64"
+      ],
+      "shape_spec": {
+        "is_variadic": true,
+        "total_elements": "num_inputs",
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ],
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output",
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ],
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 3,
+        "name": "Input Ports",
+        "parameter_name": "num_inputs",
+        "dtype": "int32",
+        "default": 2,
+        "constraints": {
+          "min": 1,
+          "max": 8
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Number of input sources to select from (1 to kMaxSrcAddr)."
+        }
+      },
+      {
+        "relay_input_index": 4,
+        "name": "Sampling Rate",
+        "parameter_name": "sample_rate",
+        "dtype": "int32",
+        "default": 48000,
+        "constraints": {
+          "min": 1,
+          "max": 192000
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Sample rate in Hz, used to convert fadeTime to samples."
+        }
+      },
+      {
+        "relay_input_index": 5,
+        "name": "Fade Time (ms)",
+        "parameter_name": "fade_time",
+        "dtype": "float32",
+        "default": 4.0,
+        "constraints": {
+          "min": 0.0,
+          "max": 10000.0
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Crossfade duration in ms after a source change; clamped to the block length. Fixed at creation."
+        }
+      }
+    ],
+    "config_params": [
+      {
+        "name": "Interleaved Layout",
+        "parameter_name": "is_interleaved",
+        "dtype": "int32",
+        "default": 1,
+        "enum": {
+          "0": "Planar",
+          "1": "Interleaved"
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "0 = planar [channels, samples], 1 = interleaved [samples, channels]."
+        }
+      },
+      {
+        "name": "Source Index",
+        "parameter_name": "srcIndex",
+        "dtype": "uint32",
+        "default": 0,
+        "tunable": {
+          "enabled": true,
+          "param_id": 0
+        },
+        "gui": {
+          "validate": [
+            {
+              "constraints": {
+                "min": 0,
+                "max": 7
+              },
+              "message": "Must be between 0 and 7"
+            }
+          ],
+          "widget": "text_input",
+          "tooltip": "Index of the input routed to the output. Runtime changeable; an out-of-range value is rejected.",
+          "runtime_only": true
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      }
+    ],
+    "embedded_params": [
+      {
+        "relay_input_index": 1,
+        "name": "Fade-In Gains",
+        "parameter_name": "pGainFadeIn",
+        "dtype": "signal_inputs[0].dtype",
+        "shape_spec": "[smoothed_samples]",
+        "default": 0.0,
+        "gui": {
+          "widget": "table",
+          "tooltip": "Fade-in (sin) gains, smoothed_samples elements: sin(i*pi/(2*(N-1)))."
+        }
+      },
+      {
+        "relay_input_index": 2,
+        "name": "Fade-Out Gains",
+        "parameter_name": "pGainFadeOut",
+        "dtype": "signal_inputs[0].dtype",
+        "shape_spec": "[smoothed_samples]",
+        "default": 1.0,
+        "gui": {
+          "widget": "table",
+          "tooltip": "Fade-out (cos) gains, smoothed_samples elements: cos(i*pi/(2*(N-1)))."
+        }
+      }
+    ],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "interleaved",
+    "input": "per_stream",
+    "output": {
+      "size_formula": "out_dim0 * out_dim1 * dtype_size",
+      "pitch_key": "out_pitch_bytes",
+      "pitch_formula": "out_dim1 * dtype_size"
+    },
+    "scratch": {
+      "description": "History, crossfade input and crossfade output workspaces: 3 blocks of num_channels * smoothed_samples elements, each 64-byte aligned.",
+      "ptr_key": "scratch_ptr",
+      "size_formula": "3 * align_up(num_channels * smoothed_samples * dtype_size, 64)"
+    },
+    "persistent": null
+  },
+  "tvm": {
+    "op_name": "tisp_multiplexer_smooth",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "AUDIOLIB.TISP_multiplexerSmooth.multiplexerSmooth.MultiplexerSmooth"
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::AUDIOLIB::MultiplexerSmooth",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "scratch",
+      "scratch_bytes",
+      "pGainFadeIn_ptr",
+      "pGainFadeOut_ptr",
+      "tunable_params",
+      "sample_rate",
+      "fade_time",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Signal Routing",
+    "shapeWidget": "square",
+    "iconWidget": "",
+    "tooltip": "Routes one of several inputs to the output with a sine/cosine crossfade when the source changes."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_multiplexerSmooth/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dType)",
+        "num_inputs": "inInputs",
+        "num_channels": "numChannels",
+        "num_samples": "numSamples",
+        "sample_rate": "samplingRate",
+        "fade_time": "currentFadeTime",
+        "smoothed_samples": "min(int(samplingRate * currentFadeTime / 1000), numSamples)",
+        "is_interleaved": "isInterleave",
+        "num_blocks": "numBlocks",
+        "srcIndex": "currentIdx"
+      }
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {},
+      "stateful": true
+    }
+  }
+}

@@ -6,6 +6,10 @@
 
 #include "TISP_ErrorCtxt.hpp"
 #include "TISP_common.hpp"
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
 
 namespace TISP {
 
@@ -77,11 +81,16 @@ namespace AUDIOLIB {
  *
  * <b>Key Dimensions & Memory:</b>
  *
- *  | Parameter      | Value / Constraint                                             |
- *  |----------------|----------------------------------------------------------------|
- *  | SmoothedSamples| `(sampleRate * fadeTime) / 1000`                               |
- *  | Scratch (pWs)  | Must be at least `2 * (SmoothedSamples * numChannels)` elements|
- *  | History Buffer | Must be at least `(SmoothedSamples * numChannels)` elements    |
+ *  | Parameter       | Value / Constraint                                                          |
+ *  |-----------------|-----------------------------------------------------------------------------|
+ *  | numInputs       | 1 to @ref kMaxSrcAddr input descriptors, all with the output's layout/size  |
+ *  | SmoothedSamples | `min((sampleRate * fadeTime) / 1000, numSamples)`, see @ref calcSmoothedSamples |
+ *  | Gain tables     | `pGainFadeIn` / `pGainFadeOut`, `SmoothedSamples` elements each, caller-owned |
+ *  | Scratch         | see @ref calcScratchBytes                                                   |
+ *
+ * <b>Scratch layout</b> (one region, see @ref calcScratchBytes): three dense blocks of
+ * `numChannels * SmoothedSamples * sizeof(T)` bytes, each starting on a 64-byte boundary: the history of the
+ * previously routed samples, the crossfade input workspace and the crossfade output workspace.
  *
  * <b>Crossfade Logic:</b>
  * When the source index (`srcIdx`) changes, the kernel performs a crossfade between the
@@ -99,8 +108,8 @@ namespace AUDIOLIB {
  * | Parameter      | Configuration Time | Description |
  * |----------------|--------------------|------------------------------------------------------------------------------|
  * | fadeTime       | Instance Creation  | Duration of the crossfade in ms. <b>FIXED</b> at creation time.          |
- * | srcIdx         | Runtime            | Index of the input source to route. <b>ONLY</b> runtime changeable
- * parameter.| | sampleRate     | Instance Creation  | Sample rate of the audio stream. |
+ * | srcIdx         | Runtime            | Index of the input source to route. <b>ONLY</b> runtime changeable parameter. |
+ * | sampleRate     | Instance Creation  | Sample rate of the audio stream.                                             |
  *
  */
 
@@ -110,113 +119,120 @@ namespace AUDIOLIB {
  * specific algorithmic parameters without needing to reconstruct the node.
  *
  */
-enum class MultiplexersmoothParamId : uint16_t {
-   kSrcIndex = 0 /**< uint32_t: Index to the required source */
+enum class MultiplexerSmoothParamId : uint16_t {
+   kSrcIndex = 0, /**< kSrcIndex: uint32_t index of the input routed to the output */
+   kAll      = 1  /**< kAll: all tunable params as one @ref MultiplexerSmoothTunableParams payload */
+};
+
+/**
+ * @brief Tunable parameters of the @ref MultiplexerSmooth node, with their default values.
+ *
+ * @details Initial values of the runtime parameters, and the @ref MultiplexerSmoothParamId::kAll payload of
+ *          @ref MultiplexerSmooth::setParams / @ref MultiplexerSmooth::getParams.
+ */
+template <typename T> struct MultiplexerSmoothTunableParams {
+   uint32_t srcIndex = 0U; /*!< Index of the input routed to the output; an out-of-range value selects input 0 at
+                                construction and is rejected by setParams. */
 };
 
 template <typename T> class MultiplexerSmooth final : public VirtualOp {
 
-   T *_pX0;                 /*!< Pointer to input matrix. */
-   T *_pWs;                 /*!< Pointer to workspace memory. */
-   T *_pSmoothedSampleBuff; /*!< Pointer to buffer holding data from previous input buffer. */
-   T *_pGainFadeIn;         /*!< Pointer to sin gain buffer. */
-   T *_pGainFadeOut;        /*!< Pointer to cos gain buffer. */
-   T *_pY;                  /*!< Pointer to output matrix. */
+   NodeInfo                                _nodeInfo;       /*!< Node name, parameters, buffer params, and ID */
+   size_t                                  _numInputs;      /*!< Number of input sources. */
+   std::array<TISP_BufDesc2D, kMaxSrcAddr> _in;             /*!< Input buffer descriptors; setAddr rebinds pBuf */
+   TISP_BufDesc2D                          _out;            /*!< Output buffer descriptor; setAddr rebinds pBuf */
+   T                                      *_pY;             /*!< Output buffer. */
+   const T                                *_pGainFadeIn;    /*!< Fade-in (sin) gains, caller-owned. */
+   const T                                *_pGainFadeOut;   /*!< Fade-out (cos) gains, caller-owned. */
+   T                                      *_pHistory;       /*!< Previously routed samples, start of the scratch. */
+   T                                      *_pWsIn;          /*!< Crossfade input workspace, inside the scratch. */
+   T                                      *_pWsOut;         /*!< Crossfade output workspace, inside the scratch. */
+   size_t                                  _width;          /*!< Width of the buffers, in elements. */
+   size_t                                  _height;         /*!< Height of the buffers, in rows. */
+   size_t                                  _inPitch;        /*!< Pitch of every input, in elements. */
+   size_t                                  _outPitch;       /*!< Pitch of the output, in elements. */
+   size_t                                  _blkRows;        /*!< Rows of the faded region (and of the history). */
+   size_t                                  _blkCols;        /*!< Columns of the faded region (and of the history). */
+   size_t                                  _smoothedSamples; /*!< Number of samples faded after a source change. */
+   size_t                                  _curentIdx;      /*!< Currently selected source. */
+   size_t                                  _prevIdx;        /*!< Source routed by the previous exec. */
+   bool                                    _isInterleave;   /*!< True when the buffers are interleaved. */
+   bool                                    _directFade;     /*!< True when the whole frame is faded in place. */
 
-   size_t   _width;
-   size_t   _height;
-   size_t   _inPitchBytes;
-   size_t   _outPitchBytes;
-   size_t   _isInterleave;
-   size_t   _smoothedSamples;
-   size_t   _curentIdx;
-   size_t   _prevIdx;
-   uint32_t _maxInputs;
-
-   NodeInfo _nodeInfo; /*!< Node name, parameters, and ID */
-
-   TISP::HandlePtr<char> _handleCrossFader; /*!< Handle to low level AUDIOLIB_multiplexerSmooth kernel. */
+   TISP::HandlePtr<char> _handleCrossFader; /*!< Handle to low level AUDIOLIB_crossfade kernel. */
    TISP::HandlePtr<char> _handleBlkCopy;    /*!< Handle to low level DSPLIB_blkCopy2D kernel. */
 
  public:
    /**
-    * @brief Creates an AUDIOLIB_multiplexerSmooth node.
+    * @brief Creates a MultiplexerSmooth node.
     *
-    * This constructor initializes a node for the AUDIOLIB_multiplexerSmooth kernel.
+    * @param [in] pInputs       : 1 to @ref kMaxSrcAddr input buffers, one per source, with the same layout,
+    *                             dimensions and pitch as the output; interleaved: [samples x channels], else
+    *                             [channels x samples].
+    * @param [in] pOutputs      : One output buffer.
+    * @param [in] pScratch      : Scratch buffer, 64-byte aligned (see @ref calcScratchBytes); may be null only when
+    *                             calcScratchBytes() is zero (no samples to fade).
+    * @param [in] scratchBytes  : Size of @c pScratch in bytes; at least calcScratchBytes().
+    * @param [in] pGainFadeIn   : Caller-owned fade-in (sin) gains, @ref calcSmoothedSamples elements; must outlive
+    *                             the node.
+    * @param [in] pGainFadeOut  : Caller-owned fade-out (cos) gains, @ref calcSmoothedSamples elements; must outlive
+    *                             the node.
+    * @param [in] pDefaultTunableParams : Initial tunable parameters; required. An out-of-range srcIndex selects input 0.
+    * @param [in] sampleRate    : Sample rate of the input signal.
+    * @param [in] fadeTime      : Crossfade time in ms; clamped to the block length.
+    * @param [in] nodeName      : Name of the node
+    * @param [in] nodeId        : ID of the node
+    * @param [in] errorCtx      : Error context for reporting constructor errors
     *
-    * @param [in]  pX0                 : Pointer to the input matrix.
-    * @param [in]  pSmoothedSampleBuff : Pointer to buffer holding data from previous input buffer.
-    * @param [in]  pGainFadeIn         : Pointer to sin gain buffer.
-    * @param [in]  pGainFadeOut        : Pointer to cos gain buffer.
-    * @param [out] pY                  : Pointer to the output matrix.
-    * @param [out] pWs                 : Pointer to the workspace memory. Size should be (SmoothedSamples * nChannels)
-    * * 2.
-    * @param [in]  maxInputs           : Maximum input sources in pX0.
-    * @param [in]  widthIn             : Width of input matrix.
-    * @param [in]  heightIn            : Height of input matrix.
-    * @param [in]  inPitchBytes        : Pitch of input matrix in bytes.
-    * @param [in]  outPitchBytes       : Pitch of output matrix in bytes.
-    * @param [in]  isInterleave        : Indicates whether the input matrix data is interleaved:
-    *                                  - `0`: Non-interleaved (Rows represent channels, columns represent samples).
-    *                                  - `1`: Interleaved (Rows represent samples, columns represent channels).
-    * @param [in]  currentIdx          : Index of the input source to route.
-    * @param [in]  sampleRate          : Sample rate of input signal.
-    * @param [in]  fadeTime            : Required fadeTime in ms. This should be <= to width (numSamples) of the input
-    * block.
-    * @param [in]  errorCtx            : Error context for reporting constructor errors
-    *
+    * @throw None
     */
-
-   MultiplexerSmooth(T         *pX0,
-                     T         *pSmoothedSampleBuff,
-                     T         *pGainFadeIn,
-                     T         *pGainFadeOut,
-                     T         *pY,
-                     T         *pWs,
-                     uint32_t   maxInputs,
-                     size_t     widthIn,
-                     size_t     heightIn,
-                     size_t     inPitchBytes,
-                     size_t     outPitchBytes,
-                     size_t     isInterleave,
-                     size_t     currentIdx,
-                     size_t     sampleRate,
-                     float      fadeTime,
-                     ErrorCtxt &errorCtx);
+   MultiplexerSmooth(const TISP_BufDescList *pInputs,
+                     const TISP_BufDescList *pOutputs,
+                     void                   *pScratch,
+                     size_t                  scratchBytes,
+                     const T                *pGainFadeIn,
+                     const T                *pGainFadeOut,
+                     const MultiplexerSmoothTunableParams<T> *pDefaultTunableParams,
+                     size_t                  sampleRate,
+                     float                   fadeTime,
+                     const char             *nodeName,
+                     uint32_t                nodeId,
+                     ErrorCtxt              &errorCtx);
 
    /**
-    * @brief Creates a AUDIOLIB_multiplexerSmooth node with a name and ID
+    * @brief Number of samples faded after a source change.
     *
-    * Convenience overload -- same as the primary constructor, but also takes
-    * @c nodeName and @c nodeId.
+    * @details `min(sampleRate * fadeTime / 1000, numSamples)`; the size of each gain table.
+    *
+    * @param [in] numSamples : Samples per channel of one block.
+    * @param [in] sampleRate : Sample rate of the input signal.
+    * @param [in] fadeTime   : Crossfade time in ms.
+    *
+    * @retval size_t : Number of faded samples.
     */
+   static size_t calcSmoothedSamples(size_t numSamples, size_t sampleRate, float fadeTime) noexcept;
 
-   MultiplexerSmooth(T          *pX0,
-                     T          *pSmoothedSampleBuff,
-                     T          *pGainFadeIn,
-                     T          *pGainFadeOut,
-                     T          *pY,
-                     T          *pWs,
-                     uint32_t    maxInputs,
-                     size_t      widthIn,
-                     size_t      heightIn,
-                     size_t      inPitchBytes,
-                     size_t      outPitchBytes,
-                     size_t      isInterleave,
-                     size_t      currentIdx,
-                     size_t      sampleRate,
-                     float       fadeTime,
-                     const char *nodeName,
-                     uint32_t    nodeId,
-                     ErrorCtxt  &errorCtx);
+   /**
+    * @brief Scratch size in bytes a MultiplexerSmooth node needs.
+    *
+    * @details `3 * alignUp(numChannels * calcSmoothedSamples() * sizeof(T), 64)`.
+    *
+    * @param [in] numChannels : Channels per buffer.
+    * @param [in] numSamples  : Samples per channel of one block.
+    * @param [in] sampleRate  : Sample rate of the input signal.
+    * @param [in] fadeTime    : Crossfade time in ms.
+    *
+    * @retval size_t : Scratch size in bytes.
+    */
+   static size_t calcScratchBytes(size_t numChannels, size_t numSamples, size_t sampleRate, float fadeTime) noexcept;
 
    /**
     * @brief Get the address of an input buffer
     *
     * Buffer Address Mapping:
-    * - index 0: _pX0 (input data matrix) - managed by setAddr()
+    * - index 0 to _numInputs-1: _in[index].pBuf (input descriptors)
     *
-    * @param[in]  index : Index of the input buffer (0)
+    * @param[in]  index : Index of the input buffer (0 to _numInputs-1)
     * @retval     void* : Pointer to the input buffer, or nullptr if the index is invalid
     */
    void *getInputAddr(size_t index) const noexcept override;
@@ -235,7 +251,7 @@ template <typename T> class MultiplexerSmooth final : public VirtualOp {
    /**
     * @brief Get the number of input buffers
     *
-    * @retval    size_t : The number of input buffers (1: _pX0)
+    * @retval    size_t : The number of input buffers (_numInputs)
     */
    size_t getNumInputs() const noexcept override;
 

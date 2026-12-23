@@ -14,11 +14,11 @@ import file_io
 
 
 def gen_gains(gainSpec, numChannels):
-    """Per-channel linear gains from a CSV gain column
+    """Per-channel gains from a CSV gain column, in the case's gainUnit
 
     Args:
         param1 (str): "RAND" for gains in [0, 2], "RANDNEG" for gains in [-2, 2] (SMOOTH only),
-                      or one number used for every channel
+                      "RANDDB" for dB gains in [-60, 6], or one number used for every channel
         param2 (int): Number of channels
 
     Returns:
@@ -28,6 +28,8 @@ def gen_gains(gainSpec, numChannels):
         return np.random.uniform(low=0.0, high=2.0, size=(numChannels)).astype("float32")
     if gainSpec == "RANDNEG":
         return np.random.uniform(low=-2.0, high=2.0, size=(numChannels)).astype("float32")
+    if gainSpec == "RANDDB":
+        return np.random.uniform(low=-60.0, high=6.0, size=(numChannels)).astype("float32")
     return np.full(numChannels, float(gainSpec), dtype="float32")
 
 
@@ -90,6 +92,7 @@ def gen_testCaseParams(testParamsFile, currPrm):
     idatFile.write("%sf, // samplingRate \n" % ((currPrm["samplingRate"])))
     idatFile.write("%sf, // fadeTime \n" % ((currPrm["fadeTime"])))
     idatFile.write("%d, // fadeType (0=SYMMETRIC, 1=SMOOTH) \n" % (fadeType_map[currPrm["fadeType"]]))
+    idatFile.write("%d, // gainUnit (0=LINEAR, 1=DB) \n" % (currPrm["gainUnit"]))
     if alignStride == "FALSE":
         idatFile.write("%s * sizeof(%s), // strideIn0 \n" % ((inPitch, dType)))
         idatFile.write("%s * sizeof(%s), // strideOut \n" % ((outPitch, dType)))
@@ -170,6 +173,7 @@ def process_test_case(testCase):
     testCase["samplingRate"] = float(testCase["samplingRate"])
     testCase["fadeTime"] = float(testCase["fadeTime"])
     testCase["fadeType"] = testCase["fadeType"].upper()
+    testCase["gainUnit"] = int(testCase["gainUnit"])
     testCase["initGain"] = testCase["initGain"].upper()
     testCase["targetGain"] = testCase["targetGain"].upper()
 
@@ -225,7 +229,8 @@ def gen_test_case_header_file(testCase):
     # The node fades to the initial gains; the target gains set after construction retarget that fade
     model = GainNChSmoothing(num_samples=frames.shape[2 - isInterleave], num_channels=heightIn, in_dtype=dType,
                              is_interleaved=isInterleave, samplingRate=testCase["samplingRate"],
-                             fadeTime=testCase["fadeTime"], fadeType=testCase["fadeType"])
+                             fadeTime=testCase["fadeTime"], fadeType=testCase["fadeType"],
+                             gainUnit=testCase["gainUnit"])
     model.set(initialGain=None, gain=initGains)
     model.set(initialGain=None, gain=targetGains)
     # The node model processes one frame per exec(); the fade carries over between frames

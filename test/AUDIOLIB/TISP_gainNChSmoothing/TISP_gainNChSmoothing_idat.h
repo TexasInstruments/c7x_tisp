@@ -30,6 +30,7 @@ typedef struct {
    uint32_t updateBlock; /* block before which the update gains are set; 0: no update */
    float    updateFadeTime;
    uint32_t updateFadeType;
+   uint32_t gainUnit; /* 0: linear, 1: dB; applies to every gain in staticIn1 */
    int32_t  strideInElements;
    int32_t  strideOutElements;
    uint32_t dataType;

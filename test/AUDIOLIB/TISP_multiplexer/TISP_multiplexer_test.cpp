@@ -9,7 +9,9 @@
 #include "TISP_test.h"
 
 #include <TISP_ErrorCtxt.hpp>
+#include <algorithm>
 #include <cstring>
+#include <vector>
 #include <tisp.hpp>
 
 /* include test data for this kernel */
@@ -53,27 +55,42 @@ __attribute__((section(".ddrData"), aligned(64))) int8_t  ddrBuffer[2048 * 1024]
 
 int16_t volatile volatileSum = 0; /* use volatile to keep compiler from removing this operation*/
 
-std::unique_ptr<TISP::VirtualOp> TISP_multiplexer_createKernelObject(void            *pIn,
-                                                                     void            *pOut,
-                                                                     int32_t          widthIn,
-                                                                     int32_t          heightIn,
-                                                                     int32_t          inputs,
-                                                                     int32_t          strideIn,
-                                                                     int32_t          strideOut,
-                                                                     int32_t          inputStride,
-                                                                     int32_t          currentIdx,
-                                                                     uint32_t         dataType,
-                                                                     TISP::ErrorCtxt &errorCtx)
+template <typename T>
+std::unique_ptr<TISP::VirtualOp> TISP_multiplexer_createKernel(const TISP::TISP_BufDescList &inputs,
+                                                               void                         *pOut,
+                                                               size_t                        widthOut,
+                                                               size_t                        heightOut,
+                                                               size_t                        strideOut,
+                                                               uint8_t                       isInterleave,
+                                                               size_t                        currentIdx,
+                                                               TISP::ErrorCtxt              &errorCtx)
+{
+   const TISP::TISP_BufDesc2D   outDesc = {pOut, TISP::ElementDType<T>::value, widthOut, heightOut, strideOut,
+                                           isInterleave};
+   const TISP::TISP_BufDescList outputs = {&outDesc, 1U};
+
+   const TISP::AUDIOLIB::MultiplexerTunableParams<T> tunableParams = {static_cast<uint32_t>(currentIdx)};
+   return std::make_unique<TISP::AUDIOLIB::Multiplexer<T>>(&inputs, &outputs, &tunableParams, "Multiplexer", 0,
+                                                           errorCtx);
+}
+
+std::unique_ptr<TISP::VirtualOp> TISP_multiplexer_createKernelObject(const TISP::TISP_BufDescList &inputs,
+                                                                     void                         *pOut,
+                                                                     size_t                        widthOut,
+                                                                     size_t                        heightOut,
+                                                                     size_t                        strideOut,
+                                                                     uint8_t                       isInterleave,
+                                                                     size_t                        currentIdx,
+                                                                     uint32_t                      dataType,
+                                                                     TISP::ErrorCtxt              &errorCtx)
 {
    if (dataType == AUDIOLIB_FLOAT32) {
-      return std::make_unique<TISP::AUDIOLIB::Multiplexer<float>>((float *) pIn, (float *) pOut, widthIn, heightIn,
-                                                                  inputs, strideIn, inputStride, strideOut, currentIdx,
-                                                                  errorCtx);
+      return TISP_multiplexer_createKernel<float>(inputs, pOut, widthOut, heightOut, strideOut, isInterleave,
+                                                  currentIdx, errorCtx);
    }
    else if (dataType == AUDIOLIB_FLOAT64) {
-      return std::make_unique<TISP::AUDIOLIB::Multiplexer<double>>((double *) pIn, (double *) pOut, widthIn, heightIn,
-                                                                   inputs, strideIn, inputStride, strideOut, currentIdx,
-                                                                   errorCtx);
+      return TISP_multiplexer_createKernel<double>(inputs, pOut, widthOut, heightOut, strideOut, isInterleave,
+                                                   currentIdx, errorCtx);
    }
    else {
       errorCtx.setInvalidParameterError("TISP_multiplexer_createKernelObject",
@@ -136,45 +153,60 @@ int TISP_multiplexer_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
          size_t isInterleave = currPrm.isInterleave;
          size_t widthIn, heightIn;
          if (isInterleave) {
-            widthIn  = currPrm.heightIn;
-            heightIn = currPrm.widthIn;
+            widthIn  = currPrm.inChannels; /* Channels */
+            heightIn = currPrm.inSamples;  /* Samples */
          }
          else {
-            widthIn  = currPrm.widthIn;
-            heightIn = currPrm.heightIn;
+            widthIn  = currPrm.inSamples;  /* Samples */
+            heightIn = currPrm.inChannels; /* Channels */
          }
-         size_t inputs       = currPrm.inputs;
-         size_t strideIn     = currPrm.strideIn;
-         size_t strideOut    = currPrm.strideOut;
-         size_t inputsStride = strideIn * heightIn;
+         size_t inputs    = currPrm.numInput;
+         size_t strideIn  = currPrm.strideIn;
+         size_t strideOut = currPrm.strideOut;
 
          size_t currentIdx    = currPrm.currentIdx;
          size_t currentIdxCpy = currentIdx;
          size_t numBlocks     = currPrm.numBlocks;
 
-         /* Here, stride is in bytes for natc */
-         size_t strideInElementsY = strideIn / AUDIOLIB_sizeof(currPrm.dataType);
-         size_t strideInElementsZ = inputsStride / AUDIOLIB_sizeof(currPrm.dataType);
-         size_t strideOutElements = strideOut / AUDIOLIB_sizeof(currPrm.dataType);
+         /* Here, stride is in elements for natc */
+         size_t strideInElementsY = strideIn / dataSize;
+         size_t strideOutElements = strideOut / dataSize;
 
-         size_t inputSize  = numBlocks * inputs * inputsStride;
-         size_t outputSize = numBlocks * heightIn * strideIn;
+         const TISP::Types elemType =
+             (currPrm.dataType == AUDIOLIB_FLOAT64) ? TISP::Types::kFloat64 : TISP::Types::kFloat32;
 
-         auto  pIn    = myL2Heap.allocate64ByteAligned<uint8_t>(inputSize);
+         size_t inputSize  = numBlocks * heightIn * strideIn;
+         size_t outputSize = numBlocks * heightIn * strideOut;
+
+         /* One buffer per input source, each holding numBlocks blocks */
+         std::vector<decltype(myL2Heap.allocate64ByteAligned<uint8_t>(0))> inputBuffers;
+         std::vector<TISP::TISP_BufDesc2D>                                 muxInput(inputs);
+         bool                                                              allocOk = true;
+         for (size_t i = 0; i < inputs; i++) {
+            auto input = myL2Heap.allocate64ByteAligned<uint8_t>(inputSize);
+            allocOk    = allocOk && (input.get() != nullptr);
+            muxInput[i].pBuf         = input.get();
+            muxInput[i].dataType     = elemType;
+            muxInput[i].width        = widthIn;
+            muxInput[i].height       = heightIn;
+            muxInput[i].pitchBytes   = strideIn;
+            muxInput[i].isInterleave = static_cast<uint8_t>(isInterleave);
+            inputBuffers.push_back(std::move(input));
+         }
+
          auto  pOut   = myL2Heap.allocate64ByteAligned<uint8_t>(outputSize);
          void *pOutCn = (void *) ddrBuffer;
          memset(pOutCn, 0, outputSize);
 
          /* Only run the test if the buffer allocations fit in the heap */
-         if (pIn.get() && pOut.get() && pOutCn) {
-            if (currPrm.dataType == AUDIOLIB_FLOAT32 || currPrm.dataType == AUDIOLIB_FLOAT64) {
-               /* fill input buffer */
-               TI_fillBuffer3D_float(prm[tpi].testPattern, 0, pIn.get(), prm[tpi].staticIn0, widthIn, heightIn,
-                                     inputs * numBlocks, strideIn, inputsStride, dataSize, testPatternString);
-            }
-            else {
-               TI_fillBuffer3D(prm[tpi].testPattern, 0, pIn.get(), prm[tpi].staticIn0, widthIn, heightIn,
-                               inputs * numBlocks, strideIn, inputsStride, dataSize, testPatternString);
+         if (allocOk && pOut.get() && pOutCn) {
+            for (size_t i = 0; i < inputs; i++) {
+               for (size_t n = 0; n < numBlocks; n++) {
+                  /* fill input buffer */
+                  TI_fillBuffer_float(currPrm.testPattern, 0, (uint8_t *) muxInput[i].pBuf + n * heightIn * strideIn,
+                                      (uint8_t *) currPrm.staticIn[i] + n * widthIn * heightIn * dataSize, widthIn,
+                                      heightIn, strideIn, dataSize, testPatternString);
+               }
             }
 
             /* initialize set function parameters */
@@ -187,10 +219,10 @@ int TISP_multiplexer_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
             TI_profile_start(TI_PROFILE_KERNEL_INIT);
 
             TISP::ErrorCtxt errorCtx;
-            auto            k0 = TISP_multiplexer_createKernelObject(
-                           pIn.get(), pOut.get(), static_cast<uint32_t>(widthIn), static_cast<uint32_t>(heightIn),
-                           static_cast<uint32_t>(inputs), static_cast<int32_t>(strideIn), static_cast<int32_t>(strideOut),
-                           static_cast<int32_t>(inputsStride), static_cast<uint32_t>(currentIdx), currPrm.dataType, errorCtx);
+            const TISP::TISP_BufDescList inputList = {muxInput.data(), inputs};
+            auto                         k0        = TISP_multiplexer_createKernelObject(
+                inputList, pOut.get(), widthIn, heightIn, strideOut, static_cast<uint8_t>(isInterleave), currentIdx,
+                currPrm.dataType, errorCtx);
 
             if (!errorCtx.isSuccess()) {
                printf("\nError creating kernel: %s\n", errorCtx.getMessage());
@@ -227,7 +259,9 @@ int TISP_multiplexer_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
 
                /* set address for block to process */
                kAddrMode    = TISP::kAddrModeInOut;
-               kAddr.src[0] = (uint8_t *) pIn.get() + (n * inputs * inputsStride);
+               for (size_t i = 0; i < inputs; i++) {
+                  kAddr.src[i] = (uint8_t *) muxInput[i].pBuf + n * heightIn * strideIn;
+               }
                kAddr.dst[0] = (uint8_t *) pOut.get() + n * heightIn * strideOut;
 
                k0->setAddr(kAddr, kAddrMode);
@@ -270,7 +304,9 @@ int TISP_multiplexer_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
 
                   /* set address for block to process */
                   kAddrMode    = TISP::kAddrModeInOut;
-                  kAddr.src[0] = (uint8_t *) pIn.get() + (n * inputs * inputsStride);
+                  for (size_t i = 0; i < inputs; i++) {
+                     kAddr.src[i] = (uint8_t *) muxInput[i].pBuf + n * heightIn * strideIn;
+                  }
                   kAddr.dst[0] = (uint8_t *) pOut.get() + n * heightIn * strideOut;
 
                   TI_profile_clear_cycle_count_single(TI_PROFILE_KERNEL_OPT_WARM);
@@ -323,7 +359,9 @@ int TISP_multiplexer_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
 
                /* set address for block to process */
                kAddrMode    = TISP::kAddrModeInOut;
-               kAddr.src[0] = (uint8_t *) pIn.get() + (n * inputs * inputsStride);
+               for (size_t i = 0; i < inputs; i++) {
+                  kAddr.src[i] = (uint8_t *) muxInput[i].pBuf + n * heightIn * strideIn;
+               }
                kAddr.dst[0] = (uint8_t *) pOut.get() + n * heightIn * strideOut;
 
                k0->setAddr(kAddr, kAddrMode);
@@ -341,6 +379,7 @@ int TISP_multiplexer_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
             currentIdx = (currentIdxCpy >= inputs) ? 0 : currentIdxCpy;
             prevIdx    = currentIdx;
 
+            std::vector<void *> cnInputPtrs(inputs);
             for (size_t n = 0; n < numBlocks; n++) {
                /* Switch scrIdx in run time */
                auto it = std::find(changeTime.begin(), changeTime.end(), n);
@@ -349,9 +388,12 @@ int TISP_multiplexer_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
                   currentIdx      = chnageIdx[idx];
                }
 
-               AUDIOLIB_multiplexer_cn(pIn.get() + n * inputs * inputsStride,
-                                       ((uint8_t *) pOutCn + n * heightIn * strideOut), widthIn, heightIn, inputs,
-                                       &prevIdx, &currentIdx, strideInElementsY, strideInElementsZ, strideOutElements,
+               for (size_t i = 0; i < inputs; i++) {
+                  cnInputPtrs[i] = (uint8_t *) muxInput[i].pBuf + n * heightIn * strideIn;
+               }
+
+               AUDIOLIB_multiplexer_cn(cnInputPtrs.data(), ((uint8_t *) pOutCn + n * heightIn * strideOut), widthIn,
+                                       heightIn, inputs, &prevIdx, &currentIdx, strideInElementsY, strideOutElements,
                                        currPrm.dataType);
 
                prevIdx = currentIdx;
@@ -362,13 +404,13 @@ int TISP_multiplexer_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
                if (currPrm.dataType == AUDIOLIB_FLOAT32 || currPrm.dataType == AUDIOLIB_FLOAT64) {
                   status_nat_vs_opt &=
                       TI_compare_mem_2D_float((void *) ((uint8_t *) pOut.get() + n * heightIn * strideOut),
-                                              (void *) ((uint8_t *) pOutCn + n * heightIn * strideIn), 0,
-                                              (double) powf(2, -10), widthIn, heightIn, strideIn, dataSize);
+                                              (void *) ((uint8_t *) pOutCn + n * heightIn * strideOut), 0,
+                                              (double) powf(2, -10), widthIn, heightIn, strideOut, dataSize);
                }
                else {
                   status_nat_vs_opt &= TI_compare_mem_2D((void *) ((uint8_t *) pOut.get() + n * heightIn * strideOut),
                                                          (void *) ((uint8_t *) pOutCn + n * heightIn * strideOut), 0,
-                                                         (double) powf(2, -10), widthIn, heightIn, strideIn, dataSize);
+                                                         (double) powf(2, -10), widthIn, heightIn, strideOut, dataSize);
                }
             }
 
@@ -381,22 +423,22 @@ int TISP_multiplexer_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
                      status_ref_vs_nat &= TI_compare_mem_roi2DStatic_float(
                          (void *) ((uint8_t *) pOutCn + n * heightIn * strideOut),
                          (void *) ((uint8_t *) currPrm.staticOut + n * widthIn * heightIn * dataSize), 0.001,
-                         (double) powf(2, -10), widthIn, heightIn, strideIn, dataSize);
+                         (double) powf(2, -10), widthIn, heightIn, strideOut, dataSize);
 
                      status_ref_vs_opt &= TI_compare_mem_roi2DStatic_float(
                          (void *) ((uint8_t *) pOut.get() + n * heightIn * strideOut),
                          (void *) ((uint8_t *) currPrm.staticOut + n * widthIn * heightIn * dataSize), 0.001,
-                         (double) powf(2, -10), widthIn, heightIn, strideIn, dataSize);
+                         (double) powf(2, -10), widthIn, heightIn, strideOut, dataSize);
                   }
                   else {
                      status_ref_vs_nat &= TI_compare_mem_roi2DStatic(
                          (void *) ((uint8_t *) pOutCn + n * heightIn * strideOut),
                          (void *) ((uint8_t *) currPrm.staticOut + n * widthIn * heightIn * dataSize), 0,
-                         (double) powf(2, -10), widthIn, heightIn, strideIn, dataSize);
+                         (double) powf(2, -10), widthIn, heightIn, strideOut, dataSize);
                      status_ref_vs_opt &= TI_compare_mem_roi2DStatic(
                          (void *) ((uint8_t *) pOut.get() + n * heightIn * strideOut),
                          (void *) ((uint8_t *) currPrm.staticOut + n * widthIn * heightIn * dataSize), 0,
-                         (double) powf(2, -10), widthIn, heightIn, strideIn, dataSize);
+                         (double) powf(2, -10), widthIn, heightIn, strideOut, dataSize);
                   }
                }
             }
@@ -424,17 +466,17 @@ int TISP_multiplexer_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
             fprintf(fpOutputCSV,
                     "TISP_multiplexer, %d, %d, "
                     "%d, %d, %lu, %d, %.2f, %d\n",
-                    testNum, currPrm.testPattern, currPrm.widthIn, currPrm.heightIn, (unsigned long) estCycles,
+                    testNum, currPrm.testPattern, currPrm.inSamples, currPrm.inChannels, (unsigned long) estCycles,
                     pProfile[3 * tpi + 1], ((float) cycles[TI_PROFILE_KERNEL_OPT_WARM]) / ((float) estCycles),
                     !currentTestFail);
 
-            TI_profile_add_test(testNum++, currPrm.widthIn * currPrm.heightIn, 0, 0, currentTestFail, desc);
+            TI_profile_add_test(testNum++, currPrm.inSamples * currPrm.inChannels, 0, 0, currentTestFail, desc);
          TISP::handleAllocator().reset();
          TISP::nodeAllocator().reset();
          }
          else {
             sprintf(desc, "Data size=%d, widthIn size=%d, heightIn size=%d", AUDIOLIB_sizeof(currPrm.dataType),
-                    currPrm.widthIn, currPrm.heightIn);
+                    currPrm.inSamples, currPrm.inChannels);
             TI_profile_skip_test(desc);
             /* clear the counters between runs; normally handled by*/
             /*TI_profile_add_test*/

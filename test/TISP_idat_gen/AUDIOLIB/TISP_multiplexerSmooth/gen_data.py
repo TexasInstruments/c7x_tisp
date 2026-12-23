@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 import csv
 import re
+import ast
 
 try:
     import soundfile as sf
@@ -16,16 +17,19 @@ except ImportError:
     HAS_SOUNDFILE = False
 import shutil
 
+# dtype mapping for CSV dType values
+DTYPE_MAP = {"float": np.float32, "double": np.float64}
+
 sys.path.append("../../common")
 import TISP_utils
 import file_io
 import os
 import matplotlib.pyplot as plt
 
-from process import fader
+from multiplexerSmooth import MultiplexerSmooth
 
 
-def gen_testCaseParams(testParamsFile, currPrm):
+def gen_testCaseParams(idatFile, currPrm):
     """Generate and write test case parameters to idat file
 
     Args:
@@ -54,41 +58,56 @@ def gen_testCaseParams(testParamsFile, currPrm):
     AUDIOLIB_dType = TISP_utils.resolve_AUDIOLIB_dType(dType)
 
     if testType in ["STATIC", "SINE"]:
-        in0 = "staticRefIn0Case" + testId
-        in1 = "staticRefIn1Case" + testId
-        in2 = "staticRefIn2Case" + testId
-        out = "staticRefOutCase" + testId
-        testType = "STATIC"
+        testTypeOut = "STATIC"
+        pInputs = f"staticRefInCase{testId}"
+        gainIn = f"staticRefGainFadeInCase{testId}"
+        gainOut = f"staticRefGainFadeOutCase{testId}"
+        out = f"staticRefOutCase{testId}"
+    else:
+        testTypeOut = testType
+        pInputs = "NULL"
+        gainIn = "NULL"
+        gainOut = "NULL"
+        out = "NULL"
 
     if C7100 == "FALSE":
-        testParamsFile.write("#if !defined(__C7100__)\n")
+        idatFile.write("#if !defined(__C7100__)\n")
 
     if demoCase == "true":
-        testParamsFile.write(
+        idatFile.write(
             "#if (defined(ALL_TEST_CASES) || (TEST_CASE == %d) || defined(DEMO_CASE))\n"
             % (int(testId))
         )
     else:
-        testParamsFile.write(
+        idatFile.write(
             "#if (defined(ALL_TEST_CASES) || (TEST_CASE == %d))\n" % (int(testId))
         )
 
     idatFile.write("{\n")
-    idatFile.write("%s, // Test Pattern \n" % (testType))
-    idatFile.write("%s, // in0 \n" % (in0))
-    idatFile.write("%s, // in1 \n" % (in1))
-    idatFile.write("%s, // in2 \n" % (in2))
-    idatFile.write("%s, // out \n" % (out))
+    idatFile.write("%s, // Test Pattern \n" % (testTypeOut))
+    idatFile.write(
+        "    (void**)%s, // pInputs (Array of pointers to individual source inputs)\n"
+        % (pInputs)
+    )
+    idatFile.write("%s, // Fade-in gains \n" % (gainIn))
+    idatFile.write("%s, // Fade-out gains \n" % (gainOut))
+    idatFile.write("%s, // Final Output Signal \n" % (out))
     idatFile.write("%s, // Sample Data Type \n" % (AUDIOLIB_dType))
-    idatFile.write("%s, // Number of input channels in a vector \n" % ((inInputs)))
+    idatFile.write("%d, // Number of Individual Inputs (sources) \n" % (inInputs))
     idatFile.write("%d, // Samples per channel \n" % (numSamples))
     idatFile.write("%d, // Number of Channels \n" % (numChannels))
     idatFile.write("%d, // currentIdx \n" % (int(currentIdx)))
     idatFile.write("%s, // Sampling Rate \n" % (samplingRate))
     idatFile.write("%s, // currentFadeTime \n" % (currentFadeTime))
     idatFile.write("%s, // isInterleave \n" % (isInterleave))
-    idatFile.write("%s , // strideInElements \n" % ((strideInElements)))
-    idatFile.write("%s , // strideOutElements \n" % ((strideOutElements)))
+    idatFile.write(
+        "AUDIOLIB_CALC_STRIDE(%s * sizeof(%s), AUDIOLIB_ALIGN_SHIFT_64BYTES), // strideIn \n"
+        % (strideInElements, dType)
+    )
+    idatFile.write(
+        "AUDIOLIB_CALC_STRIDE(%s * sizeof(%s), AUDIOLIB_ALIGN_SHIFT_64BYTES), // strideOut \n"
+        % (strideOutElements, dType)
+    )
     idatFile.write("%s, // Output data location \n" % (outputDataLocation))
     idatFile.write("%d, // number of reps. \n" % (int(numReps)))
     idatFile.write("%d,// numBlocks \n" % ((numBlocks)))
@@ -97,7 +116,7 @@ def gen_testCaseParams(testParamsFile, currPrm):
     idatFile.write("#endif\n")
 
     if C7100 == "FALSE":
-        testParamsFile.write("#endif // if !defined(__C7100__)\n")
+        idatFile.write("#endif // if !defined(__C7100__)\n")
 
     idatFile.write("\n\n")
 
@@ -126,6 +145,20 @@ def gen_idat_file(idatFile, testCases):
         if testCase["testType"] in ["STATIC", "SINE"]:
             TISP_utils.gen_ifdefs(idatFile, testCase)
 
+    # generate the array of pointers to the individual inputs
+    for testCase in testCases:
+        if testCase["testType"] in ["STATIC", "SINE"]:
+            testId = testCase["ID"]
+            numInputs = testCase["inInputs"]
+            idatFile.write(
+                f"#if (defined(ALL_TEST_CASES) || (TEST_CASE == {testId}))\n"
+            )
+            idatFile.write(f"static void *staticRefInCase{testId}[{numInputs}] = {{\n")
+            for i in range(numInputs):
+                idatFile.write(f"    (void *)staticRefInput{i}Case{testId},\n")
+            idatFile.write("};\n")
+            idatFile.write("#endif\n\n")
+
     # generate parameters for test cases
     idatFile.write("static TISP_multiplexerSmooth_testParams_t testParams[] =  ")
     idatFile.write("{\n")
@@ -136,6 +169,7 @@ def gen_idat_file(idatFile, testCases):
     idatFile.write("};\n\n")
     fIn = open("test_param_function.txt", "r")
     lines = fIn.readlines()
+    fIn.close()
 
     idatFile.writelines(lines)
 
@@ -163,9 +197,8 @@ def process_test_case(testCase):
     testCase["strideOutElements"] = int(testCase["strideOutElements"])
     testCase["isInterleave"] = int(testCase["isInterleave"])
     testCase["numBlocks"] = int(testCase["numBlocks"])
-    testCase["dType"] = testCase["dType"]
-
-    # convert str to int for necessary parameters
+    testCase["dType"] = str(testCase["dType"]).lower()
+    testCase["dtype_np"] = DTYPE_MAP[testCase["dType"]]
 
     return testCase
 
@@ -283,68 +316,36 @@ def gen_test_case_header_file(testCase):
     isInteleave = testCase["isInterleave"]
     numBlocks = testCase["numBlocks"]
     dType = testCase["dType"]
-
-    maxSamplesToSmooth = int((samplingRate * currentFadeTime) / 1000)
-    if maxSamplesToSmooth > numSamples:
-        maxSamplesToSmooth = numSamples
+    dtype_np = testCase["dtype_np"]
 
     [minVal, maxVal] = [-1, 1]
-    blocks_out = []
-    blocks_in = []
 
     print(
         f"\nTESTID {testId}: nBlocks {numBlocks}, nSamples {numSamples}, nChannels {numChannels}, isInteleave {isInteleave}, dType {dType}"
     )
 
-    # Allocate fader in and fade out gains
-    i = np.arange(maxSamplesToSmooth)
+    mux = MultiplexerSmooth(
+        is_interleaved=isInteleave,
+        num_inputs=inInputs,
+        num_samples=numSamples,
+        num_channels=numChannels,
+        sample_rate=samplingRate,
+        fade_time=currentFadeTime,
+        current_idx=currentIdx,
+    )
 
-    if maxSamplesToSmooth == 1:
-        fade_out = np.array([1.0])
-        fade_in = np.array([0.0])
-    else:
-        i = np.arange(maxSamplesToSmooth)
-        fade_out = np.cos(i * np.pi / (2 * (maxSamplesToSmooth - 1)))
-        fade_in = np.sin(i * np.pi / (2 * (maxSamplesToSmooth - 1)))
-
-    # Use maxSamplesToSmooth for history buffer sizing
-    if numSamples < maxSamplesToSmooth:
-        history_buffer = np.zeros((numChannels, numSamples))
-    else:
-        history_buffer = np.zeros((numChannels, maxSamplesToSmooth))
-
+    # 1. GENERATE INDIVIDUAL INPUTS: blocks_in[b][k] is block b of input k in the node layout
+    shape = (numSamples, numChannels) if isInteleave else (numChannels, numSamples)
     if testCase["testType"] == "STATIC":
-        if isInteleave:
-            for i in range(numBlocks):
-                if dType == "float" or dType == "double":
-                    in0 = np.random.uniform(
-                        low=minVal,
-                        high=maxVal,
-                        size=(inInputs, numSamples, numChannels),
-                    )
-                    blocks_in.append(in0)
-                fade_out_3d = fade_out[:, None]  # shape: (numSamples, 1)
-                fade_in_3d = fade_in[:, None]  # shape: (numSamples, 1)
-        else:
-            for i in range(numBlocks):
-                if dType == "float" or dType == "double":
-                    in0 = np.random.uniform(
-                        low=minVal,
-                        high=maxVal,
-                        size=(inInputs, numChannels, numSamples),
-                    )
-                    blocks_in.append(in0)
-                fade_out_3d = fade_out[None, :]  # shape becomes ( 1, numSamples)
-                fade_in_3d = fade_in[None, :]  # shape becomes ( 1, numSamples)
+        blocks_in = [
+            [
+                np.random.uniform(low=minVal, high=maxVal, size=shape).astype(dtype_np)
+                for _ in range(inInputs)
+            ]
+            for _ in range(numBlocks)
+        ]
     else:
-        if isInteleave:
-            fade_out_3d = fade_out[:, None]  # shape: (numSamples, 1)
-            fade_in_3d = fade_in[:, None]  # shape: (numSamples, 1)
-        else:
-            fade_out_3d = fade_out[None, :]  # shape becomes ( 1, numSamples)
-            fade_in_3d = fade_in[None, :]  # shape becomes ( 1, numSamples)
-
-        blocks_in = generate_multisrc_tones(
+        tones = generate_multisrc_tones(
             num_block=numBlocks,
             n_src=inInputs,
             ch_per_src=numChannels,
@@ -352,134 +353,55 @@ def gen_test_case_header_file(testCase):
             fs=samplingRate,
             is_interleave=isInteleave,
         )
+        blocks_in = [
+            [tones[b, k].astype(dtype_np) for k in range(inInputs)]
+            for b in range(numBlocks)
+        ]
 
-    if currentIdx >= inInputs or currentIdx < 0:
-        currentIdx = 0
-    previdx = currentIdx
-
-    blocks_in = np.array(blocks_in)
-
+    # 2. RUN THE MODEL: the source changes at run time, the same way the test changes it
     changeTime = range(1, numBlocks, numBlocks // 5)
     chnageIdx = [inInputs - 1, (int)((inInputs - 1) / 2), inInputs, -1, 0]
 
+    blocks_out = []
     for i in range(numBlocks):
         if i in changeTime:
-            currentIdx = chnageIdx[changeTime.index(i)]
-            print(f"Set param at block: {i+1}, newSrc: {currentIdx}")
-        else:
-            pass
-
-        if currentIdx >= inInputs or currentIdx < 0:
-            currentIdx = previdx
-
-        if isInteleave:
-            # Block copy
-            if previdx == currentIdx or maxSamplesToSmooth == 0:
-                block_out = blocks_in[i, currentIdx, :, :]
-                blocks_out.append(block_out)
-            else:
-                # Apply Crossfade
-                block_out = fader(
-                    in0=blocks_in[i, currentIdx, :maxSamplesToSmooth, :],
-                    in1=history_buffer.T[:maxSamplesToSmooth, :],
-                    fadeIn=fade_in_3d[:maxSamplesToSmooth, :],
-                    fadeOut=fade_out_3d[:maxSamplesToSmooth, :],
-                )
-                arr_rem = blocks_in[i, currentIdx, maxSamplesToSmooth:, :]
-                block_out = np.concatenate([block_out, arr_rem], axis=0)
-                blocks_out.append(block_out)
-            history_buffer[:, :maxSamplesToSmooth] = blocks_in[
-                i, currentIdx, :maxSamplesToSmooth, :
-            ].T[:, :maxSamplesToSmooth:]
-        else:
-            # Block copy
-            if previdx == currentIdx or maxSamplesToSmooth == 0:
-                block_out = blocks_in[i, currentIdx, :, :]
-                blocks_out.append(block_out)
-            else:
-                # Apply Crossfade
-                block_out = fader(
-                    in0=blocks_in[i, currentIdx, :, :maxSamplesToSmooth],
-                    in1=history_buffer[:, :maxSamplesToSmooth],
-                    fadeIn=fade_in_3d[:, :maxSamplesToSmooth],
-                    fadeOut=fade_out_3d[:, :maxSamplesToSmooth],
-                )
-                arr_rem = blocks_in[i, currentIdx, :, maxSamplesToSmooth:]
-                block_out = np.concatenate([block_out, arr_rem], axis=1)
-                blocks_out.append(block_out)
-
-            history_buffer[:, :maxSamplesToSmooth] = blocks_in[
-                i, currentIdx, :, :maxSamplesToSmooth:
-            ]
-
-        # Update prev_idx and current_idx
-        previdx = currentIdx
+            mux.set_src_index(chnageIdx[changeTime.index(i)])
+            print(f"Set param at block: {i+1}, newSrc: {chnageIdx[changeTime.index(i)]}")
+        blocks_out.append(mux.exec(*blocks_in[i]))
 
     out = np.concatenate(blocks_out, axis=0)
 
-    if isInteleave == 0:
-        numBlock, nSrc, ch_per_src, nSamples = blocks_in.shape
-        x_src_flat = blocks_in.reshape(numBlock, nSrc * ch_per_src, nSamples)
-
-        # x_out is already (B, ch_per_src, T)
-        # Concatenate along the channel axis => (B, nSrc*ch_per_src + ch_per_src, T)
-        combined = np.concatenate([x_src_flat, np.array(blocks_out)], axis=1)
-
-        # Reorder to frames for soundfile: (B, T, C) -> (B*T, C)
-        frames = np.moveaxis(combined, 2, 1).reshape(
-            numBlock * nSamples, nSrc * ch_per_src + ch_per_src
+    # 3. OPTIONAL WAV: all inputs followed by the output, interleaved by channel
+    if HAS_SOUNDFILE:
+        if isInteleave:
+            frames = [np.concatenate(blk, axis=1) for blk in blocks_in]
+            frames = [np.concatenate([f, o], axis=1) for f, o in zip(frames, blocks_out)]
+            frames = np.concatenate(frames, axis=0)
+        else:
+            frames = [np.concatenate(blk + [o], axis=0).T for blk, o in zip(blocks_in, blocks_out)]
+            frames = np.concatenate(frames, axis=0)
+        sf.write(
+            "./Outputs/staticRefCase" + str(testId) + ".wav",
+            frames.astype(np.float32, copy=False),
+            samplingRate,
         )
 
-        # Optional: ensure float32 (soundfile will quantize if subtype is PCM_16/24/32)
-        frames = frames.astype(np.float32, copy=False)
-
-        # Write WAV (interleaved)
-        if HAS_SOUNDFILE:
-            sf.write(
-                "./Outputs/staticRefCase" + str(testId) + ".wav", frames, samplingRate
-            )  # default subtype based on dtype
-
-    else:
-        numBlock, nSrc, nSamples, ch_per_src = blocks_in.shape
-
-        # Move time axis to middle → (B, T, nSrc, ch)
-        x_in = np.moveaxis(blocks_in, 2, 1)
-
-        # Flatten nSrc × ch → total input channels → (B, T, nSrc*ch)
-        x_in_flat = x_in.reshape(numBlock, nSamples, nSrc * ch_per_src)
-
-        # Output is already (B, T, ch)
-        x_out = np.asarray(blocks_out)  # ensure ndarray
-
-        # Concatenate input + output along channel axis → (B, T, nSrc*ch + ch)
-        combined = np.concatenate([x_in_flat, x_out], axis=2)
-
-        # Flatten batches: (B, T, C) → (B*T, C)
-        frames = combined.reshape(numBlock * nSamples, nSrc * ch_per_src + ch_per_src)
-
-        # Convert to float32 for wav
-        frames = frames.astype(np.float32, copy=False)
-
-        # Write WAV (interleaved)
-        if HAS_SOUNDFILE:
-            sf.write(
-                "./Outputs/staticRefCase" + str(testId) + ".wav", frames, samplingRate
-            )  # default subtype based on dtype
-
+    # 4. WRITE HEADER FILE: one array per input with its blocks stacked
+    individual_inputs = [
+        np.concatenate([blocks_in[b][k] for b in range(numBlocks)], axis=0)
+        for k in range(inInputs)
+    ]
     headerFileName = "staticRefCase" + str(testId) + ".h"
     file_io.write_header_file(
-        blocks=blocks_in,
-        in1=fade_in,
-        in2=fade_out,
-        out=out,
-        smoothSamples=maxSamplesToSmooth,
-        testCase=testCase,
-        headerFileName=headerFileName,
+        individual_inputs,
+        mux.fadeIn,
+        mux.fadeOut,
+        out,
+        testCase,
+        headerFileName,
     )
 
-    min_output = np.min(out)
-    max_output = np.max(out)
-    return [min_output, max_output]
+    return [np.min(out), np.max(out)]
 
 
 # CSV file with paratmeters for all test cases

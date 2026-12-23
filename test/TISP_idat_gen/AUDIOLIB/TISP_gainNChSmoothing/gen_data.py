@@ -19,11 +19,11 @@ fadeType_map = {"SYMMETRIC": 0, "SMOOTH": 1}
 
 
 def gen_gains(gainSpec, numChannels):
-    """Per-channel linear gains from a CSV gain column
+    """Per-channel gains from a CSV gain column, in the case's gainUnit
 
     Args:
         param1 (str): "RAND" for gains in [0, 2], "RANDNEG" for gains in [-2, 2] (SMOOTH only),
-                      or one number used for every channel
+                      "RANDDB" for dB gains in [-60, 6], or one number used for every channel
         param2 (int): Number of channels
 
     Returns:
@@ -33,6 +33,8 @@ def gen_gains(gainSpec, numChannels):
         return np.random.uniform(low=0.0, high=2.0, size=(numChannels)).astype("float32")
     if gainSpec == "RANDNEG":
         return np.random.uniform(low=-2.0, high=2.0, size=(numChannels)).astype("float32")
+    if gainSpec == "RANDDB":
+        return np.random.uniform(low=-60.0, high=6.0, size=(numChannels)).astype("float32")
     return np.full(numChannels, float(gainSpec), dtype="float32")
 
 
@@ -104,6 +106,7 @@ def gen_testCaseParams(testParamsFile, currPrm):
     idatFile.write("%d, // updateBlock (0=no mid-stream update) \n" % ((updateBlock)))
     idatFile.write("%sf, // updateFadeTime \n" % ((updateFadeTime)))
     idatFile.write("%d, // updateFadeType (0=SYMMETRIC, 1=SMOOTH) \n" % (fadeType_map[updateFadeType]))
+    idatFile.write("%d, // gainUnit (0=linear, 1=dB) \n" % (currPrm["gainUnit"]))
     if alignStride == "FALSE":
         idatFile.write("%s * sizeof(%s), // strideIn0 \n" % ((strideIn0, dType)))
         idatFile.write("%s * sizeof(%s), // strideOut \n" % ((strideOut, dType)))
@@ -197,6 +200,7 @@ def process_test_case(testCase):
     testCase["strideIn0"] = int(testCase["strideInElements"])
     testCase["strideOut"] = int(testCase["strideOutElements"])
     testCase["numBlocks"] = int(testCase["numBlocks"])
+    testCase["gainUnit"] = int(testCase["gainUnit"])
 
     return testCase
 
@@ -249,7 +253,7 @@ def gen_test_case_header_file(testCase):
     model = GainNChSmoothing(num_samples=inSamples, num_channels=inChannels, in_dtype=NP_DTYPE[dType],
                              is_interleaved=isInterleave, samplingRate=testCase["samplingRate"],
                              fadeTime=testCase["fadeTime"], fadeType=testCase["fadeType"],
-                             pGains=initGains, bypassMode=bypassMode)
+                             pGains=initGains, bypassMode=bypassMode, gainUnit=testCase["gainUnit"])
     model.set(initialGain=None, gain=targetGains)
     outBlocks = np.empty_like(blocks)
     for n in range(numBlocks):
