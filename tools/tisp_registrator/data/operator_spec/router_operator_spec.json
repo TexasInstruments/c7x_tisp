@@ -79,7 +79,7 @@
         7
       ],
       "gui_widget": "table",
-      "tooltip": "Channel routing indices [num_out_channels]. Each entry is an input channel index (0-based). Indices >= num_in_channels produce a muted (zero) output channel."
+      "tooltip": "Channel routing indices [num_out_channels]. Each entry is an input channel index (0-based). -1 produces a muted (zero) output channel; any other index outside the input channels is an error."
     }
   ],
   "pyeval": {
@@ -94,7 +94,7 @@
       "num_samples": "inSamples",
       "is_interleaved": "isInterleave",
       "num_out_channels": "len(outChannels)",
-      "pChannelIndices": "outChannels",
+      "pChannelIndices": "np.asarray(outChannels).astype('uint32')",
       "num_blocks": "numBlocks"
     }
   },

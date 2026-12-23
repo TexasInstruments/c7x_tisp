@@ -39,7 +39,8 @@ out[j] = 0                when config[j] = −1
 
 - A repeated index sends one input to several outputs. An input whose index does
   not appear is dropped.
-- Any other index outside [0, input channels − 1] also gives a silent output.
+- Any other index outside [0, input channels − 1] is an error: the node is not
+  created, or the runtime update is refused and the previous `config` stays.
 
 ---
 

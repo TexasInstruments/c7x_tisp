@@ -113,6 +113,254 @@ std::unique_ptr<TISP::VirtualOp> TISP_router_createKernelObject(void            
    }
 }
 
+/* Builds the node with one defect at a time; every defective construction must report an error and every valid one must
+ * succeed, for the given element type and layout. Returns true on the expected behaviour. */
+template <typename T>
+static bool TISP_router_checkConstructorErrors(UnitTestHeap &heap, uint8_t isInterleave)
+{
+   const size_t numSamples     = 16U;
+   const size_t numInChannels  = 4U;
+   const size_t numOutChannels = 6U;
+   const size_t maxChannels    = 33U; // one more than the largest input channel count
+   const size_t bufferBytes    = maxChannels * numSamples * sizeof(T);
+   const size_t scratchBytes   = numOutChannels * numSamples * sizeof(T);
+   auto         pIn            = heap.allocate64ByteAligned<uint8_t>(bufferBytes);
+   auto         pOut           = heap.allocate64ByteAligned<uint8_t>(bufferBytes);
+   auto         pScratch       = heap.allocate64ByteAligned<uint8_t>(bufferBytes);
+   const bool   ready          = (pIn.get() != nullptr) && (pOut.get() != nullptr) && (pScratch.get() != nullptr);
+   bool         pass           = ready;
+   const int    numCases       = 20;
+
+   for (int i = 0; ready && (i < numCases); i++) {
+      uint32_t channelIndices[maxChannels] = {0U, 1U, 2U, 3U, 0U, 1U};
+      size_t   inChannels                  = numInChannels;
+      size_t   outChannels                 = numOutChannels;
+      size_t   outSamples                  = numSamples;
+      size_t   scrBytes                    = scratchBytes;
+      uint8_t  outInterleave               = isInterleave;
+      void    *pScr                        = pScratch.get();
+      bool     expectSuccess               = false;
+
+      TISP::AUDIOLIB::RouterTunableParams<T> params;
+      params.pChannelIndices                                = channelIndices;
+      const TISP::AUDIOLIB::RouterTunableParams<T> *pParams = &params;
+
+      switch (i) {
+      case 0: expectSuccess = true; break;
+      case 1: // the last input channel is still valid
+         channelIndices[5] = static_cast<uint32_t>(numInChannels) - 1U;
+         expectSuccess     = true;
+         break;
+      case 2: // -1 mutes the output channel
+         channelIndices[2] = static_cast<uint32_t>(-1);
+         expectSuccess     = true;
+         break;
+      case 3: // every output channel muted
+         for (size_t ch = 0U; ch < numOutChannels; ch++) {
+            channelIndices[ch] = static_cast<uint32_t>(-1);
+         }
+         expectSuccess = true;
+         break;
+      case 4: channelIndices[0] = static_cast<uint32_t>(numInChannels); break; // index == number of input channels
+      case 5: channelIndices[0] = static_cast<uint32_t>(numInChannels) + 1U; break;
+      case 6: channelIndices[5] = static_cast<uint32_t>(numInChannels); break; // only the last entry is bad
+      case 7: channelIndices[3] = 99U; break;
+      case 8: channelIndices[3] = static_cast<uint32_t>(-2); break;
+      case 9: channelIndices[3] = 0x80000000U; break;
+      case 10: // a muted channel must not hide a bad one after it
+         channelIndices[1] = static_cast<uint32_t>(-1);
+         channelIndices[2] = static_cast<uint32_t>(numInChannels);
+         break;
+      case 11: pParams = nullptr; break;
+      case 12: params.pChannelIndices = nullptr; break;
+      case 13: pScr = nullptr; break;
+      case 14: // only the interleaved layout uses the scratch buffer
+         scrBytes      = scratchBytes - 1U;
+         expectSuccess = (isInterleave == 0U);
+         break;
+      case 15: outSamples = numSamples + 1U; break;
+      case 16: outSamples = numSamples - 1U; break;
+      case 17: outInterleave = 1U - isInterleave; break;
+      case 18: // one more output channel than the kernel can route
+         outChannels = 17U;
+         scrBytes    = bufferBytes;
+         break;
+      case 19: inChannels = maxChannels; break;
+      default: break;
+      }
+
+      const size_t widthIn   = (isInterleave == 1U) ? inChannels : numSamples;
+      const size_t heightIn  = (isInterleave == 1U) ? numSamples : inChannels;
+      const size_t widthOut  = (isInterleave == 1U) ? outChannels : outSamples;
+      const size_t heightOut = (isInterleave == 1U) ? outSamples : outChannels;
+
+      const TISP::TISP_BufDesc2D inDesc  = {pIn.get(), TISP::ElementDType<T>::value, widthIn, heightIn,
+                                            widthIn * sizeof(T), isInterleave};
+      const TISP::TISP_BufDesc2D outDesc = {pOut.get(), TISP::ElementDType<T>::value, widthOut, heightOut,
+                                            widthOut * sizeof(T), outInterleave};
+
+      const TISP::TISP_BufDescList inputs  = {&inDesc, 1U};
+      const TISP::TISP_BufDescList outputs = {&outDesc, 1U};
+
+      TISP::ErrorCtxt           errorCtx;
+      TISP::AUDIOLIB::Router<T> node(&inputs, &outputs, pScr, scrBytes, pParams, "Router", 0, errorCtx);
+
+      if (errorCtx.isSuccess() != expectSuccess) {
+         printf("\nConstructor case %d (isInterleave %d, %d bytes per element): expected %s, got %s\n", i,
+                static_cast<int>(isInterleave), static_cast<int>(sizeof(T)), expectSuccess ? "success" : "an error",
+                errorCtx.isSuccess() ? "success" : errorCtx.getMessage());
+         pass = false;
+      }
+      TISP::handleAllocator().reset();
+   }
+
+   return pass;
+}
+
+/* Runs one frame and compares every output channel with the input channel named in channelIndices (-1: silent). */
+template <typename T>
+static bool TISP_router_checkFrame(TISP::VirtualOp *k0,
+                                   const T         *pIn,
+                                   T               *pOut,
+                                   const uint32_t  *channelIndices,
+                                   size_t           numSamples,
+                                   size_t           numInChannels,
+                                   size_t           numOutChannels,
+                                   uint8_t          isInterleave)
+{
+   bool pass = true;
+
+   for (size_t i = 0U; i < (numSamples * numOutChannels); i++) {
+      pOut[i] = static_cast<T>(-7);
+   }
+   k0->exec();
+
+   for (size_t ch = 0U; ch < numOutChannels; ch++) {
+      for (size_t s = 0U; s < numSamples; s++) {
+         const size_t inCh     = channelIndices[ch];
+         const size_t outPos   = (isInterleave == 1U) ? ((s * numOutChannels) + ch) : ((ch * numSamples) + s);
+         const size_t inPos    = (isInterleave == 1U) ? ((s * numInChannels) + inCh) : ((inCh * numSamples) + s);
+         const T      expected = (inCh < numInChannels) ? pIn[inPos] : static_cast<T>(0);
+         pass                  = pass && (pOut[outPos] == expected);
+      }
+   }
+   return pass;
+}
+
+/* A refused setParams must leave the stored channel indices and the routed output unchanged, -1 must mute, and a valid
+ * update must still work after a refused one. Returns true on the expected behaviour. */
+template <typename T> static bool TISP_router_checkParamApi(UnitTestHeap &heap, uint8_t isInterleave)
+{
+   const size_t numSamples     = 16U;
+   const size_t numInChannels  = 4U;
+   const size_t numOutChannels = 6U;
+   const size_t indexBytes     = numOutChannels * sizeof(uint32_t);
+   const size_t inBytes        = numInChannels * numSamples * sizeof(T);
+   const size_t outBytes       = 16U * numSamples * sizeof(T); // the kernel reads whole vectors of channels
+   auto         pInBuf         = heap.allocate64ByteAligned<uint8_t>(inBytes);
+   auto         pOutBuf        = heap.allocate64ByteAligned<uint8_t>(outBytes);
+   auto         pScratch       = heap.allocate64ByteAligned<uint8_t>(outBytes);
+   bool         pass = (pInBuf.get() != nullptr) && (pOutBuf.get() != nullptr) && (pScratch.get() != nullptr);
+
+   if (pass) {
+      const uint16_t kChannelIndices = static_cast<uint16_t>(TISP::AUDIOLIB::RouterParamId::kChannelIndices);
+      const uint16_t kAll            = static_cast<uint16_t>(TISP::AUDIOLIB::RouterParamId::kAll);
+      const uint32_t kMute           = static_cast<uint32_t>(-1);
+      T             *pIn             = reinterpret_cast<T *>(pInBuf.get());
+      T             *pOut            = reinterpret_cast<T *>(pOutBuf.get());
+      for (size_t i = 0U; i < (numInChannels * numSamples); i++) {
+         pIn[i] = static_cast<T>(i + 1U);
+      }
+      memset(pScratch.get(), 0, outBytes);
+
+      const size_t widthIn   = (isInterleave == 1U) ? numInChannels : numSamples;
+      const size_t heightIn  = (isInterleave == 1U) ? numSamples : numInChannels;
+      uint32_t     nodeIndices[numOutChannels] = {3U, 2U, 1U, 0U, 0U, 1U};
+      uint32_t     expected[numOutChannels]    = {3U, 2U, 1U, 0U, 0U, 1U};
+      uint32_t     readBack[numOutChannels]    = {0U};
+
+      TISP::ErrorCtxt errorCtx;
+      auto            k0 = TISP_router_createNode<T>(pIn, nodeIndices, pScratch.get(), pOut, widthIn, heightIn,
+                                          numOutChannels, widthIn * sizeof(T),
+                                          ((isInterleave == 1U) ? numOutChannels : numSamples) * sizeof(T), outBytes,
+                                          isInterleave, errorCtx);
+      pass = errorCtx.isSuccess() && TISP_router_checkFrame<T>(k0.get(), pIn, pOut, expected, numSamples,
+                                                               numInChannels, numOutChannels, isInterleave);
+
+      // refused updates: one bad entry each, through kChannelIndices and through kAll
+      const uint32_t badIndices[] = {4U, 5U, 99U, static_cast<uint32_t>(-2), 0x80000000U};
+      for (size_t b = 0U; pass && (b < (sizeof(badIndices) / sizeof(badIndices[0]))); b++) {
+         uint32_t                               update[numOutChannels] = {0U, 1U, 2U, 3U, kMute, badIndices[b]};
+         TISP::AUDIOLIB::RouterTunableParams<T> params;
+         params.pChannelIndices = update;
+         pass = pass && !k0->setParams(kChannelIndices, update, indexBytes, errorCtx);
+         errorCtx.reset();
+         pass = pass && !k0->setParams(kAll, &params, sizeof(params), errorCtx);
+         errorCtx.reset();
+         size_t size = indexBytes;
+         pass        = pass && k0->getParams(kChannelIndices, readBack, &size, errorCtx) &&
+                (memcmp(readBack, expected, indexBytes) == 0) &&
+                TISP_router_checkFrame<T>(k0.get(), pIn, pOut, expected, numSamples, numInChannels, numOutChannels,
+                                          isInterleave);
+         errorCtx.reset();
+      }
+
+      // refused payloads: null value, too small, null array inside kAll
+      TISP::AUDIOLIB::RouterTunableParams<T> nullParams;
+      pass = pass && !k0->setParams(kChannelIndices, nullptr, indexBytes, errorCtx);
+      errorCtx.reset();
+      pass = pass && !k0->setParams(kChannelIndices, expected, indexBytes - 1U, errorCtx);
+      errorCtx.reset();
+      pass = pass && !k0->setParams(kAll, &nullParams, sizeof(nullParams), errorCtx);
+      errorCtx.reset();
+
+      // size query
+      size_t querySize = 0U;
+      pass = pass && !k0->getParams(kChannelIndices, nullptr, &querySize, errorCtx) && (querySize == indexBytes);
+      errorCtx.reset();
+      querySize = 0U;
+      pass      = pass && !k0->getParams(kAll, nullptr, &querySize, errorCtx) && (querySize == sizeof(nullParams));
+      errorCtx.reset();
+      querySize = indexBytes - 1U;
+      pass = pass && !k0->getParams(kChannelIndices, readBack, &querySize, errorCtx) && (querySize == indexBytes);
+      errorCtx.reset();
+      pass = pass && !k0->getParams(kChannelIndices, readBack, nullptr, errorCtx);
+      errorCtx.reset();
+      pass = pass && !k0->getParams(kAll + 1U, readBack, &querySize, errorCtx);
+      errorCtx.reset();
+      pass = pass && !k0->setParams(kAll + 1U, expected, indexBytes, errorCtx);
+      errorCtx.reset();
+
+      // kAll read-back into the caller's array
+      TISP::AUDIOLIB::RouterTunableParams<T> allParams;
+      querySize = sizeof(allParams);
+      pass      = pass && !k0->getParams(kAll, &allParams, &querySize, errorCtx); // null array inside kAll
+      errorCtx.reset();
+      memset(readBack, 0, indexBytes);
+      allParams.pChannelIndices = readBack;
+      querySize                 = sizeof(allParams);
+      pass                      = pass && k0->getParams(kAll, &allParams, &querySize, errorCtx) &&
+             (memcmp(readBack, expected, indexBytes) == 0);
+      errorCtx.reset();
+
+      // accepted updates: -1 mutes an output, then every output is routed again
+      uint32_t muted[numOutChannels]  = {kMute, 1U, 2U, kMute, 3U, 0U};
+      uint32_t routed[numOutChannels] = {0U, 1U, 2U, 3U, 3U, 3U};
+      pass = pass && k0->setParams(kChannelIndices, muted, indexBytes, errorCtx) &&
+             TISP_router_checkFrame<T>(k0.get(), pIn, pOut, muted, numSamples, numInChannels, numOutChannels,
+                                       isInterleave);
+      pass = pass && k0->setParams(kChannelIndices, routed, indexBytes, errorCtx) &&
+             TISP_router_checkFrame<T>(k0.get(), pIn, pOut, routed, numSamples, numInChannels, numOutChannels,
+                                       isInterleave);
+      if (!pass) {
+         printf("\nsetParams/getParams check failed (isInterleave %d, %d bytes per element): %s\n",
+                static_cast<int>(isInterleave), static_cast<int>(sizeof(T)), errorCtx.getMessage());
+      }
+      TISP::handleAllocator().reset();
+   }
+   return pass;
+}
+
 int TISP_router_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
 {
    int32_t  tpi;
@@ -386,6 +634,17 @@ int TISP_router_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
          } // end of memory allocation successful?
       }    // end repetitions
    }       // end idat test cases
+
+   // construction and runtime updates with invalid parameters, for both element types and both layouts
+   for (uint8_t isInterleave = 0U; isInterleave <= 1U; isInterleave++) {
+      const bool constructorPassFloat  = TISP_router_checkConstructorErrors<float>(myL2Heap, isInterleave);
+      const bool constructorPassDouble = TISP_router_checkConstructorErrors<double>(myL2Heap, isInterleave);
+      const bool paramPassFloat        = TISP_router_checkParamApi<float>(myL2Heap, isInterleave);
+      const bool paramPassDouble       = TISP_router_checkParamApi<double>(myL2Heap, isInterleave);
+      if (!constructorPassFloat || !constructorPassDouble || !paramPassFloat || !paramPassDouble) {
+         fail = 1;
+      }
+   }
 
    /* Close results CSV */
    fclose(fpOutputCSV);

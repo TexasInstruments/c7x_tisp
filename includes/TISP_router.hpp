@@ -23,7 +23,7 @@ namespace AUDIOLIB {
  * @tparam T : Supports float and double.
  *
  * @details Routes the input channels selected by a channel index array (@ref RouterTunableParams::pChannelIndices)
- *          to the output channels; an index beyond the input channel count yields a zero-filled output channel.
+ *          to the output channels; @ref kRouterMuteChannel (-1) gives a zero-filled output channel.
  *
  * <b>Example (Interleaved data): </b>
  *
@@ -37,7 +37,7 @@ namespace AUDIOLIB {
  *  |      .         |  .  |  .  | ... |   .   |
  *  |    sN-1        | 980 |1050 | ... |  1024 |
  *
- * <b>Channel indices</b> (@ref RouterTunableParams::pChannelIndices): `{1, 4, 0}` <br>
+ * <b>Channel indices</b> (@ref RouterTunableParams::pChannelIndices): `{1, -1, 0}` <br>
  *
  * <b>Output</b>: No. of samples = N; No. of channels = 3.
  *  | SampleChannel | Ch0 | Ch1 | Ch2 |
@@ -49,14 +49,21 @@ namespace AUDIOLIB {
  *  |      .         |  .  |  .  |  .  |
  *  |     sN-1       |1050 |  0  | 980 |
  *
+ * @image html router_node_kernel.svg "Router node block diagram" width=900px
  */
 
 /**
- * <b>Runtime Control Philosophy:</b>
- * The Router node supports dynamic parameter updates via a robust runtime API. Users can modify
- * specific algorithmic parameters (such as the active routing indices) without needing
- * to reconstruct the node.
- *
+ * @brief Channel index that mutes an output channel (-1); any other index must be an existing input channel.
+ */
+constexpr uint32_t kRouterMuteChannel = 0xFFFFFFFFU;
+
+/**
+ * @brief Largest number of output channels accepted by the constructor.
+ */
+constexpr size_t kRouterMaxOutChannels = 16U;
+
+/**
+ * @brief Runtime parameter IDs of the @ref Router node.
  */
 enum class RouterParamId : uint16_t {
    kChannelIndices = 0, /**< kChannelIndices: Channel routing indices to set/get for the node */
@@ -72,8 +79,9 @@ enum class RouterParamId : uint16_t {
  * @tparam T : Node element type (float or double).
  */
 template <typename T> struct RouterTunableParams {
-   uint32_t *pChannelIndices = nullptr; /*!< Caller-owned array, one input channel index per output channel;
-                                             required, must outlive the node. */
+   uint32_t *pChannelIndices = nullptr; /*!< Caller-owned array, one input channel index per output channel:
+                                             0 to input channels - 1, or @ref kRouterMuteChannel; required, must
+                                             outlive the node. */
 };
 
 template <typename T> class Router final : public VirtualOp {
@@ -81,6 +89,7 @@ template <typename T> class Router final : public VirtualOp {
    NodeInfo       _nodeInfo;       /*!< Node name, parameters, buffer params, and ID */
    TISP_BufDesc2D _in;             /*!< Input buffer descriptor; @ref setAddr rebinds its pBuf */
    TISP_BufDesc2D _out;            /*!< Output buffer descriptor; @ref setAddr rebinds its pBuf */
+   size_t         _numInChannels;  /*!< Number of input channels (input width if interleaved, else height) */
    size_t         _numOutChannels; /*!< Number of output channels (output width if interleaved, else height) */
    uint32_t      *_channelIndices; /*!< Caller-owned channel index array (numOutChannels), updated by setParams */
    void          *_scratch;        /*!< Caller-owned scratch buffer used by the kernel during exec */
@@ -88,7 +97,22 @@ template <typename T> class Router final : public VirtualOp {
    TISP::HandlePtr<char> _handle; /*!< Handle to low level AUDIOLIB_router kernel */
 
    /**
+    * @brief Checks that every channel index is an input channel or @ref kRouterMuteChannel.
+    *
+    * @param [in]     pChannelIndices : Channel index array holding @ref _numOutChannels entries.
+    * @param [in]     funcName        : Caller identification used in the error message.
+    * @param [in,out] errorCtx        : Error context for reporting errors
+    *
+    * @retval true  : Every channel index is valid
+    * @retval false : At least one channel index is out of range
+    * @throw None
+    */
+   bool checkChannelIndices(const uint32_t *pChannelIndices, const char *funcName, ErrorCtxt &errorCtx) const noexcept;
+
+   /**
     * @brief Programs the kernel routing from a channel index array and copies it into @ref _channelIndices.
+    *
+    * @details An array with an invalid index is refused; the kernel and @ref _channelIndices keep their values.
     *
     * @param [in]     pChannelIndices : Channel index array holding @ref _numOutChannels entries.
     * @param [in]     funcName        : Caller identification used in the error message.
@@ -109,10 +133,12 @@ template <typename T> class Router final : public VirtualOp {
     * @param [in] pInputs               : Input buffer descriptors; exactly one buffer. Its @c pBuf is the
     *                                    initial input pointer, rebound later by @ref setAddr.
     * @param [in] pOutputs              : Output buffer descriptors; exactly one buffer with the same layout and
-    *                                    sample count as the input.
+    *                                    sample count as the input, and at most @ref kRouterMaxOutChannels channels.
     * @param [in] pScratch              : Scratch buffer used by the kernel during exec; required.
-    * @param [in] scratchBytes          : Size of @c pScratch in bytes.
-    * @param [in] pDefaultTunableParams : Initial tunable parameters; required, with a non-null @c pChannelIndices.
+    * @param [in] scratchBytes          : Size of @c pScratch in bytes; when interleaved, at least output channels x
+    *                                    samples x sizeof(T).
+    * @param [in] pDefaultTunableParams : Initial tunable parameters; required, with a non-null @c pChannelIndices
+    *                                    whose entries are input channels or @ref kRouterMuteChannel.
     * @param [in] nodeName              : Name of the node
     * @param [in] nodeId                : ID of the node
     * @param [in] errorCtx              : Error context for reporting constructor errors
@@ -129,45 +155,17 @@ template <typename T> class Router final : public VirtualOp {
           ErrorCtxt                    &errorCtx);
 
    /**
-    * @brief Get the address of an input buffer
+    * @brief Execute the operation
     *
-    * Buffer Address Mapping:
-    * - index 0: input buffer (@ref _in) - managed by setAddr()
+    * Routes one frame from the input buffer to the output buffer with the current channel indices.
     *
-    * @param[in]  index : Index of the input buffer (0)
-    * @retval     void* : Pointer to the input buffer, or nullptr if the index is invalid
     */
-   void *getInputAddr(size_t index) const noexcept override;
-
-   /**
-    * @brief Get the address of an output buffer
-    *
-    * Buffer Address Mapping:
-    * - index 0: output buffer (@ref _out) - managed by setAddr()
-    *
-    * @param[in]  index : Index of the output buffer (0)
-    * @retval     void* : Pointer to the output buffer, or nullptr if the index is invalid
-    */
-   void *getOutputAddr(size_t index) const noexcept override;
-
-   /**
-    * @brief Get the number of input buffers
-    *
-    * @retval    size_t : The number of input buffers (1: input buffer)
-    */
-   size_t getNumInputs() const noexcept override;
-
-   /**
-    * @brief Get the number of output buffers
-    *
-    * @retval    size_t : The number of output buffers (1: output buffer)
-    */
-   size_t getNumOutputs() const noexcept override;
+   void exec() noexcept override;
 
    /**
     * @brief Set source and destination addresses for the operation
     *
-    * This function sets the source and destination addresses for the operation.
+    * Rebinds only the input and output buffer pointers; the channel indices and the scratch buffer stay.
     *
     * @param [in] addrs  : Structure containing source and destination addresses
     * @param [in] mode   : Mode of address setting (input, output, or both)
@@ -212,12 +210,40 @@ template <typename T> class Router final : public VirtualOp {
    bool getParams(uint16_t paramId, void *value, size_t *size, ErrorCtxt &errorCtx) noexcept override;
 
    /**
-    * @brief Execute the operation
+    * @brief Get the address of an input buffer
     *
-    * This function performs the actual operation.
+    * Buffer Address Mapping:
+    * - index 0: input buffer (@ref _in) - managed by setAddr()
     *
+    * @param[in]  index : Index of the input buffer (0)
+    * @retval     void* : Pointer to the input buffer, or nullptr if the index is invalid
     */
-   void exec() noexcept override;
+   void *getInputAddr(size_t index) const noexcept override;
+
+   /**
+    * @brief Get the address of an output buffer
+    *
+    * Buffer Address Mapping:
+    * - index 0: output buffer (@ref _out) - managed by setAddr()
+    *
+    * @param[in]  index : Index of the output buffer (0)
+    * @retval     void* : Pointer to the output buffer, or nullptr if the index is invalid
+    */
+   void *getOutputAddr(size_t index) const noexcept override;
+
+   /**
+    * @brief Get the number of input buffers
+    *
+    * @retval    size_t : The number of input buffers (1: input buffer)
+    */
+   size_t getNumInputs() const noexcept override;
+
+   /**
+    * @brief Get the number of output buffers
+    *
+    * @retval    size_t : The number of output buffers (1: output buffer)
+    */
+   size_t getNumOutputs() const noexcept override;
 
    /**
     * @brief Get the name of the node
