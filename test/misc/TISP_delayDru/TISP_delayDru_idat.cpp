@@ -7,135 +7,340 @@ static TISP_delayDru_testParams_t testParams[] = {
       4U,              /* numChannels */
       240U,             /* frameSamples */
       400U,                 /* maxDelay */
-      { 100, 200, 300, 400, 0, 0, 0, 0 },  /* delaySamples */
+      { { 100, 200, 300, 400, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },  /* delaySamples */
       10U,               /* numFrames */
       10U,                 /* numReps */
+      1U,              /* numOutputs */
    },
    {
       2,                    /* testID */
       8U,              /* numChannels */
       480U,             /* frameSamples */
       1120U,                 /* maxDelay */
-      { 140, 280, 420, 560, 700, 840, 980, 1120 },  /* delaySamples */
+      { { 140, 280, 420, 560, 700, 840, 980, 1120 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },  /* delaySamples */
       20U,               /* numFrames */
       10U,                 /* numReps */
+      1U,              /* numOutputs */
    },
    {
       3,                    /* testID */
       8U,              /* numChannels */
       480U,             /* frameSamples */
       4320U,                 /* maxDelay */
-      { 540, 1080, 1620, 2160, 2700, 3240, 3780, 4320 },  /* delaySamples */
+      { { 540, 1080, 1620, 2160, 2700, 3240, 3780, 4320 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },  /* delaySamples */
       20U,               /* numFrames */
       10U,                 /* numReps */
+      1U,              /* numOutputs */
    },
    {
       4,                    /* testID */
       8U,              /* numChannels */
       480U,             /* frameSamples */
       9120U,                 /* maxDelay */
-      { 1140, 2280, 3420, 4560, 5700, 6840, 7980, 9120 },  /* delaySamples */
+      { { 1140, 2280, 3420, 4560, 5700, 6840, 7980, 9120 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },  /* delaySamples */
       20U,               /* numFrames */
       10U,                 /* numReps */
+      1U,              /* numOutputs */
    },
    {
       5,                    /* testID */
       8U,              /* numChannels */
       480U,             /* frameSamples */
       15520U,                 /* maxDelay */
-      { 1940, 3880, 5820, 7760, 9700, 11640, 13580, 15520 },  /* delaySamples */
+      { { 1940, 3880, 5820, 7760, 9700, 11640, 13580, 15520 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },  /* delaySamples */
       20U,               /* numFrames */
       10U,                 /* numReps */
+      1U,              /* numOutputs */
    },
    {
       6,                    /* testID */
       8U,              /* numChannels */
       480U,             /* frameSamples */
       21920U,                 /* maxDelay */
-      { 2740, 5480, 8220, 10960, 13700, 16440, 19180, 21920 },  /* delaySamples */
+      { { 2740, 5480, 8220, 10960, 13700, 16440, 19180, 21920 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },  /* delaySamples */
       20U,               /* numFrames */
       10U,                 /* numReps */
+      1U,              /* numOutputs */
    },
    {
       7,                    /* testID */
       8U,              /* numChannels */
       480U,             /* frameSamples */
       25120U,                 /* maxDelay */
-      { 3140, 6280, 9420, 12560, 15700, 18840, 21980, 25120 },  /* delaySamples */
+      { { 3140, 6280, 9420, 12560, 15700, 18840, 21980, 25120 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },  /* delaySamples */
       20U,               /* numFrames */
       10U,                 /* numReps */
+      1U,              /* numOutputs */
    },
    {
       8,                    /* testID */
       8U,              /* numChannels */
       480U,             /* frameSamples */
       32288U,                 /* maxDelay */
-      { 4036, 8072, 12108, 16144, 20180, 24216, 28252, 32288 },  /* delaySamples */
+      { { 4036, 8072, 12108, 16144, 20180, 24216, 28252, 32288 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },  /* delaySamples */
       20U,               /* numFrames */
       10U,                 /* numReps */
+      1U,              /* numOutputs */
    },
    {
       9,                    /* testID */
       8U,              /* numChannels */
       480U,             /* frameSamples */
       65056U,                 /* maxDelay */
-      { 8132, 16264, 24396, 32528, 40660, 48792, 56924, 65056 },  /* delaySamples */
+      { { 8132, 16264, 24396, 32528, 40660, 48792, 56924, 65056 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },  /* delaySamples */
       20U,               /* numFrames */
       10U,                 /* numReps */
+      1U,              /* numOutputs */
    },
    {
       10,                    /* testID */
       4U,              /* numChannels */
       240U,             /* frameSamples */
       720U,                 /* maxDelay */
-      { 180, 360, 540, 720, 0, 0, 0, 0 },  /* delaySamples */
+      { { 180, 360, 540, 720, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },  /* delaySamples */
       20U,               /* numFrames */
       10U,                 /* numReps */
+      1U,              /* numOutputs */
    },
    {
       11,                    /* testID */
       4U,              /* numChannels */
       240U,             /* frameSamples */
       1040U,                 /* maxDelay */
-      { 260, 520, 780, 1040, 0, 0, 0, 0 },  /* delaySamples */
+      { { 260, 520, 780, 1040, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },  /* delaySamples */
       20U,               /* numFrames */
       10U,                 /* numReps */
+      1U,              /* numOutputs */
    },
    {
       12,                    /* testID */
       4U,              /* numChannels */
       240U,             /* frameSamples */
       1360U,                 /* maxDelay */
-      { 340, 680, 1020, 1360, 0, 0, 0, 0 },  /* delaySamples */
+      { { 340, 680, 1020, 1360, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },  /* delaySamples */
       20U,               /* numFrames */
       10U,                 /* numReps */
+      1U,              /* numOutputs */
    },
    {
       13,                    /* testID */
       4U,              /* numChannels */
       240U,             /* frameSamples */
       1680U,                 /* maxDelay */
-      { 420, 840, 1260, 1680, 0, 0, 0, 0 },  /* delaySamples */
+      { { 420, 840, 1260, 1680, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },  /* delaySamples */
       20U,               /* numFrames */
       10U,                 /* numReps */
+      1U,              /* numOutputs */
    },
    {
       14,                    /* testID */
       4U,              /* numChannels */
       240U,             /* frameSamples */
       2320U,                 /* maxDelay */
-      { 580, 1160, 1740, 2320, 0, 0, 0, 0 },  /* delaySamples */
+      { { 580, 1160, 1740, 2320, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },  /* delaySamples */
       20U,               /* numFrames */
       10U,                 /* numReps */
+      1U,              /* numOutputs */
    },
    {
       15,                    /* testID */
       4U,              /* numChannels */
       240U,             /* frameSamples */
       2960U,                 /* maxDelay */
-      { 740, 1480, 2220, 2960, 0, 0, 0, 0 },  /* delaySamples */
+      { { 740, 1480, 2220, 2960, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },  /* delaySamples */
       20U,               /* numFrames */
       10U,                 /* numReps */
+      1U,              /* numOutputs */
+   },
+   {
+      16,                    /* testID */
+      4U,              /* numChannels */
+      240U,             /* frameSamples */
+      400U,                 /* maxDelay */
+      { { 400, 400, 400, 400, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },  /* delaySamples */
+      10U,               /* numFrames */
+      10U,                 /* numReps */
+      1U,              /* numOutputs */
+   },
+   {
+      17,                    /* testID */
+      8U,              /* numChannels */
+      480U,             /* frameSamples */
+      1120U,                 /* maxDelay */
+      { { 1120, 1120, 1120, 1120, 1120, 1120, 1120, 1120 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },  /* delaySamples */
+      20U,               /* numFrames */
+      10U,                 /* numReps */
+      1U,              /* numOutputs */
+   },
+   {
+      18,                    /* testID */
+      8U,              /* numChannels */
+      480U,             /* frameSamples */
+      4320U,                 /* maxDelay */
+      { { 4320, 4320, 4320, 4320, 4320, 4320, 4320, 4320 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },  /* delaySamples */
+      20U,               /* numFrames */
+      10U,                 /* numReps */
+      1U,              /* numOutputs */
+   },
+   {
+      19,                    /* testID */
+      8U,              /* numChannels */
+      480U,             /* frameSamples */
+      9120U,                 /* maxDelay */
+      { { 9120, 9120, 9120, 9120, 9120, 9120, 9120, 9120 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },  /* delaySamples */
+      20U,               /* numFrames */
+      10U,                 /* numReps */
+      1U,              /* numOutputs */
+   },
+   {
+      20,                    /* testID */
+      8U,              /* numChannels */
+      480U,             /* frameSamples */
+      15520U,                 /* maxDelay */
+      { { 15520, 15520, 15520, 15520, 15520, 15520, 15520, 15520 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },  /* delaySamples */
+      20U,               /* numFrames */
+      10U,                 /* numReps */
+      1U,              /* numOutputs */
+   },
+   {
+      21,                    /* testID */
+      8U,              /* numChannels */
+      480U,             /* frameSamples */
+      21920U,                 /* maxDelay */
+      { { 21920, 21920, 21920, 21920, 21920, 21920, 21920, 21920 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },  /* delaySamples */
+      20U,               /* numFrames */
+      10U,                 /* numReps */
+      1U,              /* numOutputs */
+   },
+   {
+      22,                    /* testID */
+      8U,              /* numChannels */
+      480U,             /* frameSamples */
+      25120U,                 /* maxDelay */
+      { { 25120, 25120, 25120, 25120, 25120, 25120, 25120, 25120 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },  /* delaySamples */
+      20U,               /* numFrames */
+      10U,                 /* numReps */
+      1U,              /* numOutputs */
+   },
+   {
+      23,                    /* testID */
+      8U,              /* numChannels */
+      480U,             /* frameSamples */
+      32288U,                 /* maxDelay */
+      { { 32288, 32288, 32288, 32288, 32288, 32288, 32288, 32288 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },  /* delaySamples */
+      20U,               /* numFrames */
+      10U,                 /* numReps */
+      1U,              /* numOutputs */
+   },
+   {
+      24,                    /* testID */
+      8U,              /* numChannels */
+      480U,             /* frameSamples */
+      65056U,                 /* maxDelay */
+      { { 65056, 65056, 65056, 65056, 65056, 65056, 65056, 65056 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },  /* delaySamples */
+      20U,               /* numFrames */
+      10U,                 /* numReps */
+      1U,              /* numOutputs */
+   },
+   {
+      25,                    /* testID */
+      4U,              /* numChannels */
+      240U,             /* frameSamples */
+      720U,                 /* maxDelay */
+      { { 720, 720, 720, 720, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },  /* delaySamples */
+      20U,               /* numFrames */
+      10U,                 /* numReps */
+      1U,              /* numOutputs */
+   },
+   {
+      26,                    /* testID */
+      4U,              /* numChannels */
+      240U,             /* frameSamples */
+      1040U,                 /* maxDelay */
+      { { 1040, 1040, 1040, 1040, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },  /* delaySamples */
+      20U,               /* numFrames */
+      10U,                 /* numReps */
+      1U,              /* numOutputs */
+   },
+   {
+      27,                    /* testID */
+      4U,              /* numChannels */
+      240U,             /* frameSamples */
+      1360U,                 /* maxDelay */
+      { { 1360, 1360, 1360, 1360, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },  /* delaySamples */
+      20U,               /* numFrames */
+      10U,                 /* numReps */
+      1U,              /* numOutputs */
+   },
+   {
+      28,                    /* testID */
+      4U,              /* numChannels */
+      240U,             /* frameSamples */
+      1680U,                 /* maxDelay */
+      { { 1680, 1680, 1680, 1680, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },  /* delaySamples */
+      20U,               /* numFrames */
+      10U,                 /* numReps */
+      1U,              /* numOutputs */
+   },
+   {
+      29,                    /* testID */
+      4U,              /* numChannels */
+      240U,             /* frameSamples */
+      2320U,                 /* maxDelay */
+      { { 2320, 2320, 2320, 2320, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },  /* delaySamples */
+      20U,               /* numFrames */
+      10U,                 /* numReps */
+      1U,              /* numOutputs */
+   },
+   {
+      30,                    /* testID */
+      4U,              /* numChannels */
+      240U,             /* frameSamples */
+      2960U,                 /* maxDelay */
+      { { 2960, 2960, 2960, 2960, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },  /* delaySamples */
+      20U,               /* numFrames */
+      10U,                 /* numReps */
+      1U,              /* numOutputs */
+   },
+   {
+      31,                    /* testID */
+      4U,              /* numChannels */
+      240U,             /* frameSamples */
+      720U,                 /* maxDelay */
+      { { 720, 720, 720, 360, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },  /* delaySamples */
+      20U,               /* numFrames */
+      10U,                 /* numReps */
+      1U,              /* numOutputs */
+   },
+   {
+      32,                    /* testID */
+      4U,              /* numChannels */
+      240U,             /* frameSamples */
+      400U,                 /* maxDelay */
+      { { 100, 100, 100, 100, 0, 0, 0, 0 }, { 400, 400, 400, 400, 0, 0, 0, 0 } },  /* delaySamples */
+      10U,               /* numFrames */
+      10U,                 /* numReps */
+      2U,              /* numOutputs */
+   },
+   {
+      35,                    /* testID */
+      1U,              /* numChannels */
+      240U,             /* frameSamples */
+      300U,                 /* maxDelay */
+      { { 50, 0, 0, 0, 0, 0, 0, 0 }, { 300, 0, 0, 0, 0, 0, 0, 0 } },  /* delaySamples */
+      10U,               /* numFrames */
+      10U,                 /* numReps */
+      2U,              /* numOutputs */
+   },
+   {
+      36,                    /* testID */
+      4U,              /* numChannels */
+      240U,             /* frameSamples */
+      400U,                 /* maxDelay */
+      { { 100, 200, 300, 400, 0, 0, 0, 0 }, { 400, 300, 200, 100, 0, 0, 0, 0 } },  /* delaySamples */
+      10U,               /* numFrames */
+      10U,                 /* numReps */
+      2U,              /* numOutputs */
    },
 };
 
