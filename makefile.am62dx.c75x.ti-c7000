@@ -30,16 +30,19 @@ scrub:
 	@echo "Scrubbing: TISP build directories..."
 	rm -rf build-target/ build-pc/ lib/ out/ logs/
 all:
-	@echo "Compiling: Configuring TISP for C7504 Target.."; \
+	+@case "$$MAKEFLAGS" in *jobserver*) J="" ;; *) J="-j$$(nproc)" ;; esac; \
+	echo "Compiling: Configuring TISP for C7504 Target.."; \
 	mkdir -p build-target/ logs/ lib/ ;	\
 	cmake -S . -B build-target --preset $(PROFILE)-buildlib-am62d-target; \
 	echo "Building TISP for C7504 Target...."; \
-	bash -o pipefail -c 'cmake --build "$(BUILDDIR_TARGET)" -- -j8 2>&1 | grep -v -- "-j8 forced in submake: resetting jobserver mode\." | tee logs/build-target.log' ; \
+	bash -o pipefail -c "cmake --build \"$(BUILDDIR_TARGET)\" -- $$J 2>&1" \
+	  | tee logs/build-target.log ; \
 	echo "Compiling: Configuring TISP for C7504 Host Emulation.."; \
 	mkdir -p build-pc/ logs/ lib/ ;	\
 	cmake -S . -B build-pc --preset $(PROFILE)-buildlib-am62d-pc; \
 	echo "Building TISP for C7504 Host Emulation...."; \
-	bash -o pipefail -c 'cmake --build "$(BUILDDIR_PC)" -- -j8 2>&1 | grep -v -- "-j8 forced in submake: resetting jobserver mode\." | tee logs/build-pc.log' ; \
+	bash -o pipefail -c "cmake --build \"$(BUILDDIR_PC)\" -- $$J 2>&1" \
+	  | tee logs/build-pc.log ; \
 	echo "==========================================================================================";\
 
 .PHONY: docs
