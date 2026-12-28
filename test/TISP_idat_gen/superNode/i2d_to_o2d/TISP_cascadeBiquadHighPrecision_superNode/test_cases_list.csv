@@ -1,0 +1,7 @@
+ID,testType,dataSize,dTypeIn,numChannels,numStages,enableNChCoeffs,coeffSet,smoothingTimeMs,Comment
+1,STATIC,128,float,2,4,0,bypassMix,0.0,Stereo shared coeffs
+2,STATIC,256,float,8,6,1,bypassMix,0.0,8 channels per channel coeffs
+3,STATIC,512,float,16,3,0,bypassMix,0.0,16 channels channel group pairs
+4,STATIC,256,float,3,2,0,lowHpf,0.0,10 Hz HPF odd channel count
+5,STATIC,256,float,7,5,1,dense,0.0,7 channels per channel coeffs all stages active
+6,STATIC,1024,float,32,4,0,bypassMix,0.0,32 channels channel group pairs

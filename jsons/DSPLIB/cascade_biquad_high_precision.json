@@ -1,0 +1,363 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "cascade_biquad_high_precision",
+  "master_id": 7300,
+  "display_name": "Cascade Biquad High Precision",
+  "doc_path": "docs/html/operators/cascade_biquad_high_precision.html",
+  "library": "dsplib",
+  "supported_layouts": [
+    "interleaved"
+  ],
+  "signal_inputs": [
+    {
+      "index": 0,
+      "name": "input",
+      "supported_dtypes": [
+        "float32"
+      ],
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ]
+      },
+      "gui": {
+        "label": "In"
+      }
+    }
+  ],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "output",
+      "shape_spec": {
+        "interleaved": [
+          "num_samples",
+          "num_channels"
+        ]
+      },
+      "dtype": {
+        "mode": "relation",
+        "specifier": "same"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 2,
+        "name": "Number of Stages",
+        "parameter_name": "numStages",
+        "dtype": "uint32",
+        "default": 1,
+        "constraints": {
+          "min": 1,
+          "max": 250
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Number of cascaded biquad stages (second-order sections)."
+        },
+        "ctor_field": {
+          "struct": "build"
+        }
+      },
+      {
+        "relay_input_index": 3,
+        "name": "Smoothing Time (ms)",
+        "parameter_name": "smoothingTimeMs",
+        "dtype": "float32",
+        "default": 0.0,
+        "constraints": {
+          "min": 0.0,
+          "max": 10000.0
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Ramp time in ms of a runtime coefficient update; 0 applies updates at once."
+        },
+        "ctor_field": {
+          "struct": "build"
+        }
+      },
+      {
+        "relay_input_index": 4,
+        "name": "Sample Rate (Hz)",
+        "parameter_name": "sampleRate",
+        "dtype": "float32",
+        "default": 48000.0,
+        "constraints": {
+          "min": 1.0,
+          "max": 192000.0
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Sample rate in Hz, used to convert the smoothing time to blocks."
+        },
+        "ctor_field": {
+          "struct": "build"
+        }
+      }
+    ],
+    "config_params": [
+      {
+        "name": "Bypass Mode",
+        "parameter_name": "bypassMode",
+        "dtype": "uint32",
+        "default": 0,
+        "enum": {
+          "0": "Normal",
+          "1": "Bypass"
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 0
+        },
+        "gui": {
+          "widget": "dropdown",
+          "tooltip": "Bypass mode: 0 applies the filter, 1 copies input to output. Leaving bypass clears the filter state.",
+          "runtime_only": true,
+          "conditional_disable": {
+            "when_value": "1",
+            "disable_params": [
+              "pRawCoeffs"
+            ]
+          }
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      }
+    ],
+    "embedded_params": [
+      {
+        "relay_input_index": 1,
+        "name": "Filter Coefficients",
+        "parameter_name": "pRawCoeffs",
+        "dtype": "float32",
+        "shape_spec": "[numStages, 5]",
+        "default": [
+          [
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        "tunable": {
+          "enabled": true,
+          "param_id": 1
+        },
+        "gui": {
+          "widget": "table",
+          "precision": 6,
+          "columns": [
+            "b0",
+            "b1",
+            "b2",
+            "a1",
+            "a2"
+          ],
+          "stageConfigs": [
+            {
+              "parameter_name": "filter_type",
+              "name": "Filter Type",
+              "tooltip": "The shape of the filter (Low Pass, High Pass, Band Pass, Band Stop).",
+              "dtype": "string",
+              "default": "bypass",
+              "enum": {
+                "lowpass": "Low Pass",
+                "highpass": "High Pass",
+                "bandpass": "Band Pass",
+                "bandstop": "Band Stop",
+                "bypass": "ByPass",
+                "custom": "Custom"
+              }
+            },
+            {
+              "parameter_name": "cutoff_freq",
+              "name": "Cutoff Frequency",
+              "tooltip": "Cutoff frequency relative to Nyquist (0.0 to 1.0).",
+              "dtype": "float32",
+              "precision": 2,
+              "default": 0.5,
+              "constraints": {
+                "min": 0.0,
+                "max": 1.0
+              },
+              "visibleIf": {
+                "filter_type": [
+                  "lowpass",
+                  "highpass"
+                ]
+              }
+            },
+            {
+              "parameter_name": "cutoff_freq_low",
+              "name": "Cutoff Frequency (Low)",
+              "tooltip": "Lower cutoff frequency relative to Nyquist (0.0 to 1.0).",
+              "dtype": "float32",
+              "precision": 2,
+              "default": 0.3,
+              "constraints": {
+                "min": 0.0,
+                "max": 1.0
+              },
+              "visibleIf": {
+                "filter_type": [
+                  "bandpass",
+                  "bandstop"
+                ]
+              }
+            },
+            {
+              "parameter_name": "cutoff_freq_high",
+              "name": "Cutoff Frequency (High)",
+              "tooltip": "Upper cutoff frequency relative to Nyquist (0.0 to 1.0).",
+              "dtype": "float32",
+              "precision": 2,
+              "default": 0.7,
+              "constraints": {
+                "min": 0.0,
+                "max": 1.0
+              },
+              "visibleIf": {
+                "filter_type": [
+                  "bandpass",
+                  "bandstop"
+                ]
+              }
+            }
+          ],
+          "grouping": {
+            "mainGroup": "Filter Coefficients",
+            "stageGroup": "Stage"
+          },
+          "tooltip": "Direct-form coefficients [b0, b1, b2, a1, a2] of each stage (a0 = 1). They are not checked: every stage must be stable. Defaults to a neutral passthrough filter."
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        }
+      }
+    ],
+    "codegen_params": [
+      {
+        "name": "Per-Channel Coefficients",
+        "parameter_name": "enableNChCoeffs",
+        "value": "pRawCoeffs_ndim == 3",
+        "type": "bool",
+        "description": "True when the coefficients are given per channel as [num_channels, numStages, 5]; false for one [numStages, 5] set shared by every channel.",
+        "ctor_field": {
+          "struct": "build"
+        }
+      }
+    ]
+  },
+  "memory": {
+    "default_layout": "interleaved",
+    "input": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "data_pitch_in_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "output": {
+      "size_formula": "dim0 * dim1 * dtype_size",
+      "pitch_key": "data_pitch_out_bytes",
+      "pitch_formula": "dim1 * dtype_size"
+    },
+    "scratch": null,
+    "persistent": {
+      "cascade_biquad_high_precision_{instance}_state": {
+        "size_formula": "numStages * 2 * dim1 * dtype_size",
+        "description": "State [0], the filter state: rows Sa and Sb of every stage, one column per channel."
+      },
+      "cascade_biquad_high_precision_{instance}_coeffs": {
+        "size_formula": "numStages * 5 * (4 if smoothingTimeMs > 0 else 1) * (align_up(dim1, vec_size_bytes // dtype_size) if pRawCoeffs_ndim == 3 else 1) * dtype_size",
+        "description": "State [1], the coefficients in kernel layout, as CascadeBiquadHighPrecision::calcCoeffsSize: 5 rows per stage, x 4 with smoothing; per channel rows are padded to whole vectors. Written by the node only.",
+        "clear_on_reset": false
+      }
+    }
+  },
+  "tvm": {
+    "op_name": "tisp_cascade_biquad_high_precision",
+    "pattern": "OPAQUE",
+    "pyeval": {
+      "model": "DSPLIB.TISP_cascadeBiquadHighPrecision.cascadeBiquadHighPrecision.CascadeBiquadHighPrecision",
+      "args": {
+        "pRawCoeffs": "pRawCoeffs.reshape(numStages, 5) if pRawCoeffs.ndim == 1 else pRawCoeffs"
+      }
+    }
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::DSPLIB::CascadeBiquadHighPrecision",
+    "template_from": "signal_inputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "states",
+      "build_params",
+      "tunable_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Filters",
+    "shapeWidget": "square",
+    "iconWidget": "sineWave",
+    "tooltip": "A cascade of high precision (state-space) biquad stages for filters with poles close to z = 1, such as low frequency high-pass filters, with an optional ramp on coefficient updates. float32, interleaved layout only."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/DSPLIB/TISP_cascadeBiquadHighPrecision/test_cases_list.csv",
+      "import": "DSPLIB.TISP_cascadeBiquadHighPrecision.coeff_gen",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dataType)",
+        "num_channels": "numChannels",
+        "num_samples": "dataSize",
+        "numStages": "numStages",
+        "smoothingTimeMs": "smoothingTimeMs",
+        "sampleRate": "SAMPLE_RATE",
+        "_coeffs": "gen_coeff_set(coeffSetA, numChannels if enableNChCoeffs else 1, numStages, np.random.default_rng(case_seed))",
+        "pRawCoeffs": "_coeffs.reshape((numChannels, numStages, 5) if enableNChCoeffs else (numStages, 5))",
+        "num_blocks": "min(numExecReps, 4)",
+        "tolerance": "2 ** -10",
+        "snr_db": 0
+      }
+    },
+    "tolerance": {
+      "lsb": 4,
+      "scale_param": "numStages"
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {
+        "pRawCoeffs": {
+          "generator": "operator_specific",
+          "function": "peaking_eq",
+          "max_cut_db": 12,
+          "q": [
+            0.5,
+            1.0
+          ],
+          "freq": [
+            0.1,
+            0.9
+          ]
+        }
+      },
+      "stateful": true
+    }
+  }
+}
