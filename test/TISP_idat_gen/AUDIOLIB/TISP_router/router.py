@@ -29,6 +29,10 @@ class Router:
         self.is_interleaved = bool(is_interleaved)
         self.dtype = np.dtype(in_dtype)
         self.indices = [int(c) for c in np.asarray(pChannelIndices).reshape(-1)]
+        # -1 (0xFFFFFFFF as uint32) mutes an output; the node refuses any other index outside the input channels
+        self.indices = [-1 if ch == 0xFFFFFFFF else ch for ch in self.indices]
+        if any(ch != -1 and not 0 <= ch < self.num_channels for ch in self.indices):
+            raise ValueError("pChannelIndices entries must be input channels or -1 (mute)")
         self.num_out_channels = len(self.indices)
         if num_out_channels is not None and int(num_out_channels) != self.num_out_channels:
             raise ValueError("num_out_channels does not match len(pChannelIndices)")
@@ -36,21 +40,21 @@ class Router:
     def exec(self, x):
         """Route input channels to output channels for one frame.
 
-        An out-of-range channel index in pChannelIndices produces a zero channel.
+        A channel index of -1 in pChannelIndices produces a zero channel.
         """
         output = []
         if self.is_interleaved:
             for ch in self.indices:
-                if 0 <= ch < self.num_channels:  # valid channel index
+                if ch != -1:
                     output.append(x[:, ch])
-                else:  # invalid -> pad with zeros
+                else:  # muted -> zeros
                     output.append(np.zeros(x.shape[0], dtype=x.dtype))
             return np.stack(output, axis=1)
 
         for ch in self.indices:
-            if 0 <= ch < self.num_channels:  # valid channel index
+            if ch != -1:
                 output.append(x[ch, :])
-            else:  # invalid -> pad with zeros
+            else:  # muted -> zeros
                 output.append(np.zeros(x.shape[1], dtype=x.dtype))
         return np.vstack(output)
 
