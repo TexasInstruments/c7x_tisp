@@ -89,6 +89,7 @@
 #include "TISP_nullSink.hpp"
 #include "TISP_nullSource.hpp"
 #include "TISP_numericExceptionHandler.hpp"
+#include "TISP_overwriteControl.hpp"
 #include "TISP_panning.hpp"
 #include "TISP_parametricBiquadCascade.hpp"
 #include "TISP_peakAbsoluteValue.hpp"
