@@ -336,12 +336,12 @@
     "scratch": {
       "description": "Four aligned regions: the internal STFT's scratch, its half spectrum (frames x (fftSize + 2)), the power spectrogram (frames x (fftSize / 2 + 1)) and the mel spectrogram (frames x numMelBins); frames = num_channels * numWindows.",
       "ptr_key": "scratch_ptr",
-      "size_formula": "(align_up((align_up((num_channels if ((((num_input_samples - ((num_input_samples - fftSize) // hopSize + 1) * hopSize if num_input_samples >= fftSize else fftSize - hopSize) + num_input_samples - fftSize) // hopSize + 1) == 1 and num_channels > 1) else (((num_input_samples - ((num_input_samples - fftSize) // hopSize + 1) * hopSize if num_input_samples >= fftSize else fftSize - hopSize) + num_input_samples - fftSize) // hopSize + 1)) * fftSize, vec_ele_count) + max((num_channels if ((((num_input_samples - ((num_input_samples - fftSize) // hopSize + 1) * hopSize if num_input_samples >= fftSize else fftSize - hopSize) + num_input_samples - fftSize) // hopSize + 1) == 1 and num_channels > 1) else (((num_input_samples - ((num_input_samples - fftSize) // hopSize + 1) * hopSize if num_input_samples >= fftSize else fftSize - hopSize) + num_input_samples - fftSize) // hopSize + 1)) * fftSize, (num_input_samples - ((num_input_samples - fftSize) // hopSize + 1) * hopSize if num_input_samples >= fftSize else fftSize - hopSize) + num_input_samples)), vec_ele_count) + align_up((num_channels * (((num_input_samples - ((num_input_samples - fftSize) // hopSize + 1) * hopSize if num_input_samples >= fftSize else fftSize - hopSize) + num_input_samples - fftSize) // hopSize + 1)) * (fftSize + 2), vec_ele_count) + align_up((num_channels * (((num_input_samples - ((num_input_samples - fftSize) // hopSize + 1) * hopSize if num_input_samples >= fftSize else fftSize - hopSize) + num_input_samples - fftSize) // hopSize + 1)) * (fftSize // 2 + 1), vec_ele_count) + align_up((num_channels * (((num_input_samples - ((num_input_samples - fftSize) // hopSize + 1) * hopSize if num_input_samples >= fftSize else fftSize - hopSize) + num_input_samples - fftSize) // hopSize + 1)) * numMelBins, vec_ele_count)) * dtype_size"
+      "size_formula": "(align_up((align_up((dim0 if ((((dim1 - ((dim1 - fftSize) // hopSize + 1) * hopSize if dim1 >= fftSize else fftSize - hopSize) + dim1 - fftSize) // hopSize + 1) == 1 and dim0 > 1) else (((dim1 - ((dim1 - fftSize) // hopSize + 1) * hopSize if dim1 >= fftSize else fftSize - hopSize) + dim1 - fftSize) // hopSize + 1)) * fftSize, vec_ele_count) + max((dim0 if ((((dim1 - ((dim1 - fftSize) // hopSize + 1) * hopSize if dim1 >= fftSize else fftSize - hopSize) + dim1 - fftSize) // hopSize + 1) == 1 and dim0 > 1) else (((dim1 - ((dim1 - fftSize) // hopSize + 1) * hopSize if dim1 >= fftSize else fftSize - hopSize) + dim1 - fftSize) // hopSize + 1)) * fftSize, (dim1 - ((dim1 - fftSize) // hopSize + 1) * hopSize if dim1 >= fftSize else fftSize - hopSize) + dim1)), vec_ele_count) + align_up((dim0 * (((dim1 - ((dim1 - fftSize) // hopSize + 1) * hopSize if dim1 >= fftSize else fftSize - hopSize) + dim1 - fftSize) // hopSize + 1)) * (fftSize + 2), vec_ele_count) + align_up((dim0 * (((dim1 - ((dim1 - fftSize) // hopSize + 1) * hopSize if dim1 >= fftSize else fftSize - hopSize) + dim1 - fftSize) // hopSize + 1)) * (fftSize // 2 + 1), vec_ele_count) + align_up((dim0 * (((dim1 - ((dim1 - fftSize) // hopSize + 1) * hopSize if dim1 >= fftSize else fftSize - hopSize) + dim1 - fftSize) // hopSize + 1)) * numMelBins, vec_ele_count)) * dtype_size"
     },
     "persistent": {
       "log_mel_spectrum_{instance}_state": {
         "description": "Unconsumed-tail overlap history of the internal STFT, overlapBufSize samples per channel (zero at start).",
-        "size_formula": "max(1, num_channels * (num_input_samples - ((num_input_samples - fftSize) // hopSize + 1) * hopSize if num_input_samples >= fftSize else fftSize - hopSize)) * dtype_size"
+        "size_formula": "max(1, dim0 * (dim1 - ((dim1 - fftSize) // hopSize + 1) * hopSize if dim1 >= fftSize else fftSize - hopSize)) * dtype_size"
       },
       "log_mel_spectrum_{instance}_window": {
         "description": "Analysis window, fftSize elements, generated once in the constructor from the window parameters.",
@@ -406,6 +406,11 @@
     "tolerance": {
       "lsb": 0,
       "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {},
+      "stateful": true
     }
   }
 }

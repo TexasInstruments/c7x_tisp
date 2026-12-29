@@ -241,11 +241,10 @@
     "signal_chain": {
       "category": "standard",
       "ranges": {
-        "pTable": {
-          "generator": "range",
-          "min": "minVal",
-          "max": "maxVal"
-        }
+        "tableSamples": {"generator": "range", "min": 16, "max": 512},
+        "minVal": {"generator": "range", "min": -1.0, "max": -0.25},
+        "maxVal": {"generator": "range", "min": 0.25, "max": 1.0},
+        "pTable": {"generator": "range", "min": "minVal", "max": "maxVal"}
       },
       "stateful": false
     }

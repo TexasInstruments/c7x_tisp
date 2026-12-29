@@ -56,6 +56,7 @@ from typing import Optional
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from tools.tisp_registrator.generators import operator_generator as og  # noqa: E402  (tools/tisp_registrator/generators/: the only generator module used)
+from descriptors.descriptor_eval import FORMULA_FUNCS  # noqa: E402  (the formula functions, for the formula editor)
 
 REPO_ROOT, TOOL_DIR, OPERATORS_DIR, INTAKE_DIR, DEFAULT_OUTPUT_DIR, HTML_DIR = (
     og.REPO_ROOT, og.TOOL_DIR, og.OPERATORS_DIR, og.INTAKE_DIR, og.DEFAULT_OUTPUT_DIR, og.HTML_DIR)
@@ -269,6 +270,8 @@ def form_info(cf):
             "libraryGroups": dict(og.LIBRARY_GUI_GROUPS),
             "streamAxes": {"samples": og.DEFAULT_AXES[1], "channels": og.DEFAULT_AXES[0]},
             "vocabulary": og.vocabulary(libs),
+            "formulaFunctions": [{"name": n, "usage": f.usage, "minArgs": f.min_args, "maxArgs": f.max_args}
+                                 for n, f in FORMULA_FUNCS.items()],
             "guiGroups": list(og.GUI_GROUPS),
             "valueGenerators": list(og.value_generators().values()),
             "valueFunctions": list(og.value_functions().values()),

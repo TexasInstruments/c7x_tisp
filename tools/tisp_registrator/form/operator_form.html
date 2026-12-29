@@ -123,6 +123,10 @@ table.conv tbody th { text-align: right; }
 .cd-entry { border: 1px solid #ccc; border-radius: 4px; padding: 6px 8px; margin: 4px 0; }
 .dm-row { display: flex; gap: 6px; align-items: center; margin: 3px 0; }
 .dm-row input { width: 10em; }
+.ax-row input.ax-v { flex: 1; width: auto; }
+.ax-auto input { opacity: .6; }
+.ax-auto .ax-tag { font-size: 11px; opacity: .7; align-self: center; white-space: nowrap; }
+.ax-over input { text-decoration: line-through; }
 .cd-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
 .cd-list { display: flex; flex-wrap: wrap; gap: 4px 0; }
 .cd-list .chk { margin: 0 10px 0 0; }
@@ -166,6 +170,8 @@ iframe.overview { width: 100%; height: 64vh; border: 1px solid var(--line); bord
 .seg button { border-radius: 0; }
 .seg button:first-child { border-radius: 6px 0 0 6px; }
 .seg button:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
+.target-paths { flex-basis: 100%; font-size: 12px; color: var(--muted); word-break: break-all; }
+.target-paths.err { color: var(--err); }
 dialog.modal-custom {
   border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text);
   padding: 20px 24px; max-width: 520px; width: 90%; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
@@ -229,6 +235,7 @@ dialog.modal-custom .modal-actions { display: flex; justify-content: flex-end; g
       <label class="f" data-feature="category_choice"><span>Category</span><select id="gui-group"></select></label>
       <label class="f" data-feature-off="category_choice"><span>Category</span><input type="text" id="gui-group-fixed" readonly></label>
       <label class="f" id="gui-group-new" data-feature="category_choice"><span>New category <b>*</b></span><input type="text" data-k="gui.group" maxlength="40" placeholder="My Effects"></label>
+      <label class="f wide"><span>Display name</span><input type="text" data-k="info.display_name" placeholder="Shown in the GUI (default: the name in Title Case)"></label>
       <label class="f wide"><span>Description</span><input type="text" data-k="info.description" placeholder="One sentence on what the operator does."></label>
       <details class="more wide" id="info-more"><summary>More options</summary><div class="grid">
       <label class="f"><span>Icon widget</span><input type="text" data-k="gui.icon_widget" list="gui-icons" placeholder="— (default)"></label>
@@ -242,12 +249,24 @@ dialog.modal-custom .modal-actions { display: flex; justify-content: flex-end; g
 
   <section class="card" id="sec-io">
     <h2>Inputs &amp; Outputs</h2>
+    <div class="f" data-field="inplace"><label class="chk" id="inplace-box" title="The output buffer is the input buffer: nothing is planned for the output and the signal data is never changed (a cycle burner, a memory loader). One input and one output of the same shape and type; no scratch; states allowed."><input type="checkbox" data-bool="inplace"> In-place</label></div>
+    <p class="hint hidden" id="inplace-note">In-place: the output is the input buffer. One input and one output with the input's shape and data type; no output buffer, scratch or bypass. States stay available.</p>
     <h3>Inputs</h3>
     <div id="inputs"></div>
     <div class="adds"><button type="button" class="small" data-add="inputs" id="add-input">+ Add input</button></div>
     <h3>Outputs</h3>
     <div id="outputs"></div>
     <div class="adds"><button type="button" class="small" data-add="outputs" id="add-output">+ Add output</button></div>
+  </section>
+
+  <section class="card" id="sec-axes">
+    <h2>Shape helpers</h2>
+    <div class="f wide" data-field="shape_helpers.computed" title="Named axes computed from the port axes, scalar parameters and per-stream lists (sum(num_channels)). Usable in shape_spec, size formulas and codegen. An array's own axis is added automatically and is not listed here.">
+      <span class="lbl">Computed axes</span><div id="axes-computed"></div>
+      <div><button type="button" class="small" data-ax-add="computed">+ Add computed axis</button></div></div>
+    <div class="f wide" data-field="shape_helpers.allowed" title="The values an axis may take, separated by |, e.g. 1 | num_channels.">
+      <span class="lbl">Allowed axes</span><div id="axes-allowed"></div>
+      <div><button type="button" class="small" data-ax-add="allowed">+ Add allowed axis</button></div></div>
   </section>
 
   <section class="card" id="sec-params">
@@ -266,9 +285,13 @@ dialog.modal-custom .modal-actions { display: flex; justify-content: flex-end; g
 
   <section class="card" id="sec-memory">
     <h2>Memory Requirements</h2>
+    <div class="grid">
+        <div class="f"><label class="chk" title="The kernel builds FFT nodes, so the twiddle arena is allocated. Always on for an fftlib operator."><input type="checkbox" data-bool="info.uses_fft" id="uses-fft"> Uses FFT (twiddle arena)</label></div>
+    </div>
     <h3>States</h3>
     <div id="states"></div>
     <div class="adds"><button type="button" class="small" data-add="states">+ Add state</button></div>
+    <div id="sec-scratch">
     <h3>Scratch</h3>
     <div class="grid">
       <label class="f"><span>Needed</span>
@@ -277,6 +300,13 @@ dialog.modal-custom .modal-actions { display: flex; justify-content: flex-end; g
         <input type="text" data-k="scratch.size" placeholder="max(num_samples, 256) * dtype_size"></label>
       <label class="f wide" id="scratch-desc"><span>Description</span>
         <input type="text" data-k="scratch.description" placeholder="Scratch buffer"></label>
+    </div>
+    </div>
+    <h3>Handle</h3>
+    <div class="grid">
+      <label class="f" title="Memory for the kernel's own setup data, such as configuration or precomputed values. Use a state for signal history."><span>Needed</span>
+        <select data-k="handle.needed" data-s="1" id="handle-needed"><option value="no">No</option><option value="yes">Yes</option></select></label>
+      <div class="f wide" data-feature-off="handle_choice"><span class="hint">Always Yes for an SDK library.</span></div>
     </div>
   </section>
 
@@ -404,13 +434,24 @@ dialog.modal-custom .modal-actions { display: flex; justify-content: flex-end; g
       <button data-tab="mak">Makefile</button>
     </div>
     <div class="toolbar" style="margin:0 0 10px">
-      <button class="primary" id="btn-generate" title="Writes the node into includes/ and src/, and the master JSON into jsons/, of this repository">Generate files</button>
+      <button class="primary" id="btn-generate">Generate files</button>
       <button id="btn-download">Download</button>
       <button id="btn-copy">Copy</button>
     </div>
+    <div class="gen-opts-box" id="target-box">
+      <span title="Where the operator tool installs: the TVM dev repo's workspace (beside this repository) or a DSPZeno SDK. TVM is this repository for both: the master JSON goes to its tisp/operators/">Target</span>
+      <span class="seg" role="group" aria-label="Target">
+        <button type="button" class="small" data-target="repo">TVM dev repo</button>
+        <button type="button" class="small" data-target="sdk">DSPZeno SDK</button>
+      </span>
+      <input type="text" id="target-root" placeholder="DSPZeno SDK root folder (holds packages/)" aria-label="Target root folder" style="flex:1; min-width:220px;">
+      <div class="target-paths" id="target-paths"></div>
+    </div>
+    <p class="hint hidden" id="custom-install-hint">A custom library operator installs into the DSPZeno SDK only (the TVM dev repo target is not offered): Install operator into SDK installs the node and its makefile into <code>&lt;sdk&gt;/custom_modules/&lt;name&gt;/</code> and the master JSON into <code>&lt;sdk&gt;/tvm/tisp/operators/</code>; the SDK root is the folder holding <code>packages/</code>.</p>
     <div class="gen-opts-box" id="gen-opts">
+      <label title="Writes the C++ node into the SDK tree and adds the descriptor to the operator catalog"><input type="checkbox" id="opt-sdk" checked> Install operator into SDK</label>
       <label id="opt-register-label" title="Add the node's header to includes/tisp.hpp"><input type="checkbox" id="opt-register" checked> Register in tisp.hpp</label>
-      <label title="Overwrite existing node files and descriptor in this repository"><input type="checkbox" id="opt-force"> Overwrite</label>
+      <label title="Overwrite existing files in SDK tree and operator catalog"><input type="checkbox" id="opt-force"> Overwrite</label>
     </div>
     <pre id="py"></pre>
     <iframe id="overview" class="overview hidden" sandbox="" title="Node overview"></iframe>

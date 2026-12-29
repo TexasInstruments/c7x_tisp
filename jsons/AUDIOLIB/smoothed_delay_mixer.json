@@ -64,8 +64,8 @@
       }
     }
   ],
-  "axes": {
-    "derived": {
+  "shape_helpers": {
+    "computed": {
       "num_paths": "in_channels * out_channels"
     }
   },
@@ -258,13 +258,13 @@
     "scratch": {
       "description": "Kernel working buffer: the fade weights of one frame (num_samples rounded to 4 vectors), two tap rows, and a staged output frame when interleaved.",
       "ptr_key": "scratch_ptr",
-      "size_formula": "(align_up(num_samples, 4 * vec_ele_count) + 2 * align_up(num_samples, vec_ele_count) + (align_up(out_channels, vec_ele_count) * num_samples if is_interleaved else 0)) * dtype_size"
+      "size_formula": "(align_up((dim0 if is_interleaved else dim1), 4 * vec_ele_count) + 2 * align_up((dim0 if is_interleaved else dim1), vec_ele_count) + (align_up(out_channels, vec_ele_count) * (dim0 if is_interleaved else dim1) if is_interleaved else 0)) * dtype_size"
     },
     "persistent": {
       "smoothed_delay_mixer_{instance}_delay_state": {
         "description": "Per-input-channel delay line, one row per input channel. Linear: (num_samples + max delay) elements per row. Circular: a power-of-two ring of at least 512 bytes per row.",
-        "size_formula": "in_channels * (max(soc_circular_alignment, pow2_ceil((num_samples + maxDelay) * dtype_size)) // dtype_size) * dtype_size if mode == 1 else in_channels * (num_samples + maxDelay) * dtype_size",
-        "alignment_formula": "max(soc_circular_alignment, pow2_ceil((num_samples + maxDelay) * dtype_size)) if mode == 1 else soc_alignment"
+        "size_formula": "(dim1 if is_interleaved else dim0) * (max(soc_circular_alignment, pow2_ceil(((dim0 if is_interleaved else dim1) + maxDelay) * dtype_size)) // dtype_size) * dtype_size if mode == 1 else (dim1 if is_interleaved else dim0) * ((dim0 if is_interleaved else dim1) + maxDelay) * dtype_size",
+        "alignment_formula": "max(soc_circular_alignment, pow2_ceil(((dim0 if is_interleaved else dim1) + maxDelay) * dtype_size)) if mode == 1 else soc_alignment"
       }
     }
   },
@@ -319,16 +319,8 @@
     "signal_chain": {
       "category": "standard",
       "ranges": {
-        "maxDelay": {
-          "generator": "range",
-          "min": 0,
-          "max": 48000
-        },
-        "pDelay": {
-          "generator": "range",
-          "min": 0,
-          "max": "maxDelay"
-        }
+        "maxDelay": {"generator": "range", "min": 0, "max": 48000},
+        "pDelay": {"generator": "range", "min": 0, "max": "min(maxDelay, 2 * num_samples)"}
       },
       "stateful": true,
       "max_channels": 16

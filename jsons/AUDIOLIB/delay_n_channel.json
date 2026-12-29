@@ -211,13 +211,7 @@
     },
     "signal_chain": {
       "category": "standard",
-      "ranges": {
-        "pDelaySize": {
-          "generator": "range",
-          "min": 1,
-          "max": 1024
-        }
-      },
+      "ranges": {},
       "stateful": true,
       "dru_offloaded": true,
       "max_channels": 64

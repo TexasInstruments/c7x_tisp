@@ -71,6 +71,8 @@ class MemoryBandwidthTest final : public VirtualOp {
     *
     * @details Validates the state buffer descriptors and clears both state buffers. The node allocates no memory.
     *
+    * @param [in] pInputs               : Unused, the node has no input buffers; pass nullptr.
+    * @param [in] pOutputs              : Unused, the node has no output buffers; pass nullptr.
     * @param [in] pStates               : State buffer descriptors; exactly two uint32_t buffers: the memory array
     *                                     (row 0 at least memSize words wide) and the block counter (one word).
     * @param [in] pConfig               : Construction-time parameters; required.
@@ -81,7 +83,9 @@ class MemoryBandwidthTest final : public VirtualOp {
     *
     * @throw None
     */
-   MemoryBandwidthTest(const TISP_BufDescList                 *pStates,
+   MemoryBandwidthTest(const TISP_BufDescList                 *pInputs,
+                       const TISP_BufDescList                 *pOutputs,
+                       const TISP_BufDescList                 *pStates,
                        const MemoryBandwidthTestConfig        *pConfig,
                        const MemoryBandwidthTestTunableParams *pDefaultTunableParams,
                        const char                             *nodeName,

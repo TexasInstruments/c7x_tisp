@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Union
 
 from descriptors.descriptor_access import operator_files
+from descriptors.descriptor_eval import FORMULA_FUNCS as _EVAL_FUNCS
 
 from .vocabulary import CODE_LIBRARIES, kernel_layouts, LIBRARIES, library_rule, LIBRARY_GUI_GROUPS, NODE_ICONS, NODE_SHAPES
 
@@ -38,6 +39,7 @@ LIBRARY_INFO = {
     "dsplib": {"ns": "DSPLIB", "group": "dsplibNode", "common": '"TISP_DSPLIB_common.hpp"', "prefix": "DSPLIB"},
     "fftlib": {"ns": "FFTLIB", "group": "fftlibNode", "common": '"TISP_FFTLIB_common.hpp"', "prefix": "FFTLIB"},
     "mathlib": {"ns": "MATHLIB", "group": "mathlibNode", "common": '"TISP_MATHLIB_common.hpp"', "prefix": "MATHLIB"},
+    "misc": {"ns": "misc", "group": "miscNode", "common": '"../common/TISP_common.hpp"', "prefix": None},
     "custom": {"ns": "CUSTOM", "group": "customNode", "common": '"../common/TISP_common.hpp"', "prefix": None},
 }
 XLIBS = ("audiolib", "dsplib", "fftlib", "mathlib")
@@ -284,7 +286,8 @@ INPUT_PITCH = "input_pitch"
 # Axis names used in shape_spec for an axis given as a fixed number: a literal in an
 # input shape_spec would be read as a computed axis by the type relation.
 DEFAULT_AXES = ("num_channels", "num_samples")
-FORMULA_FUNCS = {"max", "min", "align_up", "pow2_ceil"}
+# The functions a formula may call: descriptors.descriptor_eval.FORMULA_FUNCS, the one list
+FORMULA_FUNCS = frozenset(_EVAL_FUNCS)
 # The runtime parameter a ticked Bypass adds, always ID 0 (CustomOperator.bypass).
 BYPASS_PARAM = "bypassMode"
 # A variadic port (as concat's inputs, split's outputs): its stream count, a construction
@@ -479,9 +482,6 @@ class Parameter:
     codegen: bool = False
     # Its master JSON name, shown in the GUI ("Filter Coefficients"); default: name (a codegen value's: Title Case)
     display_name: str = ""
-    # Arrays only: the values an axis symbol may take, symbol -> expressions (master JSON allowed_axes,
-    # {"num_coeff_channels": ["1", "num_channels"]}); a size that is none of them is rejected on load.
-    allowed_axes: Optional[dict] = None
     # Config scalar only: a constant that only shapes the streams (an output's channel count, an array's
     # axis): the node's Config has no field for it, so the master JSON gives it no ctor_field.
     shape_only: bool = False
@@ -551,6 +551,8 @@ class CustomOperator:
     supported_socs: List[str] = field(default_factory=list)
     description: str = ""
     doc_path: str = ""
+    uses_fft: bool = False   # a non-fftlib kernel that builds FFT nodes (an fftlib one is always true, a custom one false)
+    uses_handle: bool = True   # false: a custom library node without a kernel handle (an SDK library one always has it)
     default_layout: Optional[str] = None
     supported_devices: List[str] = field(default_factory=list)
     inputs: List[InputPort] = field(default_factory=lambda: [InputPort()])
@@ -564,6 +566,10 @@ class CustomOperator:
     bypass: bool = False
     # The Bypass parameter's description and tooltip when not the standard text (see _bypass_param)
     bypass_description: str = ""
+    # In place: the output buffer IS the input buffer (master JSON memory.inplace). One input and one output of the
+    # same shape and data type, no output buffer policy, no scratch; states (memory.persistent) are the only memory the
+    # node owns. The node reads and writes its states and never changes the signal data.
+    inplace: bool = False
     # The node's template type comes from its output alone (table_source_row_col_selector: TOut), not
     # from input 1 too; needs a data type that follows a parameter or map on the output
     template_output_only: bool = False
@@ -582,6 +588,11 @@ class CustomOperator:
     # The unit-test cases from the TISP SDK's case table, as the master JSON's test.sdk_cases:
     # {"csv", "where", "import", "config"} (section 13; config.case_id names the row's ID). None: no SDK cases.
     sdk_cases: Optional[dict] = None
+    # The master JSON's `shape_helpers` {"computed": {axis: formula}, "allowed": {axis: [expression, ...]}}
+    # (docs/master_json_reference.md, section 3); what an import finds there beyond each array's own axis
+    # is what the form's Shape helpers section edits (an import leaves out the ones built automatically). An array's own
+    # computed axis and its `allowed` are added on top when the master JSON is built. None: the operator has none.
+    shape_helpers: Optional[dict] = None
     # The signal chain generator's blocks, the master JSON's test.tolerance and test.signal_chain (section 13): the
     # Testing section's Signal chain tests fields. `tolerance` {lsb, scale_param} is the tolerance
     # of chains with integer I/O (not the sdk_cases `tolerance`); `signal_chain` holds only `values`. Keys left
@@ -720,6 +731,34 @@ def _code_body_problem(text):
     if re.search(r"\btemplate\s+class\b", code):
         return "has 'template class' lines; leave them out, the generator instantiates the node for each data type"
     return None
+
+
+def has_handle(op):
+    """Whether the node declares the kernel handle `_handle`: an SDK library node always does; a custom library node
+    unless the spec turns it off (uses_handle false) and names no library its code calls (code.uses)."""
+    return library_rule(op.library, "uses_own_library") or op.uses_handle is True or bool(op.code and op.code.uses)
+
+
+_DIGIT_SEPARATED = re.compile(r"\b\d\w*(?:'\w+)+")      # 1'000: its quote opens no char literal
+_HANDLE_NAME = re.compile(r"(\bthis\s*->\s*)?((?:\.|->)\s*)?\b_handle\b")   # group 2: a member of another object
+# A declaration at the start of a statement: a type, then _handle (`char *_handle = ...`), not `else _handle = ...`
+_HANDLE_DECLARED = re.compile(r"(?:^|[;{}])\s*(?!(?:return|else|delete|throw|case|goto|do)\b)"
+                              r"[A-Za-z_:][\w:<>,\s]*[\s*&]_handle\s*[=;\[{(]")
+
+
+def _code_text(text):
+    """A code snippet without its comments and string/char literals."""
+    return _CODE_NOISE.sub(" ", _DIGIT_SEPARATED.sub("0", text or ""))
+
+
+def _names_handle(text):
+    """Whether a code snippet names `_handle`, other than as a member of another object (ctx._handle)."""
+    return any(not m[2] for m in _HANDLE_NAME.finditer(_code_text(text)))
+
+
+def _declares_handle(text):
+    """Whether a code snippet declares its own variable `_handle`."""
+    return _HANDLE_DECLARED.search(_code_text(text)) is not None
 
 
 def _formula_problem(formula, names, per_stream=()):
@@ -1526,8 +1565,6 @@ def check_problems(op: CustomOperator) -> List[tuple]:
             if dt not in PORT_DTYPES:
                 err(f"{where}: data type '{dt}' must be one of {', '.join(PORT_DTYPES)}", field)
 
-    if not op.inputs and not op.outputs:
-        err("At least one input or output is required", "inputs")
     if any(p.variadic for p in op.inputs) and len(op.inputs) > 1:
         err(f"A variadic input must be the only input: it already takes {MIN_STREAMS} to "
             f"{MAX_STREAMS} streams", "inputs")
@@ -1619,13 +1656,17 @@ def check_problems(op: CustomOperator) -> List[tuple]:
     per_stream = per_stream_names(op)
     solved = {n for n, _ in _solved_axes(op)}      # a computed input axis's own name: an output axis
     text_names = {q.name for q in op.build_time_params + op.runtime_params if q.type == STRING_TYPE}
-    shape_names = (axis_names | solved | (build_names - text_names) | _count_names(op)) - per_stream
+    # the operator's shape_helpers.computed names (op_derived: each array's own axis, then the operator's own
+    # formulas; the master JSON lists both under computed). TVM binds them before it resolves the output
+    # shape (an own axis from its array's size), so they are usable in output shapes and size formulas alike
+    shape_names = (axis_names | solved | (build_names - text_names) | _count_names(op) | set(op_derived(op))) - per_stream
     # An output axis may be any input's (a matrix product's [rows_a, cols_b] takes cols_b from input 2); one
     # output 1 has reaches size formulas as out_dim0/out_dim1, as any axis only the output has
     later_axes = {n for port in op.inputs[1:] if not port.variadic for n in port.axis_names()
                   if isinstance(n, str) and IDENTIFIER.match(n)} - axis_names
+    op_axis_names = set(op_derived(op)) | set(op_allowed(op))   # the operator's shape_helpers block: names, never rewritten
     size_names = (FORMULA_NAMES | axis_names | solved | (build_names - text_names) | _count_names(op)
-                  | (later_axes & set(output_only_axes(op)))) - per_stream
+                  | (later_axes & set(output_only_axes(op))) | op_axis_names) - per_stream
     in_names = "/".join(sorted(axis_names - per_stream))
     out_names = shape_names | later_axes | {"is_interleaved"}     # the node's layout, 1 or 0
     out_in_names = "/".join(sorted((axis_names | later_axes) - per_stream))
@@ -1873,6 +1914,26 @@ def check_problems(op: CustomOperator) -> List[tuple]:
                         _check_size(fval, f"Output {i + 1} {k} formula",
                                     size_names | own | ref_axes | extra, err, per_stream)
 
+    if op.inplace:
+        at[0] = "inplace"
+        out = op.outputs[0] if len(op.outputs) == 1 else None
+        if len(op.inputs) != 1 or var_in or out is None or out.variadic or var_out:
+            err("An in-place operator has exactly one input and one output, neither variadic", "inplace")
+        else:
+            if not out.same_as_input or same_as_input_index(out) != 0:      # the intake repeats input 1's axes: only the link counts
+                err("An in-place operator's output has the shape of its input: tick Same shape as Input 1",
+                    "outputs.0.same_as_input")
+            if out.dtype_relation != "same" or out.dtype_input not in (None, 0):
+                err("An in-place operator's output has the data type of its input: use the same data type relation",
+                    "outputs.0.dtype_relation")
+            in_ch, in_smp = op.inputs[0].axis_names()
+            if not is_standard_size(out.size_formula, in_ch, in_smp) or not is_standard_pitch(out.pitch_formula, in_smp, in_ch):
+                err("An in-place operator has no output buffer: leave the output size and pitch formulas blank "
+                    "(or the standard ones)", "outputs.0.size_formula")
+        if op.scratch is not None:
+            err("An in-place operator has no scratch buffer", "scratch")
+        if op.bypass:
+            err("Bypass copies the input to the output, which is the same buffer in an in-place operator", "bypass")
     if op.bypass:
         at[0] = "bypass"
         claim(BYPASS_PARAM, "Bypass")
@@ -1900,21 +1961,6 @@ def check_problems(op: CustomOperator) -> List[tuple]:
                 err(f"{where}: its tooltip must be one line of text", f"{row}.tooltip")
             if p.shape_only and (kind != "Config parameter" or p.array or p.is_variadic_count):
                 err(f"{where}: only a Config scalar can be shape-only", f"{row}.shape_only")
-            if p.allowed_axes is not None:
-                axes_ok = isinstance(p.allowed_axes, dict) and p.allowed_axes and all(
-                    isinstance(k, str) and IDENTIFIER.match(k) and isinstance(v, list) and v
-                    and all(isinstance(e, str) and e.strip() for e in v) for k, v in p.allowed_axes.items())
-                if not p.array:
-                    err(f"{where}: allowed_axes applies to an array", f"{row}.allowed_axes")
-                elif not axes_ok:
-                    err(f"{where}: allowed_axes maps an axis name to a list of expressions", f"{row}.allowed_axes")
-                else:
-                    for k, v in p.allowed_axes.items():
-                        if k not in _array_axes(p):
-                            err(f"{where}: allowed_axes names '{k}', which is not an axis of its size", f"{row}.allowed_axes")
-                        for e in v:
-                            if parse_formula(e) is None:
-                                err(f"{where}: allowed_axes expression '{e}' does not parse", f"{row}.allowed_axes")
             if kind == "Config parameter" and (
                 (var_in and (p.name == in_count or getattr(p, "is_variadic_count", None) == "inputs")) or
                 (var_out and (p.name == out_count or getattr(p, "is_variadic_count", None) == "outputs"))
@@ -2048,6 +2094,19 @@ def check_problems(op: CustomOperator) -> List[tuple]:
             problem = _code_body_problem(getattr(op.code, name, ""))
             if problem:
                 err(f"Code: {name} {problem}", f"code.{name}")
+    if not isinstance(op.uses_handle, bool):
+        err("Handle: uses_handle must be true or false", "uses_handle")
+    # The kernel handle: a state named 'handle' is the member _handle too, and so may be a name of the file-level code
+    handle_states = [i for i, st in enumerate(op.states) if st.name == "handle"]
+    if has_handle(op):
+        for i in handle_states:
+            err("State 'handle': _handle is the node's kernel handle; give the state another name", f"states.{i}.name")
+    elif op.code is not None and not handle_states and not _names_handle(op.code.includes):
+        for name in _CODE_BODY_FIELDS:
+            text = getattr(op.code, name, "")
+            if _names_handle(text) and not _declares_handle(text):
+                err(f"Code: {name} uses _handle, which the node does not declare; set Handle to Yes (uses_handle)",
+                    f"code.{name}")
     if op.library_generation is not None:
         if not library_rule(op.library, "own_makefile"):
             err("Library generation: only a custom library node is built by its own makefile", "library_generation")
@@ -2103,6 +2162,8 @@ def check_problems(op: CustomOperator) -> List[tuple]:
             _check_tolerance(op, err)
         if op.signal_chain is not None:
             _check_signal_chain(op, err)
+    if op.shape_helpers is not None:
+        _check_axes(op, err)
     return problems
 
 
@@ -2449,7 +2510,7 @@ def shape_spec(layouts, channels, samples):
 
 
 # Names that cannot be an array's own axis: functions and Python words in formulas.
-_NOT_AXES = {"max", "min", "align_up", "pow2_ceil", "and", "or", "not", "if", "else", "True", "False", "None"}
+_NOT_AXES = FORMULA_FUNCS | {"and", "or", "not", "if", "else", "True", "False", "None"}
 
 
 def split_axes(text):
@@ -2492,7 +2553,7 @@ def array_shape(p):
 def _own_axes(op):
     """(axis, parameter) of each array axis nothing else defines, first use first: the array's own
     extent, which tisp binds from its tensor's shape (tisp.common.descriptor_context.bind_embedded_dims;
-    a missing leading axis is 1), as fir's coeffs [num_coeff_channels, num_taps]: derived_axes when it is
+    a missing leading axis is 1), as fir's coeffs [num_coeff_channels, num_taps]: a derived axis when it is
     the array's only one. A node that needs it takes it from a codegen config parameter of that name."""
     known = set(FORMULA_NAMES) | set(op.inputs[0].axis_names() if op.inputs else DEFAULT_AXES) | _count_names(op)
     known |= {q.name for q in op.build_time_params + op.runtime_params}
@@ -2703,8 +2764,7 @@ def _array_rule_inputs(op):
     values = sc.get("ranges") if isinstance(sc.get("ranges"), dict) else {}
     params = op.build_time_params + op.runtime_params
     scalars = {p.name: values.get(p.name) or {} for p in params if not p.array}
-    arrays = [(p, {"parameter_name": p.name, "shape_spec": array_shape(p), "derived_axes": derived_axes(p, op) or {}})
-              for p in params if p.array]
+    arrays = [(p, {"parameter_name": p.name, "shape_spec": array_shape(p)}) for p in params if p.array]
     return arrays, values, scalars
 
 
@@ -2712,7 +2772,8 @@ def _no_rule_warning(op, p, prm, rule, scalars):
     # the case table's values are not read here: a library operator with one is taken to have them
     has_range = bool(p.choices) or (p.min is not None and p.max is not None)
     return _value_rules().no_rule_warning(prm, rule, scalars, f"{op.name} {p.name}",
-                                          has_sdk_values=op.sdk_cases is not None, has_range=has_range)
+                                          has_sdk_values=op.sdk_cases is not None, has_range=has_range,
+                                          derived=op_derived(op))
 
 
 def warning_problems(op: CustomOperator) -> List[tuple]:
@@ -2733,9 +2794,10 @@ def rule_starters(op: CustomOperator) -> dict:
     cannot fill (no_rule_warning). The starter holds the dims to try (every channel; add 1 for a shared row); a 2-D array also gets
     generator operator_specific with the function left empty, to be completed. Every other parameter needs none."""
     arrays, values, scalars = _array_rule_inputs(op)
+    derived = op_derived(op)
     out = {}
     for p, prm in arrays:
-        axes = _value_rules().dims_needed(prm)
+        axes = _value_rules().dims_needed(prm, derived)
         two_d = len(_array_axes(p)) >= 2
         if not axes and not _no_rule_warning(op, p, prm, {}, scalars):
             continue
@@ -2753,8 +2815,8 @@ def _dims_needed(op) -> dict:
     for p in op.build_time_params + op.runtime_params:
         if not p.array:
             continue
-        axes = _value_rules().dims_needed({"parameter_name": p.name, "shape_spec": array_shape(p),
-                                           "derived_axes": derived_axes(p, op) or {}})
+        axes = _value_rules().dims_needed({"parameter_name": p.name, "shape_spec": array_shape(p)},
+                                          op_derived(op))
         if axes:
             needed[p.name] = axes
     return needed
@@ -2950,6 +3012,45 @@ def _check_pyeval(pe, err):
             err(f"Pyeval reference: args '{name}': '{expr}' is not an expression: {e.msg}", "pyeval.args")
 
 
+def _check_axes(op, err):
+    """The operator-level shape_helpers: a formula per computed axis, a list of expressions per allowed axis."""
+    axes = op.shape_helpers
+    if not isinstance(axes, dict) or not axes or set(axes) - {"computed", "allowed"}:
+        err("Shape helpers: give computed and / or allowed axes as 'name: value; name: value'", "shape_helpers")
+        return
+    derived, allowed = axes.get("computed"), axes.get("allowed")
+    if derived is not None:
+        if not isinstance(derived, dict) or not derived:
+            err("Computed axes: write 'name: formula; name: formula'", "shape_helpers.computed")
+            derived = {}
+        for k, f in derived.items():
+            if not (isinstance(k, str) and IDENTIFIER.match(k)) or not isinstance(f, str) or not f.strip():
+                err(f"Computed axes: '{k}' needs a name and a formula", "shape_helpers.computed")
+                continue
+            try:
+                tree = ast.parse(str(friendly_formula(f)), mode="eval")
+            except SyntaxError:
+                err(f"Computed axes: '{k}' formula '{f}' is not a valid expression", "shape_helpers.computed")
+                continue
+            bad = next((n.func.id if isinstance(n.func, ast.Name) else "?" for n in ast.walk(tree)
+                        if isinstance(n, ast.Call) and not (isinstance(n.func, ast.Name) and n.func.id in FORMULA_FUNCS)), None)
+            if bad:
+                err(f"Computed axes: '{k}' calls {bad}(); only max, min, sum, align_up and pow2_ceil are known", "shape_helpers.computed")
+            # An axis an array also derives (e.g. a matrix's column count given here as sum(num_channels)
+            # instead of max(1, <array>_size // <rows>)) takes the formula given here (op_derived);
+            # tisp checks the array's real extent against it.
+    if allowed is not None:
+        if not (isinstance(allowed, dict) and allowed and all(
+                isinstance(k, str) and IDENTIFIER.match(k) and isinstance(v, list) and v
+                and all(isinstance(e, str) and e.strip() for e in v) for k, v in allowed.items())):
+            err("Allowed axes: write 'name: expr | expr; name: expr'", "shape_helpers.allowed")
+        else:
+            for k, v in allowed.items():
+                for e in v:
+                    if parse_formula(e) is None:
+                        err(f"Allowed axes: '{e}' ({k}) does not parse", "shape_helpers.allowed")
+
+
 def _check_sdk_cases(sc, err):
     """Problems with the Operator Spec's sdk_cases, reported on its fields."""
     if not isinstance(sc, dict):
@@ -3014,8 +3115,35 @@ def out_dtype_of(op, port):
     return out
 
 
-def derived_axes(p, op):
-    """derived_axes of array p: its one own axis as its element count over its other axes
+def op_derived(op):
+    """The operator's shape_helpers.computed: each array's own axis formula (own_axis_formula), then the formulas
+    the operator carries in `shape_helpers`."""
+    out = {}
+    for p in op.build_time_params + op.runtime_params:
+        if p.array:
+            out.update(own_axis_formula(p, op) or {})
+    out.update((op.shape_helpers or {}).get("computed") or {})
+    return out
+
+
+def auto_axes(op):
+    """The axes the tool derives on its own, for the form's read-only rows: [{name, formula, source}], one per
+    array with exactly one own axis (the array that derives it is the source)."""
+    out = []
+    for p in op.build_time_params + op.runtime_params:
+        if p.array:
+            for name, formula in (own_axis_formula(p, op) or {}).items():
+                out.append({"name": name, "formula": formula, "source": p.name})
+    return out
+
+
+def op_allowed(op):
+    """The operator's shape_helpers.allowed: the lists the operator carries in `shape_helpers`."""
+    return {k: list(v) for k, v in ((op.shape_helpers or {}).get("allowed") or {}).items()}
+
+
+def own_axis_formula(p, op):
+    """The derived axis of array p: its one own axis as its element count over its other axes
     ("max(1, coeffs_size // num_taps)"), so tisp reads it whatever shape the array arrives in
     (a flattened CSV row included). None without exactly one own axis."""
     own = [a for a, q in _own_axes(op) if q == p.name]
@@ -3140,13 +3268,40 @@ def _rename_config(text):
     return re.sub(r"\b(\w*)BuildParams\b", r"\1Config", text)
 
 
+def _move_param_allowed(data):
+    """Move each parameter's old `allowed` ({axis: [expressions]}) into the operator's shape_helpers.allowed."""
+    moved, lists = {}, {}
+    for key in ("build_time_params", "runtime_params"):
+        rows = data.get(key)
+        if not isinstance(rows, list) or not any(isinstance(r, dict) and "allowed" in r for r in rows):
+            continue
+        lists[key] = []
+        for r in rows:
+            if isinstance(r, dict) and "allowed" in r:
+                r = dict(r)
+                old = r.pop("allowed")
+                if isinstance(old, dict):
+                    moved.update(old)
+            lists[key].append(r)
+    if not lists:
+        return data
+    out = {**data, **lists}
+    allowed = {**moved, **((data.get("shape_helpers") or {}).get("allowed") or {})}
+    if allowed:
+        out["shape_helpers"] = {**(data.get("shape_helpers") or {}), "allowed": allowed}
+    return out
+
+
 def upgrade_intake(data):
     """An Operator Spec of an older tool, in the current fields:
       - its code.global_definition (removed; the .cpp wrote it straight after the includes) joins the end of
         code.includes, the default includes when those were empty;
       - its code names the node's construction struct as TISP does: <Node>Config, pConfig, _config (it was
         <Node>BuildParams, pBuildParams, _buildParams);
-      - its library_generation.header_path (str) is normalised to header_paths (list)."""
+      - its library_generation.header_path (str) is normalised to header_paths (list);
+      - an array parameter's own `allowed` (removed; the master JSON keeps every axis in `shape_helpers`) moves into
+        shape_helpers.allowed (an entry already there wins)."""
+    data = _move_param_allowed(data)
     libgen = data.get("library_generation")
     if isinstance(libgen, dict) and ("header_path" in libgen or "header_paths" not in libgen):
         new_libgen = dict(libgen)
@@ -3466,7 +3621,8 @@ def form_derived(op):
         size, alignment = state_formulas(st)
         states.append({"size": size, "alignment": alignment if alignment not in (None, "") else "soc_alignment",
                        "shape": state_rows_cols(size)})
-    derived = {"states": states, "valueDims": _dims_needed(op), "valueStarters": rule_starters(op)}
+    derived = {"states": states, "valueDims": _dims_needed(op), "valueStarters": rule_starters(op),
+               "autoAxes": auto_axes(op)}
     try:
         comp = tisp_names(op.name if isinstance(op.name, str) and op.name.strip() else "unnamed")[0]
     except (ValueError, TypeError):

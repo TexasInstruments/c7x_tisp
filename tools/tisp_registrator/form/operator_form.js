@@ -15,6 +15,8 @@ let LIBRARY_FEATURES = {};
 // The one category a library fixes (GET /api/info "libraryGroups": spec/vocabulary.LIBRARY_GUI_GROUPS), used when the
 // library has no "category_choice" feature
 let LIBRARY_GROUPS = {};
+// The functions a formula may call (GET /api/info formulaFunctions: descriptors/descriptor_eval.FORMULA_FUNCS)
+let FORMULA_FUNCS = [];
 // The stream's frame size and channel count: the axis names the signal chain generator binds to the stream (GET /api/info
 // "streamAxes": spec/model.DEFAULT_AXES). The names here only serve until boot() has them; no other literal of them is used.
 let STREAM = {samples: "num_samples", channels: "num_channels"};
@@ -22,6 +24,10 @@ const currentFeatures = () => LIBRARY_FEATURES[state?.info?.library] || FEATURES
 const feature = name => { const f = currentFeatures(); return !f || f[name] !== false; };
 // A control a library switches off stays while the operator still uses it, so it can be turned off again
 const featureOrUsed = (name, used) => feature(name) || !!used;
+// The kernel handle _handle: always there in an SDK library node and in one whose code calls such a library (code.uses);
+// a library with the "handle_choice" feature chooses otherwise
+const handleFixed = () => !feature("handle_choice") || (state.code.uses || []).length > 0;
+const hasHandle = () => handleFixed() || state.handle.needed === "yes";
 // Show each [data-feature] element only when its feature is on, each [data-feature-off] element only when it is off
 function applyFeatures() {
   document.querySelectorAll("[data-feature]").forEach(el => el.classList.toggle("hidden", !feature(el.dataset.feature)));
@@ -68,9 +74,9 @@ function kernelLayoutOptions(cur) {
   return `<option value=""${v ? "" : " selected"}>none</option>` + names.map(n => `<option value="${esc(n)}"${n === v ? " selected" : ""}>${esc(n)}${KERNEL_LAYOUTS.includes(n) ? "" : " (unknown)"}</option>`).join("");
 }
 // Widgets that take min / max, a step, and a whole-number precision.
-const RANGE_WIDGETS = ["slider", "text_input", "textbox", "number", "vertical_slider", "knob", "xy_pad", "polar_pad", "counter", "level_meter"];
+const RANGE_WIDGETS = ["table", "slider", "text_input", "textbox", "number", "vertical_slider", "knob", "xy_pad", "polar_pad", "counter", "level_meter"];
 const STEP_WIDGETS = ["slider", "vertical_slider", "knob", "xy_pad", "polar_pad", "counter"];
-const PRECISION_WIDGETS = ["slider", "text_input", "textbox", "number", "vertical_slider", "knob", "xy_pad", "polar_pad", "counter", "level_meter"];
+const PRECISION_WIDGETS = ["table", "slider", "text_input", "textbox", "number", "vertical_slider", "knob", "xy_pad", "polar_pad", "counter", "level_meter"];
 const CHOICE_WIDGETS = ["dropdown", "checkbox", "toggle", "radio"];
 let GUI_GROUPS = [];
 // Category: the gui.group values of jsons (the server's GUI_GROUPS, set by boot()).
@@ -86,7 +92,8 @@ const sameText = (a, b) => String(a ?? "").replace(/\s+/g, "") === String(b ?? "
 // A dimension expression: user's axis name/number or fallback name
 const axisDimExpr = (v, dflt) => {
   const s = String(v ?? "").trim();
-  return (!s || s === "same" || s === "sum" || s === "undefined") ? dflt : s;
+  // a computed axis (a formula) is the default name in formulas, as the server's axis_names
+  return (!s || s === "same" || s === "sum" || s === "undefined" || !(IDENT.test(s) || /^\d+$/.test(s))) ? dflt : s;
 };
 // A row is dim1 in either layout (interleaved: the channels; planar: the samples), as every SDK operator's pitch
 const helperInPitchFormula = (p = state?.inputs?.[0]) => "dim1 * dtype_size";
@@ -573,7 +580,7 @@ const paramKind = p => (p.codegen ? "constant" : p.array ? "array" : "scalar");
 const newDtm = () => ({src: "fixed", param: "", rows: [], sig: "fixed|"});
 const newParam = () => ({dtm: newDtm(), name: "", display_name: "", type: "int32_t", array: false, size: "", value: "", gui_widget: "text_input", tooltip: "", choices: "",
   min: "", max: "", step: "", file_type: "csv", placeholder: "", precision: "", xy_pad: "", xy_axis: "x", xy_labels: ["", ""],
-  xy_corners: false, polar_targets: "", codegen: false, allowed_axes: "", shape_only: false,
+  xy_corners: false, polar_targets: "", codegen: false, shape_only: false,
   list_description: "", gui_columns: "", gui_stage_configs: "", gui_grouping: "", gui_validate: "", kernel_layout: "", cond: []});
 // is_interleaved's fields in the Operator Spec: only what differs from the template (default 1, standard text)
 const layoutOut = l => {
@@ -610,8 +617,7 @@ function layoutRows() {
     </div></div>`;
 }
 const LAYOUT_TEXT = "0 = planar [channels, samples], 1 = interleaved [samples, channels].";
-// allowed_axes in the form is one text: "symbol: expr | expr; symbol: expr" (the master JSON's {symbol: [expr, ...]})
-const axesText = a => a && typeof a === "object" ? Object.entries(a).map(([k, v]) => `${k}: ${[].concat(v).join(" | ")}`).join("; ") : String(a ?? "");
+// A parameter's Allowed in the form is one text: "symbol: expr | expr; symbol: expr" (the master JSON's {symbol: [expr, ...]})
 const axesParse = t => {
   const out = {};
   for (const part of String(t ?? "").split(";").map(x => x.trim()).filter(Boolean)) {
@@ -621,6 +627,48 @@ const axesParse = t => {
   }
   return Object.keys(out).length ? out : undefined;
 };
+// Axes in the form are rows {k: name, v: text}: computed "name" + formula, allowed "name" + "expr | expr"
+// (the master JSON's {name: formula} and {name: [expr, ...]}).
+const axesRows = (a, join) => a && typeof a === "object" ? Object.entries(a).map(([k, v]) => ({k, v: join ? [].concat(v).join(" | ") : String(v)})) : [];
+const axesObject = (rows, conv) => {
+  const out = {};
+  for (const r of rows || []) {
+    const k = String(r.k ?? "").trim(), v = String(r.v ?? "").trim();
+    if (k || v) out[k] = conv(v);           // a row missing its name or value is sent as typed: the generator reports it
+  }
+  return Object.keys(out).length ? out : undefined;
+};
+const axesIntake = a => {
+  const computed = axesObject(a.computed, v => v);
+  const allowed = axesObject(a.allowed, v => v.split("|").map(x => x.trim()).filter(Boolean));
+  return computed || allowed ? {...(computed ? {computed} : {}), ...(allowed ? {allowed} : {})} : null;
+};
+const AXES_ROW = {
+  computed: ["Formula", "A formula over the port axes, parameters and per-stream lists, e.g. sum(num_channels)"],
+  allowed: ["Values", "The values the axis may take, separated by |, e.g. 1 | num_channels"],
+};
+// The automatic axes (derived.autoAxes, from the server): read-only rows above the editable ones; a user
+// row of the same name overrides one.
+function autoAxesHtml() {
+  const mine = new Set((state.shape_helpers.computed || []).map(r => String(r.k ?? "").trim()));
+  return (derived.autoAxes || []).map(a => {
+    const over = mine.has(a.name);
+    return `<div class="dm-row ax-row ax-auto${over ? " ax-over" : ""}" title="Derived from the array's size; add a computed axis with the same name to override">
+      <input type="text" value="${esc(a.name)}" disabled><input type="text" class="ax-v" value="${esc(a.formula)}" disabled>
+      <span class="ax-tag">${over ? "overridden · " : ""}auto · from ${esc(a.source)}</span></div>`;
+  }).join("");
+}
+function renderAxes() {
+  // Hidden for a library without shape helpers (custom), unless its spec carries some: they stay visible to be removed
+  const own = ["computed", "allowed"].some(kind => (state.shape_helpers[kind] || []).some(r => String(r.k ?? "").trim() || String(r.v ?? "").trim()));
+  document.getElementById("sec-axes").classList.toggle("hidden", !featureOrUsed("shape_helpers", own));
+  for (const kind of ["computed", "allowed"]) {
+    document.getElementById(`axes-${kind}`).innerHTML = (kind === "computed" ? autoAxesHtml() : "") + (state.shape_helpers[kind] || []).map((r, i) =>
+      `<div class="dm-row ax-row"><input type="text" data-k="shape_helpers.${kind}.${i}.k" value="${esc(r.k)}" placeholder="Name" spellcheck="false" title="The axis name">
+      <input type="text" class="ax-v" data-k="shape_helpers.${kind}.${i}.v" value="${esc(r.v)}" placeholder="${AXES_ROW[kind][0]}" spellcheck="false" title="${esc(AXES_ROW[kind][1])}">
+      <button type="button" class="small" data-ax-del="${kind}.${i}" title="Remove this axis">&times;</button></div>`).join("");
+  }
+}
 // Parameter types of the TISP node constructors (tisp/includes/TISP_*.hpp).
 const PARAM_TYPES = [
   ["int8_t", "int8_t"], ["uint8_t", "uint8_t"],
@@ -713,7 +761,7 @@ const isArray = p => !!p.array;
 const widgetsFor = p => {
   if (p.is_variadic_count) return ["text_input", "dropdown", "slider"];
   if (isStringType(p.type)) return ["text_input"];
-  if (isArray(p)) return ["table", "file_picker", "checkbox", "vertical_slider", "knob", "toggle", "radio", "counter", "level_meter"];
+  if (isArray(p)) return ARRAY_WIDGETS.filter(Boolean);     // the same list the generator accepts (model.ARRAY_WIDGETS)
   if (p.type === "bool") return ["dropdown", "checkbox", "toggle"];
   return ["dropdown", "slider", "text_input", "checkbox", "vertical_slider", "knob", "xy_pad", "polar_pad", "toggle", "radio", "counter", "level_meter"];
 };
@@ -731,12 +779,14 @@ function parseChoices(text) {
 
 function blank() {
   return {
-    info: {name: "", id: "", library: "audiolib", description: "", doc_path: "",
+    info: {name: "", display_name: "", id: "", library: "audiolib", uses_fft: false, description: "", doc_path: "",
       layouts: ["interleaved"], default_layout: "interleaved", devices: ["AM62D", "AM275"]},
     gui: {group: "Utilities", icon_widget: "", shape_widget: "square"},
     inputs: [newInput()], outputs: [newOutput()], states: [],
-    scratch: {needed: "no", size: "", description: ""}, build: [], bypass: false, runtime: [],
+    shape_helpers: {computed: [], allowed: []},
+    scratch: {needed: "no", size: "", description: ""}, handle: {needed: "yes"}, build: [], bypass: false, runtime: [],
     bypass_description: "",
+    inplace: false,       // the output buffer is the input buffer (memory.inplace): enforceInplace
     // is_interleaved, the node's layout as a config parameter, added automatically (layoutRequired): its text
     // over the canonical template (the labels are fixed). suppress: an imported layout-free descriptor with none.
     layout: {default: "1", tooltip: "", enum: "", suppress: false},
@@ -869,14 +919,17 @@ function pyevalIntake(pe) {
 // A config value: a plain number stays a number, a [...] list a list; anything else is an expression
 function configValue(text) {
   if (isNum(text)) return numOr(text);
+  if (/^".*"$/.test(text)) { try { return JSON.parse(text); } catch (e) { /* plain text */ } }   // a number written as text: "1"
   if (text.startsWith("[")) { try { return JSON.parse(text); } catch (e) { /* an expression */ } }
   return text;
 }
 // The SDK's layout for a kernel's test data: <LIB>/TISP_<kernel>/ holds test_cases_list.csv and <kernel>.py
 const sdkKernel = () => state.info.name.trim() || "myKernel";
-const defaultCaseTable = () => `test/TISP_idat_gen/${state.info.library.toUpperCase()}/TISP_${sdkKernel()}/test_cases_list.csv`;
+// misc is the one library whose folders are lower case
+const sdkFolder = () => state.info.library === "misc" ? "misc" : state.info.library.toUpperCase();
+const defaultCaseTable = () => `test/TISP_idat_gen/${sdkFolder()}/TISP_${sdkKernel()}/test_cases_list.csv`;
 function testPlaceholders() {
-  const k = sdkKernel(), lib = state.info.library.toUpperCase();
+  const k = sdkKernel(), lib = sdkFolder();
   document.querySelector('[data-k="pyeval.model"]').placeholder = `${lib}.TISP_${k}.${k}.${k[0].toUpperCase()}${k.slice(1)}`;
   document.querySelector('[data-k="sdk_cases.csv"]').placeholder = defaultCaseTable();
 }
@@ -947,16 +1000,25 @@ function load() {
 }
 function persist() { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) { /* no storage */ } }
 function migrate(s) {
+  s.info.display_name ??= "";   // an earlier draft, saved before the Display name box
   s.bypass ??= false;            // an earlier draft, saved before the Bypass tick box
   s.bypass_description ??= "";
+  s.inplace ??= false;           // an earlier draft, saved before the In-place tick box
   s.layout ??= {default: "1", tooltip: "", enum: "", suppress: false};
   s.template_output_only ??= false;
+  if (s.shape_helpers) for (const k of ["computed", "allowed"]) if (!Array.isArray(s.shape_helpers[k])) s.shape_helpers[k] = [];   // an earlier draft kept text
   s.template_input ??= 0;
   if (Array.isArray(s.inputs) && s.inputs.length && !s.inputs.some(p => typeof p.dtype_source === "string")) {
     legacyDtypeSources(s.inputs, s.template_input);    // a draft saved before the per-input C++ type
   }
   for (const p of [...(s.build || []), ...(s.runtime || [])]) {
-    p.allowed_axes ??= ""; p.shape_only ??= false; p.list_description ??= "";
+    if (String(p.allowed ?? "").trim()) {
+      s.shape_helpers ??= {computed: [], allowed: []};       // an earlier draft limited an axis on its array: now an Allowed axes row
+      const seen = new Set(s.shape_helpers.allowed.map(r => r.k));
+      for (const r of axesRows(axesParse(p.allowed), true)) if (!seen.has(r.k)) s.shape_helpers.allowed.push(r);
+    }
+    delete p.allowed;
+    p.shape_only ??= false; p.list_description ??= "";
     if (isStringType(p.type)) { p.type = "string"; p.precision = ""; }     // a draft saved with "const char*"
     for (const k of ["gui_columns", "gui_stage_configs", "gui_grouping", "gui_validate", "kernel_layout"]) p[k] ??= "";
   }
@@ -985,6 +1047,7 @@ function migrate(s) {
     p.tooltip ??= ""; p.display_name ??= ""; p.choices ??= ""; p.min ??= ""; p.max ??= ""; p.cond ??= [];
     p.dtm ??= newDtm();
   }
+  s.handle ??= {needed: "yes"};      // a draft saved before the Handle choice
   for (const p of [...s.inputs, ...s.outputs, ...s.states, s.scratch]) p.description ??= "";
   for (const st of s.states) {      // fromIntake / newState give every field; a draft of this version keeps them
     st.size ??= ""; st.alignment = String(st.alignment ?? "").trim() || SOC_ALIGNMENT;
@@ -1044,7 +1107,6 @@ function migrate(s) {
       }
     }
     p.dtypes = (p.dtypes || []).map(dtypeName).filter(d => DTYPES.includes(d));
-    delete p.name;
     delete p.label;
     // the untouched seed of a new input is a default too (a later input's axes may have changed since it was saved)
     const isStdInSize = sameText(p.size_formula, helperInSizeFormula(p)) || sameText(p.size_formula, newInput().size_formula);
@@ -1069,7 +1131,6 @@ function migrate(s) {
     delete o.dtypes;               // an output's data type is its relation now (same, or a parameter)
     Object.assign(o, {...newOutputDtype(), ...Object.fromEntries(Object.entries(o).filter(([k]) => k.startsWith("dtype_")))});
     if (typeof o.dtype_choices !== "string") o.dtype_choices = dtypeChoicesText(o.dtype_choices);
-    delete o.name;
     delete o.label;
     if (o.same_as_input === undefined) {
       const same = v => ["", "same"].includes(String(v ?? "").trim());
@@ -1124,13 +1185,25 @@ function renderIncludes() {
 
 // ---------- rendering ----------
 // The code boxes' faded examples. An SDK library node calls its kernel through _handle (AUDIOLIB_..._init / _exec /
-// _set); a custom library node has no handle: its library works on the node's buffers (_in, _out, a state _<name>),
-// named here from the form's own states and runtime parameters
+// _set), as does a node whose code calls such a library (code.uses). A library with the "handle_choice" feature (custom)
+// calls its own kernel: through _handle when Handle is Yes, else on the node's buffers alone
 const CODE_BOXES = ["construction_code", "execute_code", "apply_params_code"];
 const SDK_CODE_EXAMPLES = Object.fromEntries(CODE_BOXES.map(k => [k, document.querySelector(`[data-k="code.${k}"]`).placeholder]));
+const HANDLE_CODE_EXAMPLES = {
+  construction_code: '_handle = make_unique_handle<char>(myKernel_getHandleSize());\nif (!_handle) {\n   errorCtx.setMemoryError("MyNode constructor", "failed to allocate the handle");\n} else {\n   myKernel_init(_handle.get(), ...);\n}',
+  execute_code: "myKernel_exec(_handle.get(), _in.pBuf, _out.pBuf);",
+  apply_params_code: "myKernel_set(_handle.get(), ...);",
+};
+const PLAIN_CODE_EXAMPLES = {
+  construction_code: "",
+  execute_code: "myKernel(_in.pBuf, _out.pBuf, ...);",
+  apply_params_code: "",
+};
 function codePlaceholders() {
   const box = k => document.querySelector(`[data-k="code.${k}"]`);
-  CODE_BOXES.forEach(k => { box(k).placeholder = SDK_CODE_EXAMPLES[k]; });
+  const examples = !feature("handle_choice") || (state.code.uses || []).length ? SDK_CODE_EXAMPLES
+    : hasHandle() ? HANDLE_CODE_EXAMPLES : PLAIN_CODE_EXAMPLES;
+  CODE_BOXES.forEach(k => { box(k).placeholder = examples[k]; });
 }
 
 // The node's own libraries (feature third_party_libs): the library files per device, the include paths, and host build
@@ -1162,11 +1235,39 @@ function renderLibraryFiles() {
     host.innerHTML = "";
   }
 }
+// In place: one input and one output of the same shape and type, no scratch, no bypass, no output buffer formulas.
+// The output is the input buffer, so the form fixes what the operator checks (spec/model.py check_problems).
+function enforceInplace() {
+  if (!state.inplace) return;
+  state.inputs.length = Math.min(state.inputs.length, 1);
+  state.outputs.length = Math.min(state.outputs.length, 1);
+  if (!state.inputs.length) state.inputs.push(newInput());
+  if (!state.outputs.length) state.outputs.push(newOutput());
+  const [inp, out] = [state.inputs[0], state.outputs[0]];
+  inp.variadic = false;
+  Object.assign(out, {variadic: false, same_as_input: true, dtype_relation: "same", size_formula: "", pitch_formula: "",
+    size_formula_custom: false, pitch_formula_custom: false});
+  delete out.dtype_input;
+  state.scratch = {needed: "no", size: "", description: ""};
+  state.bypass = false;
+}
+function syncInplaceUi() {
+  const on = !!state.inplace;
+  for (const id of ["add-input", "add-output"]) document.getElementById(id).classList.toggle("hidden", on || (id === "add-input" ? varIn() : varOut()));
+  document.getElementById("inplace-note").classList.toggle("hidden", !on);
+  // The output is the input's buffer: every output control is fixed but its description
+  if (on) document.querySelectorAll("#outputs input, #outputs select, #outputs button").forEach(el => {
+    if (!String(el.dataset.k ?? "").endsWith(".description")) el.disabled = true;
+  });
+  document.getElementById("sec-scratch").classList.toggle("hidden", on);
+}
 function render() {
   enforceLibrary(state);
+  enforceInplace();
   document.getElementById("gui-group-fixed").value = LIBRARY_GROUPS[state.info.library] || "";
   applyFeatures();
   syncCircularMode();
+  renderAxes();
   document.querySelectorAll("[data-k]").forEach(el => {
     if (el.closest("#inputs,#outputs,#states,#build,#runtime,#dtype-row")) return;
     el.value = getPath(el.dataset.k) ?? "";
@@ -1175,6 +1276,13 @@ function render() {
     if (el.closest("#inputs,#outputs,#states,#build,#runtime,#dtype-row")) return;
     el.checked = !!getPath(el.dataset.bool);
   });
+  const fftBox = document.getElementById("uses-fft");
+  if (fftBox) { const fl = state.info.library === "fftlib"; fftBox.checked = fl || !!state.info.uses_fft; fftBox.disabled = fl;
+    fftBox.closest(".grid").classList.toggle("hidden", !feature("uses_fft")); }
+  const handleBox = document.getElementById("handle-needed");
+  handleBox.disabled = handleFixed();
+  handleBox.value = hasHandle() ? "yes" : "no";
+  handleBox.title = feature("handle_choice") && handleFixed() ? "The node's code calls a library (code.uses), so it has a handle" : "";
   const customGroup = newGroup || !GUI_GROUPS.includes(state.gui.group);
   if (state.info.doc_path || state.gui.icon_widget || (state.gui.shape_widget ?? "square") !== "square") document.getElementById("info-more").open = true;
   document.getElementById("gui-group").value = customGroup ? NEW_GROUP : state.gui.group;
@@ -1246,7 +1354,7 @@ function render() {
           ${opt("scalar", paramKind(p), "Scalar value")}
           ${isArrayType(p.type) || p.array ? opt("array", paramKind(p), "Array value") : ""}
           ${(kind === "build" && !isStringType(p.type)) || p.codegen ? opt("constant", paramKind(p), "Constant value") : ""}</select></label>
-        ${isArray(p) && !isFilePicker(p) ? `<label class="f" title="Element count, or the axes comma separated (num_coeff_channels, filterSize). An axis name nothing else defines is the array's own: read from its tensor's shape and passed to the node."><span>Size (elements) <b>*</b></span>${txt(`${kind}.${n}.size`, p.size, "num_channels")}</label>` : ""}
+        ${isArray(p) ? `<label class="f" title="Element count, or the axes comma separated (num_coeff_channels, filterSize). An axis name nothing else defines is the array's own: read from its tensor's shape and passed to the node."><span>Size (elements) <b>*</b></span>${txt(`${kind}.${n}.size`, p.size, "num_channels")}</label>` : ""}
         ${p.codegen ? `<label class="f wide" title="A number, true / false, or a formula over the formula names, config parameters, axis names and <array>_size / <array>_ndim"><span>Value <b>*</b></span>${txt(`${kind}.${n}.value`, p.value,
           p.type === "bool" ? `false  or  num_coeff_channels == ${STREAM.channels}` : "0  or  filterSize * dtype_size")}</label>`
         : isFilePicker(p) ? `<label class="f wide" title="Optional: the values used until a .csv file is loaded. Blank: 0."><span>Default values</span>${txt(`${kind}.${n}.value`, p.value, "blank: 0")}</label>` : p.type === "bool" ? `<label class="f"><span>Default value <b>*</b></span><select data-k="${kind}.${n}.value">
@@ -1270,11 +1378,11 @@ function render() {
         <div class="wide" data-cd-box="${kind}.${n}">${cdHtml(kind, n, p)}</div>
         <label class="f wide"><span>${p.codegen ? "Description" : "Tooltip"}</span>${txt(`${kind}.${n}.tooltip`, p.tooltip, "What the parameter does (the GUI tooltip). Blank: the name.")}</label>
         ${(() => { const showV = !p.codegen, showS = kind === "build" && !p.codegen && !isArray(p) && !p.is_variadic_count, showG = isArray(p) && !p.codegen,
-            showP = PRECISION_WIDGETS.includes(p.gui_widget) && !p.codegen && p.type !== "bool" && !isStringType(p.type);   // optional: GUI decimal places
+            showP = PRECISION_WIDGETS.includes(p.gui_widget) && !p.codegen && isFloatOrTpl(p);   // decimal places: float values only   // optional: GUI decimal places
           if (!showV && !showS && !showG && !showP) return "";
           const key = `${kind}.${n}`, filled = k => String(p[k] ?? "").trim(),
-            used = (showP && filled("precision")) || (showV && filled("gui_validate")) || (showS && p.shape_only) || (showG && (filled("gui_stage_configs") || filled("gui_grouping") || filled("kernel_layout") || filled("allowed_axes")));
-          return `<details class="more wide" data-more="${key}"${used || openMore.has(key) ? " open" : ""}><summary>More options</summary><div class="grid">${showP ? `<label class="f" title="Decimal places the GUI shows (a whole number). Leave blank for the default."><span>Precision</span>${txt(`${kind}.${n}.precision`, p.precision, "e.g. 2")}</label>` : ""}${showV ? `<label class="f wide" title="GUI-side checks on entered values: a JSON list of objects, each with constraints and a message"><span>Validate (JSON)</span>${txt(`${kind}.${n}.gui_validate`, p.gui_validate, "[{...}]")}</label>` : ""}${showG ? `<label class="f wide" title="DSPZeno GUI hint: per-stage controls above the table, a list of objects (cascade_biquad)"><span>Stage configs (JSON)</span>${txt(`${kind}.${n}.gui_stage_configs`, p.gui_stage_configs, "[{...}]")}</label><label class="f wide" title="DSPZeno GUI hint: group headings, an object"><span>Grouping (JSON)</span>${txt(`${kind}.${n}.gui_grouping`, p.gui_grouping, "{...}")}</label><label class="f" title="The rewrite (KERNEL_COEFF_LAYOUTS) that turns the array a signal chain supplies into the layout the kernel reads. none: read as given."><span>Kernel layout</span><select data-k="${kind}.${n}.kernel_layout">${kernelLayoutOptions(p.kernel_layout)}</select></label><label class="f wide" title="Values an axis symbol of the size may take; any other is rejected on load. symbol: expr | expr; symbol: expr"><span>Allowed axis values</span>${txt(`${kind}.${n}.allowed_axes`, p.allowed_axes, "num_coeff_channels: 1 | num_channels")}</label>` : ""}${showS ? `<label class="chk" title="The value only shapes the streams (an output's channel count, an array's axis): the node's Config has no field for it"><input type="checkbox" data-bool="${kind}.${n}.shape_only"${p.shape_only ? " checked" : ""}> Shape only (no Config field)</label>` : ""}</div></details>`; })()}
+            used = (showP && filled("precision")) || (showV && filled("gui_validate")) || (showS && p.shape_only) || (showG && (filled("gui_stage_configs") || filled("gui_grouping") || filled("kernel_layout") || filled("allowed")));
+          return `<details class="more wide" data-more="${key}"${used || openMore.has(key) ? " open" : ""}><summary>More options</summary><div class="grid">${showP ? `<label class="f" title="Decimal places the GUI shows (a whole number). Leave blank for the default."><span>Precision</span>${txt(`${kind}.${n}.precision`, p.precision, "e.g. 2")}</label>` : ""}${showV ? `<label class="f wide" title="GUI-side checks on entered values: a JSON list of objects, each with constraints and a message"><span>Validation rules</span>${txt(`${kind}.${n}.gui_validate`, p.gui_validate, "[{...}]")}</label>` : ""}${showG ? `<label class="f wide" title="DSPZeno GUI hint: per-stage controls above the table, a list of objects (cascade_biquad)"><span>Stage configs (JSON)</span>${txt(`${kind}.${n}.gui_stage_configs`, p.gui_stage_configs, "[{...}]")}</label><label class="f wide" title="DSPZeno GUI hint: group headings, an object"><span>Grouping (JSON)</span>${txt(`${kind}.${n}.gui_grouping`, p.gui_grouping, "{...}")}</label><label class="f" title="The rewrite (KERNEL_COEFF_LAYOUTS) that turns the array a signal chain supplies into the layout the kernel reads. none: read as given."><span>Kernel layout</span><select data-k="${kind}.${n}.kernel_layout">${kernelLayoutOptions(p.kernel_layout)}</select></label>` : ""}${showS ? `<label class="chk" title="The value only shapes the streams (an output's channel count, an array's axis): the node's Config has no field for it"><input type="checkbox" data-bool="${kind}.${n}.shape_only"${p.shape_only ? " checked" : ""}> Shape only (no Config field)</label>` : ""}</div></details>`; })()}
         ${p.is_variadic_count === "outputs" ? `<label class="f wide" title="Tooltip of the stream list that sets the count (out_channels_list). Blank: the standard text."><span>Stream list tooltip</span>${txt(`${kind}.${n}.list_description`, p.list_description, "standard text")}</label>` : ""}
       </div></div>`));
     if (kind === "build") rows.splice(counts, 0, streamListRows(), layoutRows());
@@ -1300,6 +1408,7 @@ function render() {
 
   renderLibraryFiles();
   renderIncludes();
+  syncInplaceUi();
   document.getElementById("scratch-size").classList.toggle("hidden", state.scratch.needed !== "yes");
   document.getElementById("scratch-desc").classList.toggle("hidden", state.scratch.needed !== "yes");
   openFilledDetails();
@@ -1498,12 +1607,12 @@ function renderInputs() {
     return `
     <div class="row"><div class="row-head"><span class="num">Input ${n + 1}</span>
       ${state.inputs.length === 1 && featureOrUsed("multi_port", p.variadic) ? `<label class="chk" title="Several connections on one input (fan-in), like concat">
-        <input type="checkbox" data-bool="inputs.0.variadic"${p.variadic ? " checked" : ""}${varOut() ? " disabled" : ""}> Multi-port</label>
+        <input type="checkbox" data-bool="inputs.0.variadic"${p.variadic ? " checked" : ""}${varOut() || state.inplace ? " disabled" : ""}> Multi-port</label>
       ${p.variadic ? `<label class="chk" title="The axis that can differ between streams, or None when every stream has the same shape">Varies: <select data-k="inputs.0.stream_axis">
         ${dimOrder().map((k, i) => opt(STREAM_OF[k], p.stream_axis, DIM_LABEL[i])).join("")}
         ${opt("", p.stream_axis, "None")}</select></label>` : ""}` : ""}
       <span class="spacer"></span>
-      ${state.inputs.length > 1 || state.outputs.length > 0 ? `<button type="button" class="small" data-del="inputs.${n}">Remove</button>` : ""}</div>
+      ${!state.inplace ? `<button type="button" class="small" data-del="inputs.${n}">Remove</button>` : ""}</div>
     <div class="grid">
       ${(() => {      // sharing input j's C++ type: its data types are input j's, shown, not chosen
         const sh = /^same:(\d+)$/.exec(p.dtype_source ?? "");
@@ -1558,7 +1667,7 @@ function renderOutputs() {
         <input type="checkbox" data-bool="outputs.${n}.variadic"${p.variadic ? " checked" : ""}${varIn() ? " disabled" : ""}> Multi-port</label>
       ${p.variadic ? `<label class="chk" title="The axis divided between the streams">Split: <select data-k="outputs.${n}.split_axis">
         ${dimOrder().map((k, i) => opt(STREAM_OF[k], p.split_axis, DIM_LABEL[i])).join("")}</select></label>` : ""}` : ""}
-      <span class="spacer"></span>${state.outputs.length > 1 || state.inputs.length > 0 ? `<button type="button" class="small" data-del="outputs.${n}">Remove</button>` : ""}</div>
+      <span class="spacer"></span><button type="button" class="small" data-del="outputs.${n}">Remove</button></div>
     <div class="grid">
       ${outputDtypeFields(p, n)}
     </div>${portDetails("outputs", n, p, `
@@ -1568,7 +1677,7 @@ function renderOutputs() {
           : outOrder.map((k, i) => axisField("outputs", n, k, DIM_LABEL[i], k === "channels"
           ? (streamAxis() === "channels" ? "sum" : `${inAxes()[0]} * 2`) : (streamAxis() === "samples" ? "sum" : inAxes()[1]))).join(""))}
       ${p.variadic ? layoutSelect() : portLayoutSelect("outputs", p, n, isDims, shapeCustom("outputs", p))}
-      ${varOut() ? "" : formulaFields("outputs", n, p, curSize, dfltOutSize, shownPitch("outputs", n, p, curPitch), shownPitch("outputs", n, p, dfltOutPitch))}
+      ${varOut() || state.inplace ? "" : formulaFields("outputs", n, p, curSize, dfltOutSize, shownPitch("outputs", n, p, curPitch), shownPitch("outputs", n, p, dfltOutPitch))}
       <label class="f wide"><span>Description</span>${txt(`outputs.${n}.description`, p.description, "Processed audio frames")}</label>`)}
   </div>`;
   }).join("");
@@ -1583,7 +1692,7 @@ function runtimeId(n) {
   return [...arrays, ...scalars].indexOf(n) + (state.bypass ? 1 : 0);
 }
 // Bypass copies the input to the output: one input, one output with the input's shape.
-const bypassPossible = () => state.inputs.length === 1 && !varIn() && state.outputs.length === 1 && !varOut()
+const bypassPossible = () => !state.inplace && state.inputs.length === 1 && !varIn() && state.outputs.length === 1 && !varOut()
   && !!state.outputs[0].same_as_input && state.outputs[0].dtype_relation !== "parameter";
 
 // ---------- value conversion ----------
@@ -1642,7 +1751,6 @@ function buildIntake() {
     if (String(p.display_name ?? "").trim()) o.display_name = p.display_name.trim();
     if (p.is_variadic_count) o.is_variadic_count = p.is_variadic_count;
     if (String(p.list_description ?? "").trim() && p.is_variadic_count === "outputs") o.list_description = p.list_description.trim();
-    if (isArray(p) && String(p.allowed_axes ?? "").trim()) o.allowed_axes = axesParse(p.allowed_axes);
     if (p.shape_only) o.shape_only = true;
     if (isArray(p)) { o.array = true; o.size = numOr(p.size); }
     if (!isFilePicker(p)) o.value = paramValue(p);
@@ -1658,7 +1766,7 @@ function buildIntake() {
       if (String(p.max ?? "").trim()) o.max = numOr(p.max);
     }
     if (STEP_WIDGETS.includes(p.gui_widget) && String(p.step ?? "").trim()) o.step = numOr(p.step);
-    if (PRECISION_WIDGETS.includes(p.gui_widget) && p.type !== "bool" && !isStringType(p.type) && String(p.precision ?? "").trim()) o.precision = numOr(p.precision);
+    if (PRECISION_WIDGETS.includes(p.gui_widget) && isFloatOrTpl(p) && String(p.precision ?? "").trim()) o.precision = numOr(p.precision);
     if (p.gui_widget === "xy_pad") {
       if (String(p.xy_pad ?? "").trim()) o.xy_pad = p.xy_pad.trim();
       o.xy_axis = p.xy_axis || "x";
@@ -1695,8 +1803,11 @@ function buildIntake() {
   const applyCode = state.runtime.length ? c.apply_params_code : "";
   return {
     name: i.name.trim(),
+    ...(String(i.display_name ?? "").trim() ? {display_name: i.display_name.trim()} : {}),
     description: i.description.trim(),
     doc_path: i.doc_path.trim(),
+    uses_fft: feature("uses_fft") && (i.library === "fftlib" || !!i.uses_fft),   // always false for a custom library
+    uses_handle: hasHandle(),
     id: numOr(i.id),
     library: i.library,
     supported_layouts: [...i.layouts],
@@ -1705,8 +1816,8 @@ function buildIntake() {
     gui: {group: state.gui.group.trim(), icon_widget: state.gui.icon_widget.trim(),
           shape_widget: state.gui.shape_widget || ""},
     inputs: state.inputs.map((p, n) => {
-      const inp = {name: portName("input", n), channels: numOr(p.channels),
-        block_size: numOr(p.block_size), dtypes: [...p.dtypes],
+      const inp = {name: p.name || portName("input", n), channels: String(p.channels ?? "").trim(),
+        block_size: String(p.block_size ?? "").trim(), dtypes: [...p.dtypes],
         ...(state.inputs.length > 1 ? {dtype_source: p.dtype_source} : {}),
         ...(p.dims && !p.variadic ? {dims: true} : {}),
         ...(varIn() ? {variadic: true, stream_axis: streamAxis(), count_param: p.count_param || "num_inputs"} : {})};
@@ -1731,7 +1842,8 @@ function buildIntake() {
           ...((parseDtypeChoices(o.dtype_choices) || []).some(([d]) => d === o.dtype_default) ? {dtype_default: o.dtype_default} : {}),
           ...(String(o.dtype_description ?? "").trim() ? {dtype_description: o.dtype_description.trim()} : {}),
           ...(String(o.dtype_display_name ?? "").trim() ? {dtype_display_name: o.dtype_display_name.trim()} : {}),
-          ...(o.unspecified_dtype ? {unspecified_dtype: o.unspecified_dtype} : {})};
+          ...(o.unspecified_dtype ? {unspecified_dtype: o.unspecified_dtype} : {}),
+          ...(o.dtype_allowed && typeof o.dtype_allowed === "object" ? {dtype_allowed: o.dtype_allowed} : {})};
       } else if (p.dtype_relation === "map") {
         dtype = {dtype_relation: "map",
           dtype_map: typeof p.dtype_map === "object" && p.dtype_map !== null
@@ -1742,14 +1854,14 @@ function buildIntake() {
           dtype_fixed: String(p.dtype_fixed ?? "").trim() || "float32"};
       }
       if (varOut()) {
-        return {name: portName("output", n), ...(String(p.description ?? "").trim() ? {description: p.description.trim()} : {}),
+        return {name: p.name || portName("output", n), ...(String(p.description ?? "").trim() ? {description: p.description.trim()} : {}),
           variadic: true, split_axis: p.split_axis, count_param: p.count_param || "num_outputs", ...dtype};
       }
       const refIn = refInput(p);
       const src = p.same_as_input ? refIn : p;
       const sameVal = !p.same_as_input ? false : (refInputIdx(p) === 0 ? true : refInputIdx(p) + 1);
-      const out = {name: portName("output", n), same_as_input: sameVal, channels: numOr(src.channels),
-        block_size: numOr(src.block_size), ...dtype,
+      const out = {name: p.name || portName("output", n), same_as_input: sameVal, channels: String(src.channels ?? "").trim(),
+        block_size: String(src.block_size ?? "").trim(), ...dtype,
         ...(explicitOutputs() && p.dtype_source ? {dtype_source: p.dtype_source} : {}),
         ...(Number.isInteger(p.dtype_input) ? {dtype_input: p.dtype_input} : {})};
       if (p.dims && !p.same_as_input) out.dims = true;      // layout-free [height, width], as peak_absolute_value
@@ -1757,9 +1869,9 @@ function buildIntake() {
       // every output's formulas: as edited, else its default over its own axes (a later one's follows its axes)
       const size = n === 0 || p.size_formula_custom ? String(p.size_formula ?? "").trim() : helperOutSizeFormula(n, p, refIn);
       const pitch = n === 0 || p.pitch_formula_custom ? String(p.pitch_formula ?? "").trim() : helperOutPitchFormula(n, p);
-      if (size) out.size_formula = numOr(size);
-      if (pitch) out.pitch_formula = numOr(pitch);
-      if (String(p.pitch_key ?? "").trim()) out.pitch_key = p.pitch_key.trim();   // imported name, kept
+      if (size && !state.inplace) out.size_formula = numOr(size);      // an in-place node has no output buffer policy
+      if (pitch && !state.inplace) out.pitch_formula = numOr(pitch);
+      if (String(p.pitch_key ?? "").trim() && !state.inplace) out.pitch_key = p.pitch_key.trim();   // imported name, kept
       return out;
     }),
     states: state.states.map(st => {
@@ -1771,6 +1883,7 @@ function buildIntake() {
       } else {
         o.size = numOr(formatStatePlainSize(st.rows, st.cols));
         if (st.circular) o.circular = st.always_circular ? true : String(st.circular_when ?? "").trim() || CIRCULAR_WHEN;
+        if (st.circular && st.keep && st.keep.basis === stateBasis(st)) Object.assign(o, st.keep.own);
       }
       if (String(st.description ?? "").trim()) o.description = st.description.trim();
       if (st.clear_on_reset === false) o.clear_on_reset = false;
@@ -1782,6 +1895,7 @@ function buildIntake() {
       ? {scratch_description: state.scratch.description.trim()} : {}),
     build_time_params: state.build.map(param),
     bypass: !!state.bypass,
+    ...(state.inplace ? {inplace: true} : {}),
     ...(state.bypass && String(state.bypass_description ?? "").trim() ? {bypass_description: state.bypass_description.trim()} : {}),
     ...layoutIntake(),
     ...(state.template_output_only ? {template_output_only: true} : {}),
@@ -1793,6 +1907,7 @@ function buildIntake() {
          construction_code: c.construction_code, execute_code: c.execute_code,
          ...(applyCode ? {apply_params_code: applyCode} : {}), uses} : null,
     library_generation: feature("third_party_libs") ? libraryGenerationIntake(state.libgen) : null,
+    shape_helpers: axesIntake(state.shape_helpers),
     pyeval: feature("pyeval") ? pyevalIntake(state.pyeval) : null,
     sdk_cases: feature("sdk_cases") ? sdkCasesIntake(state.sdk_cases, defaultCaseTable()) : null,
     ...(feature("testing_section") ? {tolerance: toleranceIntake(state.tolerance), signal_chain: signalChainIntake(state.signal_chain)} : {}),
@@ -1802,15 +1917,16 @@ const intakeText = () => JSON.stringify(buildIntake(), null, 2) + "\n";
 
 // An Operator Spec back into the form's fields (Import; the server reads a master JSON into one first). formStates:
 // each state's form fields, as the server's form_import gives them.
+const stateBasis = st => JSON.stringify([st.rows, st.cols, !!st.circular, !!st.always_circular, st.circular_when]);
 function fromIntake(d, preserveCode = false, formStates = []) {
   const s = blank(), str = v => (v === null || v === undefined ? "" : String(v));
-  Object.assign(s.info, {name: str(d.name), id: str(d.id), library: (d.library && LIBRARIES.includes(d.library)) ? d.library : s.info.library,
-    description: str(d.description), doc_path: str(d.doc_path), layouts: d.supported_layouts || s.info.layouts,
+  Object.assign(s.info, {name: str(d.name), display_name: str(d.display_name), id: str(d.id), library: (d.library && LIBRARIES.includes(d.library)) ? d.library : s.info.library,
+    description: str(d.description), doc_path: str(d.doc_path), uses_fft: !!d.uses_fft, layouts: d.supported_layouts || s.info.layouts,
     devices: d.supported_devices || s.info.devices});
   s.info.default_layout = d.default_layout || s.info.layouts[0] || "interleaved";
   if (d.gui) s.gui = {group: str(d.gui.group) || "Utilities", icon_widget: str(d.gui.icon_widget),
-                      shape_widget: str(d.gui.shape_widget) || "square"};
-  if (Array.isArray(d.inputs) && (d.inputs.length || (Array.isArray(d.outputs) && d.outputs.length))) {
+                      shape_widget: str(d.gui.shape_widget)};
+  if (Array.isArray(d.inputs)) {
     const oldMaxChannels = d.inputs.find(p => p.max_channels !== undefined && p.max_channels !== null && String(p.max_channels).trim() !== "")?.max_channels;
     if (oldMaxChannels !== undefined && !s.signal_chain.max_channels) {
       s.signal_chain.max_channels = str(oldMaxChannels);
@@ -1819,9 +1935,11 @@ function fromIntake(d, preserveCode = false, formStates = []) {
       const inp = newInput();
       for (const k of ["channels", "block_size"]) if (p[k] !== undefined) { inp[k] = str(p[k]); inp[k + "_fixed"] = isFixed(inp[k]); }
       inp.custom_shape = undefined;      // OFF or ON is detected when the port is drawn (applyShapes)
+      if (typeof p.name === "string" && p.name) inp.name = p.name;      // the master JSON's port name, kept
       if (p.dtypes) inp.dtypes = p.dtypes.filter(x => DTYPES.includes(x));
       if (typeof p.dtype_source === "string") inp.dtype_source = p.dtype_source;
       inp.variadic = !!p.variadic;
+      if (p.dims && !p.variadic) inp.dims = true;      // layout-free [height, width] (mat_trans)
     inp.stream_axis = p.stream_axis || "";
     if (p.count_param) inp.count_param = p.count_param;
     else if (inp.variadic) inp.count_param = "num_inputs";
@@ -1848,7 +1966,7 @@ function fromIntake(d, preserveCode = false, formStates = []) {
     return inp;
   });
   }
-  if (Array.isArray(d.outputs) && (d.outputs.length || (Array.isArray(d.inputs) && d.inputs.length))) s.outputs = d.outputs.slice(0, 8).map((p, n) => {
+  if (Array.isArray(d.outputs)) s.outputs = d.outputs.slice(0, 8).map((p, n) => {
     let out;
     if (p.variadic) {
       out = Object.assign(newOutput(), {variadic: true, split_axis: p.split_axis || "channels", count_param: p.count_param || "num_outputs"});
@@ -1860,13 +1978,15 @@ function fromIntake(d, preserveCode = false, formStates = []) {
       out = Object.assign(newOutput(), {same_as_input: sameVal});
     }
     out.custom_shape = undefined;      // OFF or ON is detected when the port is drawn (applyShapes)
+    if (typeof p.name === "string" && p.name) out.name = p.name;
     if (p.same_as_input === false && p.dims) out.dims = true;
     if (p.dtype_relation === "parameter") {
       const text = dtypeChoicesText(p.dtype_choices), choices = (parseDtypeChoices(text) || []).map(([d]) => d);
       Object.assign(out, {dtype_relation: "parameter", dtype_parameter: str(p.dtype_parameter), dtype_choices: text,
         dtype_default: choices.includes(p.dtype_default) ? p.dtype_default : choices[0] || "",
         dtype_description: str(p.dtype_description), dtype_display_name: str(p.dtype_display_name),
-        ...(p.unspecified_dtype ? {unspecified_dtype: p.unspecified_dtype} : {})});
+        ...(p.unspecified_dtype ? {unspecified_dtype: p.unspecified_dtype} : {}),
+        ...(p.dtype_allowed && typeof p.dtype_allowed === "object" ? {dtype_allowed: p.dtype_allowed} : {})});     // per input type, kept as read
     } else if (p.dtype_relation === "map") {
       Object.assign(out, {
         dtype_relation: "map",
@@ -1908,9 +2028,17 @@ function fromIntake(d, preserveCode = false, formStates = []) {
   else s.outputs.forEach(o => { delete o.dtype_source; });
   // A state the form can rebuild from its dimensions and circular choice (the same size and alignment) is
   // shown that way; any other (align_up rows, a condition of its own) is a custom state with its formulas as given.
-  s.states = (d.states || []).map((st, k) => ({...newState(), ...(formStates[k] || {name: String(st.name ?? "")})}));
+  s.states = (d.states || []).map((st, k) => {
+    const f = {...newState(), ...(formStates[k] || {name: String(st.name ?? "")})};
+    // a circular state's own formulas (circular_size / circular_alignment / plain alignment): kept while its Height, Width
+    // and circular choice are as imported, so the master JSON gives them back as written
+    const own = Object.fromEntries(["circular_size", "circular_alignment", "alignment"].filter(k => st[k] !== undefined && st[k] !== null && st[k] !== "").map(k => [k, st[k]]));
+    if (st.circular && !f.custom && Object.keys(own).length) f.keep = {own, basis: stateBasis(f)};
+    return f;
+  });
   s.scratch = d.scratch === null || d.scratch === undefined ? {needed: "no", size: "", description: ""}
     : {needed: "yes", size: str(d.scratch), description: str(d.scratch_description)};
+  s.handle = {needed: d.uses_handle === false ? "no" : "yes"};
   const param = p => {
     const o = {name: str(p.name), display_name: str(p.display_name), type: isStringType(p.type) ? "string" : p.type || "int32_t", array: !!p.array, size: str(p.size),
       value: p.codegen ? str(p.value) : p.type === "bool" ? String(!!p.value) : Array.isArray(p.value) ? (p.value.some(Array.isArray) ? JSON.stringify(p.value) : p.value.join(", ")) : str(p.value),
@@ -1929,7 +2057,7 @@ function fromIntake(d, preserveCode = false, formStates = []) {
       o.dtm = {src: "param", param, sig: `loaded:param:${param}`,
         rows: Object.entries(ms.dtype_map && typeof ms.dtype_map === "object" ? ms.dtype_map : {}).map(([k, v]) => ({k: str(k), v: str(v)}))};
     } else if (ms && typeof ms === "object") o.dtype_map_spec = ms;   // not a map: kept as read, the generator reports it
-    Object.assign(o, {allowed_axes: axesText(p.allowed_axes), shape_only: !!p.shape_only,
+    Object.assign(o, {shape_only: !!p.shape_only,
       list_description: str(p.list_description),
       gui_columns: Array.isArray(p.gui_columns) ? p.gui_columns.join(", ") : str(p.gui_columns),
       gui_stage_configs: guiJson(p.gui_stage_configs), gui_grouping: guiJson(p.gui_grouping), gui_validate: guiJson(p.gui_validate),
@@ -1940,6 +2068,7 @@ function fromIntake(d, preserveCode = false, formStates = []) {
   s.runtime = (d.runtime_params || []).map(param);
   s.bypass = !!d.bypass;
   s.bypass_description = str(d.bypass_description);
+  s.inplace = !!d.inplace;
   const lp = d.layout_param;
   s.layout = lp && typeof lp === "object"
     ? {default: str(lp.default ?? "1"), tooltip: str(lp.tooltip || lp.description), suppress: false,
@@ -1996,6 +2125,7 @@ function fromIntake(d, preserveCode = false, formStates = []) {
         host_lib_files: wrapLibMap(g.host_lib_files || (typeof g.host_lib === "object" && g.host_lib ? g.host_lib : {}))};
     }
   }
+  if (d.shape_helpers && typeof d.shape_helpers === "object") s.shape_helpers = {computed: axesRows(d.shape_helpers.computed), allowed: axesRows(d.shape_helpers.allowed, true)};
   const lines = v => (Array.isArray(v) ? v.map(str) : v === null || v === undefined ? [] : [str(v)]);
   if (d.pyeval && typeof d.pyeval === "object") {
     const pe = d.pyeval;
@@ -2005,7 +2135,7 @@ function fromIntake(d, preserveCode = false, formStates = []) {
   if (d.sdk_cases && typeof d.sdk_cases === "object") {
     const sc = d.sdk_cases, cfg = sc.config && typeof sc.config === "object" ? sc.config : {};
     s.sdk_cases = {csv: str(sc.csv), where: str(sc.where), import: lines(sc.import).join(", "),
-      config: Object.entries(cfg).map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`).join("\n")};
+      config: Object.entries(cfg).map(([k, v]) => `${k}: ${typeof v === "string" && !isNum(v) ? v : JSON.stringify(v)}`).join("\n")};
   }
   if (d.tolerance && typeof d.tolerance === "object") s.tolerance = toleranceForm(d.tolerance);
   if (d.signal_chain && typeof d.signal_chain === "object") {
@@ -2021,10 +2151,10 @@ function fromIntake(d, preserveCode = false, formStates = []) {
 // field of the row
 const FIELD_OF = {name: "info.name", id: "info.id", library: "info.library", description: "info.description",
   doc_path: "info.doc_path", supported_layouts: "info.layouts", default_layout: "info.layouts",
-  supported_devices: "info.devices", "gui.group": "gui.group", "gui.shape_widget": "gui.group", "gui.icon_widget": "gui.group", scratch: "scratch.size",
-  scratch_description: "scratch.description", bypass: "bypass", bypass_description: "bypass", layout_param: "layout.default", "layout_param.enum": "layout.enum", "layout_param.default": "layout.default", template_output_only: "template_output_only", template_input: "inputs.0.dtype_source", "code.uses": "code.includes",
+  supported_devices: "info.devices", "gui.group": "gui.group", "gui.shape_widget": "gui.group", "gui.icon_widget": "gui.group", scratch: "scratch.size", uses_handle: "handle.needed",
+  scratch_description: "scratch.description", bypass: "bypass", bypass_description: "bypass", inplace: "inplace", layout_param: "layout.default", "layout_param.enum": "layout.enum", "layout_param.default": "layout.default", template_output_only: "template_output_only", template_input: "inputs.0.dtype_source", "code.uses": "code.includes",
   inputs: "inputs.0.channels", outputs: "outputs.0.channels", library_generation: "libgen.header_paths", "code.uses": "code.includes",
-  pyeval: "pyeval.model", sdk_cases: "sdk_cases.csv", tolerance: "tolerance.lsb",
+  shape_helpers: "shape_helpers.computed", "shape_helpers.computed": "shape_helpers.computed", "shape_helpers.allowed": "shape_helpers.allowed", pyeval: "pyeval.model", sdk_cases: "sdk_cases.csv", tolerance: "tolerance.lsb",
   signal_chain: "signal_chain.ranges"};
 function formField(path) {
   if (!path) return null;
@@ -2355,6 +2485,7 @@ async function runPreview() {
 function applyDerived(d) {
   const before = JSON.stringify(derived.streamList ?? null);
   const dimsBefore = JSON.stringify(derived.valueDims ?? null);
+  const autoAxesBefore = derived.autoAxes ?? null;
   derived = d || {};
   const starters = addStarterRules();
   if ((starters || JSON.stringify(derived.valueDims ?? null) !== dimsBefore) &&
@@ -2380,6 +2511,10 @@ function applyDerived(d) {
     }
   });
   renderIncludes();
+  const autoBefore = JSON.stringify(autoAxesBefore);
+  if (JSON.stringify(derived.autoAxes ?? null) !== autoBefore && !document.getElementById("sec-axes").contains(document.activeElement)) {
+    renderAxes();
+  }
   const row = document.getElementById("stream-list-row");
   if (row && JSON.stringify(derived.streamList ?? null) !== before) row.outerHTML = streamListRows();
 }
@@ -2410,13 +2545,14 @@ function cdChoiceKeys(p) {
   if (hasChoices(p) && String(p.choices ?? "").trim()) { const pairs = parseChoices(p.choices); if (pairs) return pairs.map(([k]) => k); }
   return p.type === "bool" ? ["0", "1"] : null;
 }
-const cdValueOut = t => (isInt(t) ? parseInt(t, 10) : String(t).trim());
-const cdEntryOut = e => ({when_value: e.values.length === 1 ? cdValueOut(e.values[0]) : e.values.map(cdValueOut), disable_params: [...e.targets]});
+// A whole number is written as a number, unless the imported descriptor wrote it as text ("2": e.strs)
+const cdValueOut = (t, e) => (isInt(t) && !(e?.strs || {})[String(t).trim()] ? parseInt(t, 10) : String(t).trim());
+const cdEntryOut = e => ({when_value: e.values.length === 1 ? cdValueOut(e.values[0], e) : e.values.map(v => cdValueOut(v, e)), disable_params: [...e.targets]});
 // The spec's conditional_disable for p (undefined when none); targets that no longer exist are dropped
 function cdIntake(p) {
   if (!cdEligible(p)) return undefined;
   const names = new Set(cdNames());
-  const entries = (p.cond || []).map(e => ({values: (e.values || []).map(v => String(v).trim()).filter(Boolean), targets: (e.targets || []).filter(t => names.has(t))}))
+  const entries = (p.cond || []).map(e => ({values: (e.values || []).map(v => String(v).trim()).filter(Boolean), targets: (e.targets || []).filter(t => names.has(t)), strs: e.strs}))
     .filter(e => e.values.length || e.targets.length);
   if (!entries.length) return undefined;
   return entries.length === 1 ? cdEntryOut(entries[0]) : entries.map(cdEntryOut);
@@ -2425,6 +2561,7 @@ function cdIntake(p) {
 function cdFromSpec(cd) {
   return (Array.isArray(cd) ? cd : cd && typeof cd === "object" ? [cd] : []).filter(e => e && typeof e === "object").map(e => ({
     values: [].concat(e.when_value ?? []).map(v => String(v)),
+    strs: Object.fromEntries([].concat(e.when_value ?? []).filter(v => typeof v === "string").map(v => [v.trim(), true])),
     targets: [].concat(e.disable_params ?? []).map(String)}));
 }
 // The back end's checks (_check_conditional_disable), at the parameter's conditional_disable field
@@ -2489,6 +2626,13 @@ function renderCd() {
 const cdEntry = at => { const [kind, n, i] = at.split("."); return [state[kind][+n], state[kind][+n].cond[+i]]; };
 form.addEventListener("submit", e => e.preventDefault());
 form.addEventListener("click", e => {
+  const axAdd = e.target.closest("[data-ax-add]"), axDel = e.target.closest("[data-ax-del]");
+  if (axAdd || axDel) {
+    if (axAdd) state.shape_helpers[axAdd.dataset.axAdd].push({k: "", v: ""});
+    else { const [kind, i] = axDel.dataset.axDel.split("."); state.shape_helpers[kind].splice(+i, 1); }
+    render();
+    return;
+  }
   const dmAdd = e.target.closest("[data-dm-add]"), dmDel = e.target.closest("[data-dm-del]");
   if (dmAdd || dmDel) {
     const [kind, n, , i] = (dmAdd ? dmAdd.dataset.dmAdd : dmDel.dataset.dmDel).split(".");
@@ -2704,7 +2848,10 @@ form.addEventListener("change", e => {
   } else if (el.dataset.bool) {
     setPath(el.dataset.bool, el.checked);
     const m = el.dataset.bool.match(/^outputs\.(\d+)\.same_as_input$/);
-    if (m) {
+    if (el.dataset.bool === "inplace") {
+      enforceInplace();
+      render();
+    } else if (m) {
       const o = state.outputs[+m[1]], in0 = state.inputs[0] || newInput();
       if (!el.checked) {
         // Start from the input's shape and types; the user edits what differs.
@@ -2910,10 +3057,7 @@ function formulaNames() {
   state.build.forEach(p => { if (p.name?.trim()) out.push([p.name.trim(), `Config parameter ${p.name}`]); });
   state.runtime.forEach(p => { if (p.name?.trim()) out.push([p.name.trim(), `Runtime parameter ${p.name}`]); });
   return out.map(([name, desc]) => ({ name, desc, insert: name })).concat(
-    { name: "max", desc: "max(a, b): larger value", insert: "max(" },
-    { name: "min", desc: "min(a, b): smaller value", insert: "min(" },
-    { name: "align_up", desc: "align_up(val, align): align upwards", insert: "align_up(" },
-    { name: "pow2_ceil", desc: "pow2_ceil(val): round to next power of 2", insert: "pow2_ceil(" },
+    FORMULA_FUNCS.map(f => ({ name: f.name, desc: f.usage, insert: `${f.name}(` })),
     { name: "if … else", desc: "val if cond else other", insert: "if " }
   );
 }
@@ -3172,6 +3316,7 @@ async function boot() {
   applyVocabulary(server.vocabulary || {});
   applyLibraryGating();
   GUI_GROUPS = server.guiGroups || [];
+  FORMULA_FUNCS = server.formulaFunctions || [];
   document.getElementById("gui-group").innerHTML = GUI_GROUPS.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join("")
     + `<option value="${NEW_GROUP}">+ New group…</option>`;
   document.getElementById("opt-register").checked = true;

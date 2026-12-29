@@ -176,7 +176,10 @@
     },
     "signal_chain": {
       "category": "standard",
-      "ranges": {},
+      "ranges": {
+        "gain": {"generator": "choices", "choices": [-1.0, -0.5, 0.25, 0.5, 1.0, 2.0]},
+        "offset": {"generator": "range", "min": -0.25, "max": 0.25}
+      },
       "stateful": false
     }
   }

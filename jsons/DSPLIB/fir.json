@@ -50,6 +50,17 @@
       }
     }
   ],
+  "shape_helpers": {
+    "computed": {
+      "num_coeff_channels": "max(1, pCoeffs_size // filterSize)"
+    },
+    "allowed": {
+      "num_coeff_channels": [
+        "1",
+        "num_channels"
+      ]
+    }
+  },
   "parameters": {
     "construction_constants": [
       {
@@ -108,15 +119,6 @@
         "parameter_name": "pCoeffs",
         "dtype": "float32",
         "shape_spec": "[num_coeff_channels, filterSize]",
-        "derived_axes": {
-          "num_coeff_channels": "max(1, pCoeffs_size // filterSize)"
-        },
-        "allowed_axes": {
-          "num_coeff_channels": [
-            "1",
-            "num_channels"
-          ]
-        },
         "default": [
           [
             1.0

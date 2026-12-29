@@ -35,7 +35,7 @@ import zlib
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
 
-from tisp.common.descriptor_dtype import param_generation_dtype
+from .descriptor_dtype import param_generation_dtype
 from .registry import all_distinct, evaluate
 from .value_rules import MODIFIERS, rule_problem as check_rule  # noqa: F401 - MODIFIERS re-exported
 from ..config import LOG_DECADES, LOG_RATIO, SDK_RANGE_MAX_DISTINCT, SDK_SPAN_PICK

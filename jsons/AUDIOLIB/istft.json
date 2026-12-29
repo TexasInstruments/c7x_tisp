@@ -210,12 +210,12 @@
     "scratch": {
       "description": "Inverse-FFT output frames (vector-aligned), the inverse-FFT butterfly scratch plus windowed frames, and the reciprocal window envelope (fftSize); batch is numWindows, or num_channels when numWindows == 1 and num_channels > 1.",
       "ptr_key": "scratch_ptr",
-      "size_formula": "(align_up((num_channels if ((num_in_values // (fftSize + 2 if onesided == 1 else 2 * fftSize)) == 1 and num_channels > 1) else (num_in_values // (fftSize + 2 if onesided == 1 else 2 * fftSize))) * fftSize, vec_ele_count) + (num_channels if ((num_in_values // (fftSize + 2 if onesided == 1 else 2 * fftSize)) == 1 and num_channels > 1) else (num_in_values // (fftSize + 2 if onesided == 1 else 2 * fftSize))) * (fftSize + 1) * 2 + fftSize) * dtype_size"
+      "size_formula": "(align_up((dim0 if ((dim1 // (fftSize + 2 if onesided == 1 else 2 * fftSize)) == 1 and dim0 > 1) else (dim1 // (fftSize + 2 if onesided == 1 else 2 * fftSize))) * fftSize, vec_ele_count) + (dim0 if ((dim1 // (fftSize + 2 if onesided == 1 else 2 * fftSize)) == 1 and dim0 > 1) else (dim1 // (fftSize + 2 if onesided == 1 else 2 * fftSize))) * (fftSize + 1) * 2 + fftSize) * dtype_size"
     },
     "persistent": {
       "istft_{instance}_state": {
         "description": "Overlap-add history, fftSize - hopSize samples per channel (zero at start). Kept at one element or more so a hopSize == fftSize node (no overlap) still has a valid buffer.",
-        "size_formula": "max(1, num_channels * (fftSize - hopSize)) * dtype_size"
+        "size_formula": "max(1, dim0 * (fftSize - hopSize)) * dtype_size"
       },
       "istft_{instance}_window": {
         "description": "Synthesis window, fftSize elements, generated once in the constructor from the window parameters.",

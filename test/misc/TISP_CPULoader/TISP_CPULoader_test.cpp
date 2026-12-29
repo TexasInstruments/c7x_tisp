@@ -26,10 +26,7 @@ using CpuLoaderId      = TISP::misc::CPULoaderParamId;
 using CpuLoaderTunable = TISP::misc::CPULoaderTunableParams;
 
 /* Upper bound of the warm run for a requested tick count */
-static inline uint64_t warmLimit(uint32_t ticks)
-{
-   return (uint64_t) ticks + CPULOADER_MAX_OVERSHOOT;
-}
+static inline uint64_t warmLimit(uint32_t ticks) { return (uint64_t) ticks + CPULOADER_MAX_OVERSHOOT; }
 
 /* Runs the warm execs and reports the fastest one as the warm cycles; an interrupt can only lengthen a run */
 static uint64_t runWarm(CpuLoaderNode *pNode, uint32_t ticks, bool *pTooShort)
@@ -233,14 +230,14 @@ static int32_t constructorChecks(int32_t testNum)
 
    {
       TISP::ErrorCtxt errorCtx;
-      CpuLoaderNode   node(nullptr, "CPULoader", 0, errorCtx);
+      CpuLoaderNode   node(nullptr, nullptr, nullptr, "CPULoader", 0, errorCtx);
       failed |= expectError(false, errorCtx, "null default params", testNum);
    }
    {
       TISP::ErrorCtxt  errorCtx;
       CpuLoaderTunable params;
       params.numCyclesPerBlock = TISP::misc::kCPULoaderMaxCyclesPerBlock + 1U;
-      CpuLoaderNode node(&params, "CPULoader", 0, errorCtx);
+      CpuLoaderNode node(nullptr, nullptr, &params, "CPULoader", 0, errorCtx);
       failed |= expectError(false, errorCtx, "default tick count above the maximum", testNum);
    }
 
@@ -284,7 +281,7 @@ int TISP_CPULoader_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
          defaultParams.numCyclesPerBlock = currPrm.numCyclesPerBlock;
 
          TISP::ErrorCtxt errorCtx;
-         auto            k0 = std::make_unique<CpuLoaderNode>(&defaultParams, "CPULoader", 0, errorCtx);
+         auto k0 = std::make_unique<CpuLoaderNode>(nullptr, nullptr, &defaultParams, "CPULoader", 0, errorCtx);
 
          if (!errorCtx.isSuccess()) {
             printf("\nError creating kernel: %s\n", errorCtx.getMessage());

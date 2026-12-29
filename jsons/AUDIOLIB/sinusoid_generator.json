@@ -218,7 +218,13 @@
     },
     "signal_chain": {
       "category": "standard",
-      "ranges": {},
+      "ranges": {
+        "startPhase": {
+          "generator": "range",
+          "min": 0,
+          "max": 359.9999
+        }
+      },
       "stateful": false
     }
   }

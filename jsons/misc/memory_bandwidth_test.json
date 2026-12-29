@@ -1,0 +1,130 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "memory_bandwidth_test",
+  "master_id": 7800,
+  "display_name": "Memory Loading",
+  "doc_path": "",
+  "library": "misc",
+  "supported_layouts": [
+    "interleaved",
+    "planar"
+  ],
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "signal_inputs": [],
+  "signal_outputs": [],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 0,
+        "name": "Memory Size (words)",
+        "parameter_name": "memSize",
+        "dtype": "uint32",
+        "default": 1000,
+        "constraints": {
+          "min": 1,
+          "max": 262144
+        },
+        "ctor_field": {
+          "struct": "build"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Number of 32-bit words in the memory array written on every exec call. Fixed at construction."
+        }
+      },
+      {
+        "relay_input_index": 1,
+        "name": "Block Write Count",
+        "parameter_name": "blockWriteCount",
+        "dtype": "uint32",
+        "default": 1,
+        "constraints": {
+          "min": 1,
+          "max": 1000
+        },
+        "tunable": {
+          "enabled": true,
+          "param_id": 0
+        },
+        "ctor_field": {
+          "struct": "tunable"
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Passes over the memory array per exec call; raise it to increase the memory write load."
+        }
+      }
+    ],
+    "config_params": [],
+    "embedded_params": [],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "interleaved",
+    "input": null,
+    "output": null,
+    "scratch": null,
+    "persistent": {
+      "memBandwidthTest_{instance}_array": {
+        "size_formula": "memSize * 4",
+        "description": "State buffer 0: the memory array written each pass, memSize uint32 words in one row."
+      },
+      "memBandwidthTest_{instance}_counter": {
+        "size_formula": "4",
+        "description": "State buffer 1: the block counter, one uint32 word, incremented after every exec call."
+      }
+    }
+  },
+  "tvm": {
+    "op_name": "tisp_memory_bandwidth_test",
+    "pattern": "OPAQUE"
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::misc::MemoryBandwidthTest",
+    "template_from": "",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "states",
+      "build_params",
+      "tunable_params",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Utilities",
+    "shapeWidget": "square",
+    "iconWidget": "",
+    "tooltip": "Writes a block counter over a memory array a configurable number of times per block to add memory load. It has no inputs or outputs."
+  },
+  "test": {
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/misc/TISP_memoryBandwidthTest/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "memSize": "memSize",
+        "blockWriteCount": "blockWriteCount"
+      }
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {},
+      "stateful": false,
+      "internal": true
+    }
+  }
+}

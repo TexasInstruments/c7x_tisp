@@ -252,7 +252,10 @@
     },
     "signal_chain": {
       "category": "standard",
-      "ranges": {},
+      "ranges": {
+        "thresholdDb": {"generator": "range", "min": -20.0, "max": -3.0},
+        "attackTime": {"generator": "range", "min": 0.0, "max": 0.001}
+      },
       "stateful": true
     }
   }

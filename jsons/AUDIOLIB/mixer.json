@@ -66,8 +66,8 @@
       }
     }
   ],
-  "axes": {
-    "derived": {
+  "shape_helpers": {
+    "computed": {
       "total_in_channels": "sum(num_channels)"
     }
   },
@@ -151,7 +151,7 @@
     "scratch": {
       "description": "Aggregated planar inputs (sum(num_channels) rows of num_samples), 64-byte aligned, plus the planar matMul result when interleaved.",
       "ptr_key": "scratch_ptr",
-      "size_formula": "align_up(total_in_channels * num_samples * dtype_size, 64) + (num_out_channels * num_samples * dtype_size if is_interleaved else 0)"
+      "size_formula": "align_up(total_in_channels * (out_dim0 if is_interleaved else out_dim1) * dtype_size, 64) + (num_out_channels * (out_dim0 if is_interleaved else out_dim1) * dtype_size if is_interleaved else 0)"
     },
     "persistent": null
   },

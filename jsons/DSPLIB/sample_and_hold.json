@@ -102,7 +102,7 @@
       }
     }
   ],
-  "axes": {
+  "shape_helpers": {
     "allowed": {
       "trig_channels": [
         "1",

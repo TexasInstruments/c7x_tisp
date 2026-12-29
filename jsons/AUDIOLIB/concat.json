@@ -62,6 +62,11 @@
       }
     }
   ],
+  "shape_helpers": {
+    "computed": {
+      "total_in_channels": "sum(num_channels)"
+    }
+  },
   "parameters": {
     "construction_constants": [
       {

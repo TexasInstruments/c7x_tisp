@@ -20,11 +20,12 @@ from descriptors.descriptor_dtype import (
     template_input_indices,
 )
 
+from descriptors.descriptor_access import is_inplace
 from spec.vocabulary import library_rule, LIBRARY_GUI_GROUPS, NODE_SHAPES, PORT_SHAPES
 from spec.model import (
     array_dtype, array_shape, ARRAY_WIDGETS, CUSTOM_LIBRARY, axes_to_dims, BYPASS_PARAM, bypass_param, check, CHOICE_WIDGETS,
-    circular_trees, config_templated, CONSTRUCTOR_ARGS, count_constant, CustomOperator, DEFAULT_AXES, derived_axes,
-    DEVICES, dtype_plan, DTYPE_TABLES, existing_descriptors, fixed_port_dtype, formula_names, IDENTIFIER,
+    circular_trees, config_templated, CONSTRUCTOR_ARGS, count_constant, CustomOperator, DEFAULT_AXES, op_allowed, op_derived,
+    DEVICES, dtype_plan, DTYPE_TABLES, existing_descriptors, fixed_port_dtype, formula_names, has_handle, IDENTIFIER,
     identity_dtype_map, INPUT_DTYPE, input_root, IntakeError, is_literal_axis, is_number, is_standard_pitch,
     is_standard_size, is_template_type, LAYOUT_LABELS, LAYOUT_PARAM, layout_required, LAYOUTS, node_build_params,
     NODE_ICON, node_shape, out_dtype_default, out_dtype_labels, out_dtype_of, out_dtype_plan, out_dtype_ports,
@@ -266,8 +267,6 @@ def build(op: CustomOperator) -> dict:
             continue
         entry = {"relay_input_index": next_index, "name": _display_name(p), "parameter_name": p.name,
                  "dtype": array_dtype(p, op), "shape_spec": array_shape(p),
-                 **({"derived_axes": derived} if (derived := derived_axes(p, op)) else {}),
-                 **({"allowed_axes": {k: list(v) for k, v in p.allowed_axes.items()}} if p.allowed_axes else {}),
                  **({"kernel_layout": p.kernel_layout} if p.kernel_layout else {}),
                  "default": _default(p)}
         if p.choices:                       # a checkbox, toggle or radio per element
@@ -404,14 +403,17 @@ def build(op: CustomOperator) -> dict:
         in_mem = [in_policy(k, port) for k, port in enumerate(op.inputs)]
         in_mem = in_mem[0] if len(in_mem) == 1 else in_mem
     out_mem = "per_stream" if var_out else None
-    if not var_out and op.outputs:
+    if not var_out and op.outputs and not op.inplace:    # an in-place node's output is its input buffer: no policy
         out_mem = [out_policy(k, port) for k, port in enumerate(op.outputs)]
         out_mem = out_mem[0] if len(out_mem) == 1 else out_mem
 
     memory = {
         "default_layout": default_layout,
+        **({"uses_fft": True} if op.library == "fftlib" or op.uses_fft else {}),   # omitted when false
+        **({"inplace": True} if op.inplace else {}),
+        **({} if has_handle(op) else {"uses_handle": False}),   # omitted when true, as for every SDK library node
         "input": in_mem,
-        "output": out_mem,
+        **({} if op.inplace else {"output": out_mem}),
         "scratch": None if op.scratch is None else {
             "description": op.scratch_description.strip() or "scratch", "ptr_key": "scratch_ptr",
             "size_formula": str(dims(op.scratch))},
@@ -436,7 +438,7 @@ def build(op: CustomOperator) -> dict:
             if kind == "same":
                 signal_inputs[k]["dtype_from"] = j
     desc = {
-        "$schema": "./schemas/operator_v1.schema.json",
+        "$schema": "../schemas/operator_v1.schema.json",
         "schema_version": "1.0",
         **({"supported_socs": socs} if socs else {}),
         "name": op.name,
@@ -448,6 +450,7 @@ def build(op: CustomOperator) -> dict:
         "supported_devices": socs,
         "signal_inputs": signal_inputs,
         "signal_outputs": signal_outputs,
+        **({"shape_helpers": axes} if (axes := {k: v for k, v in (("computed", op_derived(op)), ("allowed", op_allowed(op))) if v}) else {}),
         "parameters": {
             "construction_constants": constants,
             "config_params": config,
@@ -458,7 +461,8 @@ def build(op: CustomOperator) -> dict:
         },
         "memory": memory,
         "tvm": {"op_name": f"tisp_{op.name}", "pattern": "OPAQUE",
-                **({"pyeval": _pyeval_entry(op.pyeval)} if op.pyeval else {})},
+                **({"pyeval": _pyeval_entry(op.pyeval)} if op.pyeval
+                   else {"pyeval": dict(INPLACE_PYEVAL)} if op.inplace else {})},
         "codegen": {"tisp_class_full": tisp_class_full(op), "template_from": template_from,
                     **({"config_templated": True} if config_templated(op) else {}),
                     "constructor_arg_order": [name for name, _ in _constructor_args(op)]},
@@ -509,6 +513,10 @@ def signal_chain_block(block, stateful=False):
             continue
         res[k] = v
     return {**{k: res[k] for k in SIGNAL_CHAIN_ORDER if k in res}, **{k: v for k, v in res.items() if k not in SIGNAL_CHAIN_ORDER}}
+
+
+# An in-place node never changes the signal: its reference is the identity (descriptor tvm.pyeval.run)
+INPLACE_PYEVAL = {"run": "y = x"}
 
 
 def _pyeval_entry(pe):
@@ -1075,6 +1083,7 @@ def intake_from_master(desc):
     in0_dtypes = ((desc.get("signal_inputs") or [{}])[0] or {}).get("supported_dtypes") or []
     both_floats = "float32" in in0_dtypes and "float64" in in0_dtypes
 
+
     def param(p, array):
         pname = p.get("parameter_name")
         where = f"Parameter '{pname}'"
@@ -1145,8 +1154,6 @@ def intake_from_master(desc):
         tip = tooltip_of(p)
         if tip:
             q["tooltip"] = tip
-        if array and _given(p.get("allowed_axes")):
-            q["allowed_axes"] = {k: list(v) for k, v in p["allowed_axes"].items()}
         enum = p.get("enum")
         if _given(enum) and array and widget in CHOICE_WIDGETS:
             q["choices"] = dict(enum)       # a checkbox, toggle or radio per element
@@ -1303,11 +1310,17 @@ def intake_from_master(desc):
     note("Code and library files are not in the master JSON: check them in the form" if _given(devices)
          else "Supported devices, code and library files are not in the master JSON: check them in the form")
 
+    uses_fft = bool(mem.get("uses_fft", False))
+    if uses_fft and not library_rule(desc.get("library"), "features").get("uses_fft", True):
+        uses_fft = False
+        note(f"memory.uses_fft is always false for a {desc.get('library')} library operator: left out")
     gui = desc.get("gui") or {}
     intake = {
         "name": desc.get("name", _MISSING), "id": desc.get("master_id", _MISSING), "library": desc.get("library", _MISSING),
         "description": gui["tooltip"] if _given(gui.get("tooltip")) and gui["tooltip"] != desc.get("name") else "",
         "doc_path": desc.get("doc_path") or "",
+        "uses_fft": uses_fft,
+        "uses_handle": library_rule(desc.get("library"), "uses_own_library") or bool(mem.get("uses_handle", True)),
         "supported_layouts": list(desc.get("supported_layouts") or []), "default_layout": mem.get("default_layout") or None,
     }
     if _given(desc.get("display_name")):
@@ -1360,9 +1373,40 @@ def intake_from_master(desc):
                 out["dtype_source"] = f"same:{frm}"
             elif ((port or {}).get("dtype") or {}).get("mode") == "fixed":
                 out["dtype_source"] = "fixed"
+    if is_inplace(desc):
+        intake["inplace"] = True
     pyeval = (desc.get("tvm") or {}).get("pyeval")
+    if is_inplace(desc) and pyeval == INPLACE_PYEVAL:
+        pyeval = None           # the identity is written again from inplace
     if isinstance(pyeval, dict) and pyeval:
         intake["pyeval"] = copy.deepcopy(pyeval)
+    axes = desc.get("shape_helpers") if isinstance(desc.get("shape_helpers"), dict) else {}
+    # An array's own axis (a formula over its element count) is computed again when the master JSON is built;
+    # what else the descriptor computes or limits is carried as it is.
+    own_sizes = {f"{(e or {}).get('parameter_name')}_size" for e in (desc.get("parameters") or {}).get("embedded_params") or []}
+    carried = {
+        "computed": {k: v for k, v in (axes.get("computed") or {}).items()
+                    if not any(re.search(rf"\b{re.escape(n)}\b", str(v)) for n in own_sizes)},
+        "allowed": {k: v for k, v in (axes.get("allowed") or {}).items()},
+    }
+    # An older descriptor gave its axes on the parameter (derived_axes / allowed_axes): they move into the shape_helpers block
+    for e in (desc.get("parameters") or {}).get("embedded_params") or []:
+        for old, new in (("derived_axes", "computed"), ("allowed_axes", "allowed")):
+            moved = e.get(old) if isinstance(e, dict) else None
+            if not isinstance(moved, dict) or not moved:
+                continue
+            for k, v in moved.items():
+                if new == "computed" and any(re.search(rf"\b{re.escape(n)}\b", str(v)) for n in own_sizes):
+                    note(f"Parameter {e.get('parameter_name')}: {old} '{k}' follows from the array's size; computed again")
+                    continue
+                if k in carried[new]:
+                    note(f"Parameter {e.get('parameter_name')}: {old} '{k}' is already in the shape_helpers block; kept as there")
+                    continue
+                carried[new][k] = copy.deepcopy(v)
+                note(f"Parameter {e.get('parameter_name')}: {old} '{k}' moved to the {new} axes of the shape_helpers block")
+    carried = {k: copy.deepcopy(v) for k, v in carried.items() if v}
+    if carried:
+        intake["shape_helpers"] = carried
     if isinstance(test.get("sdk_cases"), dict) and test["sdk_cases"]:
         intake["sdk_cases"] = copy.deepcopy(test["sdk_cases"])
     if isinstance(test.get("tolerance"), dict) and test["tolerance"]:

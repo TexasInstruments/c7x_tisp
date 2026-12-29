@@ -293,7 +293,13 @@
     },
     "signal_chain": {
       "category": "standard",
-      "ranges": {},
+      "ranges": {
+        "cutoff": {
+          "generator": "choices",
+          "choices": "[0.005 * sampleRate, 0.01 * sampleRate, 0.02 * sampleRate, 0.05 * sampleRate, 0.1 * sampleRate, 0.2 * sampleRate, 0.3 * sampleRate, 0.45 * sampleRate]",
+          "where": "value >= 1"
+        }
+      },
       "stateful": true
     }
   }

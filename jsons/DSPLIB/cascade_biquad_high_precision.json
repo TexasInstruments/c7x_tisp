@@ -6,7 +6,7 @@
     "AM275"
   ],
   "name": "cascade_biquad_high_precision",
-  "master_id": 7300,
+  "master_id": 8000,
   "display_name": "Cascade Biquad High Precision",
   "doc_path": "docs/html/operators/cascade_biquad_high_precision.html",
   "library": "dsplib",

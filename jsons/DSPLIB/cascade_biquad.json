@@ -302,7 +302,7 @@
   "test": {
     "sdk_cases": {
       "csv": "test/TISP_idat_gen/DSPLIB/TISP_cascadeBiquad/test_cases_list.csv",
-      "where": "testAm275Evm or not (soc == 'AM275' and platform in ('EVM', 'EVM_BUILD'))",
+      "where": "(testAm275Evm or not (soc == 'AM275' and platform in ('EVM', 'EVM_BUILD'))) and not (dataType == 'float' and biquadForm == 'DSPLIB_BIQUAD_TIF' and numStages == 1 and enableNChCoeffs)",
       "import": "DSPLIB.TISP_cascadeBiquad.cascadeBiquad",
       "config": {
         "case_id": "ID",

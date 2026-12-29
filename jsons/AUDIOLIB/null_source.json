@@ -1,0 +1,145 @@
+{
+  "$schema": "../schemas/operator_v1.schema.json",
+  "schema_version": "1.0",
+  "supported_socs": [
+    "AM62D",
+    "AM275"
+  ],
+  "name": "null_source",
+  "master_id": 7900,
+  "display_name": "Null Source",
+  "doc_path": "",
+  "library": "audiolib",
+  "supported_layouts": [
+    "planar"
+  ],
+  "supported_devices": [
+    "AM62D",
+    "AM275"
+  ],
+  "signal_inputs": [],
+  "signal_outputs": [
+    {
+      "index": 0,
+      "name": "outputs",
+      "shape_spec": {
+        "is_variadic": true,
+        "total_elements": "num_outputs",
+        "planar": [
+          "num_channels",
+          "num_samples"
+        ]
+      },
+      "dtype": {
+        "mode": "fixed",
+        "specifier": "float32"
+      },
+      "gui": {
+        "label": "Out"
+      }
+    }
+  ],
+  "parameters": {
+    "construction_constants": [
+      {
+        "relay_input_index": 0,
+        "name": "Output Pins",
+        "parameter_name": "num_outputs",
+        "dtype": "int32",
+        "default": 1,
+        "constraints": {
+          "min": 1,
+          "max": 8
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Number of output pins."
+        }
+      },
+      {
+        "relay_input_index": 1,
+        "name": "Num Channels",
+        "parameter_name": "num_channels",
+        "dtype": "uint32",
+        "default": 1,
+        "constraints": {
+          "min": 1,
+          "max": 65535
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Number of channels of every output pin."
+        }
+      },
+      {
+        "relay_input_index": 2,
+        "name": "Num Samples",
+        "parameter_name": "num_samples",
+        "dtype": "uint32",
+        "default": 1024,
+        "constraints": {
+          "min": 1,
+          "max": 65535
+        },
+        "gui": {
+          "widget": "text_input",
+          "tooltip": "Samples per channel of every output pin."
+        }
+      }
+    ],
+    "config_params": [],
+    "embedded_params": [],
+    "codegen_params": []
+  },
+  "memory": {
+    "default_layout": "planar",
+    "input": null,
+    "output": "per_stream",
+    "scratch": null,
+    "persistent": null
+  },
+  "tvm": {
+    "op_name": "tisp_null_source",
+    "pattern": "OPAQUE"
+  },
+  "codegen": {
+    "tisp_class_full": "TISP::AUDIOLIB::nullSource",
+    "template_from": "signal_outputs[0].dtype",
+    "constructor_arg_order": [
+      "inputs",
+      "outputs",
+      "node_name",
+      "node_id",
+      "error_ctx"
+    ]
+  },
+  "gui": {
+    "group": "Sources",
+    "shapeWidget": "square",
+    "iconWidget": "",
+    "tooltip": "Source with no input and N output pins that performs no computation; the output buffers are left untouched."
+  },
+  "test": {
+    "run_only": true,
+    "sdk_cases": {
+      "csv": "test/TISP_idat_gen/AUDIOLIB/TISP_nullSource/test_cases_list.csv",
+      "config": {
+        "case_id": "ID",
+        "dtype": "sdk_dtype(dType)",
+        "num_outputs": "numOutputs",
+        "num_channels": "1",
+        "num_samples": "outSamples",
+        "num_blocks": "numBlocks"
+      }
+    },
+    "tolerance": {
+      "lsb": 0,
+      "scale_param": null
+    },
+    "signal_chain": {
+      "category": "standard",
+      "ranges": {},
+      "stateful": false
+    }
+  }
+}

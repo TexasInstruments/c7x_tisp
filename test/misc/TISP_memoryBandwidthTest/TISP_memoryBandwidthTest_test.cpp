@@ -76,8 +76,8 @@ std::unique_ptr<TISP::VirtualOp> TISP_memoryBandwidthTest_createKernelObject(voi
    MemoryBandwidthTestTunable defaultParams;
    defaultParams.blockWriteCount = blockWriteCount;
 
-   return std::make_unique<MemoryBandwidthTestNode>(&states, &config, &defaultParams, "MemoryBandwidthTest", 0,
-                                                    errorCtx);
+   return std::make_unique<MemoryBandwidthTestNode>(nullptr, nullptr, &states, &config, &defaultParams,
+                                                    "MemoryBandwidthTest", 0, errorCtx);
 }
 
 /* Checks that the error context reports a failure, as expected for invalid arguments */
@@ -392,7 +392,7 @@ static bool TISP_memoryBandwidthTest_checkConstructorErrors(UnitTestHeap &heap)
       }
 
       TISP::ErrorCtxt         errorCtx;
-      MemoryBandwidthTestNode node(pStates, pConfig, pParams, "MemoryBandwidthTest", 0, errorCtx);
+      MemoryBandwidthTestNode node(nullptr, nullptr, pStates, pConfig, pParams, "MemoryBandwidthTest", 0, errorCtx);
       pass = (i == 0) ? errorCtx.isSuccess() : !errorCtx.isSuccess();
       if (!pass) {
          printf("\nConstructor check %d: expected %s, got \"%s\"\n", i, (i == 0) ? "success" : "an error",
@@ -566,8 +566,8 @@ int TISP_memoryBandwidthTest_d(uint32_t *pProfile, uint8_t LevelOfFeedback)
             // TI_profile_add_test
             TI_profile_clear_run_stats();
          } // end of memory allocation successful?
-      }    // end repetitions
-   }       // end idat test cases
+      } // end repetitions
+   } // end idat test cases
 
    /* Close results CSV */
    fclose(fpOutputCSV);

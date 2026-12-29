@@ -49,7 +49,8 @@ ConstantSource<T>::ConstantSource(const TISP_BufDescList     *pInputs,
       (void) snprintf(_nodeInfo.params.data(), _nodeInfo.params.size(),
                       "width=%zu, height=%zu, value=%.4f, hasControl=%u", _out.width, _out.height,
                       static_cast<double>(pConfig->value), static_cast<uint32_t>(_hasControl));
-      TISP_setNodeBufParams(&_nodeInfo.bufParams, pInputs, pOutputs);
+      // Without control the input list is empty; setNodeBufParams reads pDesc[0] of a non-null list.
+      TISP_setNodeBufParams(&_nodeInfo.bufParams, (_hasControl == 1U) ? pInputs : nullptr, pOutputs);
 
       /***************************************************************************/
       /* Initialize data structures required by DSPLIB_blkCopyConst2D from DSPLIB */

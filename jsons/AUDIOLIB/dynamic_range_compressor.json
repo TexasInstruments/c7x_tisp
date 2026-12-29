@@ -437,7 +437,13 @@
     },
     "signal_chain": {
       "category": "standard",
-      "ranges": {},
+      "ranges": {
+        "lookaheadSamples": {
+          "generator": "choices",
+          "choices": "[num_samples, num_samples + 1, num_samples + 240, 2 * num_samples]",
+          "where": "value <= samplingRate"
+        }
+      },
       "stateful": true
     }
   }
